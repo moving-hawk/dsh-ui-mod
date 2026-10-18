@@ -17,5 +17,6 @@
         heading: full
         emphasis: deep
         leading: normal
+        chrome: true
         zebra: true
         codeBorder: true

@@ -15,7 +15,7 @@ const OUT = process.env.PREVIEW_OUT ?? new URL("../preview.html", import.meta.ur
 /** Settings the preview renders with; overridable from argv, e.g. `--ink=deep`. */
 const settings = {
   light: "paper", dark: "soft", ink: "soft", heading: "full",
-  emphasis: "deep", leading: "normal", zebra: true, codeBorder: true,
+  emphasis: "deep", leading: "normal", chrome: true, zebra: true, codeBorder: true,
 };
 for (const arg of process.argv.slice(2)) {
   const [key, value] = arg.replace(/^--/, "").split("=");
@@ -82,7 +82,7 @@ if (shipped === "") console.warn(`shipped Markdown CSS not found at ${SHIPPED_CS
 const shippedRules = shipped
   .split("}")
   .map((chunk) => (chunk + "}").trim())
-  .filter((rule) => /_markdown_|_tableScroll_|_compact_|_block_7gxqk_|_banner_7gxqk_|_bannerWrap_7gxqk_|\.md-code-block|\.md-table-wide/.test(rule));
+  .filter((rule) => /_markdown_|_tableScroll_|_compact_|_block_7gxqk_|_banner_7gxqk_|_bannerWrap_7gxqk_|_action_7gxqk_|_copyButton_7gxqk_|_card_7gxqk_|_shiki_7gxqk_|\.md-code-block|\.md-table-wide/.test(rule));
 const shippedMarkdownCss = shippedRules.join("\n");
 
 // ── render the real components into static markup ──────────────────────────
@@ -153,12 +153,16 @@ const html = `<!doctype html>
     --dsw-alias-border-l3:#0000001f; --dsw-alias-border-l4:#00000029;
     --dsw-alias-interactive-bg-hover:#2631480f;
     --dsw-alias-state-business-primary:#4176e6;
-    --dsw-radius-xs:4px; --dsw-radius-sm:8px; --dsw-radius-md:12px;
+    --dsw-radius-xs:4px; --dsw-radius-sm:8px; --dsw-radius-md:12px; --dsw-radius-lg:12px;
     --dsw-font-family:"Microsoft YaHei", system-ui, sans-serif;
     --ds-font-family-code:"JetBrainsMono Nerd Font Mono", monospace;
     --dsh-content-font-size:14px; --dsh-content-font-delta:0px;
     --dsw-font-markdown-base:14px / 24px var(--dsw-font-family);
     --dsw-font-markdown-base-strong:600 14px / 24px var(--dsw-font-family);
+    --dsw-font-markdown-table:13px / 22px var(--dsw-font-family);
+    --dsw-font-markdown-table-head:500 13px / 22px var(--dsw-font-family);
+    --dsw-font-markdown-code:12px / 19px var(--ds-font-family-code);
+    --dsw-font-markdown-code-block:11px / 19px var(--ds-font-family-code);
     --dsw-font-markdown-h1:700 21px / 30px var(--dsw-font-family);
     --dsw-font-markdown-h2:700 19px / 28px var(--dsw-font-family);
     --dsw-font-markdown-h3:700 18px / 26px var(--dsw-font-family);
@@ -217,11 +221,18 @@ ${presenterBlock("light")}
 <style id="presenter-dark">body[data-ds-dark-theme] {
 ${presenterBlock("dark")}
 }</style>
+<style id="shipped-shiki" disabled>
+:root{--shiki-token-constant:#1c7ed6;--shiki-token-string:#2f9e44;--shiki-token-comment:#868e96;--shiki-token-keyword:#d6336c;--shiki-token-parameter:#e8590c;--shiki-token-function:#6741d9;--shiki-token-string-expression:#2b8a3e;--shiki-token-punctuation:#495057;--shiki-token-link:#1971c2}
+body:not([data-ds-dark-theme]){--shiki-token-constant:#1c7ed6;--shiki-token-string:#2f9e44;--shiki-token-comment:#868e96;--shiki-token-keyword:#d6336c;--shiki-token-parameter:#e8590c;--shiki-token-function:#6741d9;--shiki-token-string-expression:#2b8a3e;--shiki-token-punctuation:#495057;--shiki-token-link:#1971c2}
+body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69db7c;--shiki-token-comment:#adb5bd;--shiki-token-keyword:#faa2c1;--shiki-token-parameter:#ffa94d;--shiki-token-function:#b197fc;--shiki-token-string-expression:#8ce99a;--shiki-token-punctuation:#ced4da;--shiki-token-link:#74c0fc}
+</style>
 <style id="shipped">${shippedMarkdownCss}</style>\n<style id="plugin">${pluginCss}</style>
 </head>
 <body>
 <div class="bar">
   <button id="mode">切换浅色 / 深色</button>
+  <button id="chrome" class="on">Chrome：开</button>
+  <button id="shiki" class="on">语法配色：新版</button>
   <button id="attrs">隐藏/显示 设置面板</button>
   <span class="status" id="status"></span>
 </div>
@@ -238,25 +249,55 @@ ${presenterBlock("dark")}
     <div class="column">
       <div class="user"><div class="bubble">现在的白色有点太亮了，然后粗体和正常的字体区分不开来。</div></div>
       <div class="_markdown_1ypvv_5">
-        <p>这里先说结论：<strong>白色太亮</strong>和<strong>粗体看不出来</strong>是两件独立的事，前者是 <code>--dsw-alias-bg-base</code> 取到了纯白，后者是中文在两档字重下的必然结果。</p>
-        <h2>一、底色</h2>
-        <p>把页面从 <code>#FFFFFF</code> 挪到 <code>#FAF9F5</code>，正文墨色从 <code>#0F1115</code> 挪到 <code>#23272C</code>，对比度从 18.9:1 降到 14.3:1。这个区间正好是 GitHub、Wikipedia、Notion 都在用的位置。</p>
-        <blockquote>只改页面底色、不改派生面，会让代码块比页面还亮，看起来像浮起来。</blockquote>
-        <h3>二、粗体</h3>
-        <p>中文只有 Regular 和 Bold 两档字面时，<strong>600 和 700 落到同一个字形</strong>，改数字没有用。所以这里改成 700 再加一层更深的墨色。</p>
-        <pre><code>._markdown_1ypvv_5 strong { font-weight: 600 }
-/* 改成 */
-html[data-rs-emphasis="deep"] [class*="_markdown_"] strong {
-  font-weight: 700; color: var(--dsh-rs-strong-ink);
-}</code></pre>
-        <p>行内代码 <code>dsh --profile web</code> 现在也看得见了，链接 <a href="#">这个</a> 的对比度到了 5.2:1。</p>
-        <div class="md-table-wide"><table>
-          <thead><tr><th>元素</th><th>原值</th><th>新值</th></tr></thead>
+        <p>这里先说结论：<strong>白色太亮</strong>和<strong>粗体看不出来</strong>是两件独立的事，前者是 <code>--dsw-alias-bg-base</code> 取到了纯白，后者是中文在两档字重下的必然结果。本轮进一步给「非正文、非标题」的 chrome 元素与语法高亮引入了专属配色。</p>
+        <h2>一、底色与引用</h2>
+        <p>把页面从 <code>#FFFFFF</code> 挪到 <code>#FAF9F5</code>，正文墨色从 <code>#0F1115</code> 挪到 <code>#23272C</code>，对比度从 18.9:1 降到 14.3:1。行内代码 <code>dsh --profile web</code> 带有暖色底板、发丝边框与深赤褐文字，不再与正文混淆，链接 <a href="#">这个链接</a> 保持清晰可见。</p>
+        <blockquote>只改页面底色、不改派生面，会让代码块比页面还亮，看起来像浮起来。引用文字墨色比正文略淡，左侧引用线呈现赤陶强调色。</blockquote>
+        <hr>
+        <h2>二、结构与列表</h2>
+        <p>页面结构元素与列表符号共享赤陶色（<code>--dsh-rs-accent</code>），形成清晰统一的视觉骨架：</p>
+        <ul>
+          <li>引用左边线、有序/无序列表符号、表格表头下边线统一使用结构强调色。</li>
+          <li>代码块描边作为容器边界使用中性灰褐线（<code>--dsh-rs-rule</code>，达到 3:1）；<code>hr</code> 与单元格线作为分隔使用更浅一档的 <code>--dsh-rs-divider</code>，避免每条线都跟引用线抢注意力。</li>
+        </ul>
+        <ol>
+          <li>第一步：解析当前浅色/深色表面方案及用户配置。</li>
+          <li>第二步：按互补色推导结构强调色（浅色 19° 赤陶、深色 31° 琥珀金）。</li>
+          <li>第三步：发布包含 11 个语法 token 与 8 个 chrome token 的完整样式层。</li>
+        </ol>
+        <h2>三、代码块与语法高亮</h2>
+        <p>代码块带有专属 banner 横条（显示语言名称与复制按钮）、发丝描边，内部代码采用细致的语法着色：</p>
+        <div class="md-code-block _block_7gxqk_4 _card_7gxqk_107">
+          <div class="_bannerWrap_7gxqk_24">
+            <div class="_banner_7gxqk_24" data-code-block-banner>
+              <span class="_infostring_7gxqk_45">javascript</span>
+              <div class="_action_7gxqk_56">
+                <button type="button" class="_copyButton_7gxqk_62" aria-label="复制代码">复制</button>
+              </div>
+            </div>
+          </div>
+          <pre class="_shiki_7gxqk_93"><code><span style="color:var(--shiki-token-comment)">// 根据当前浅色主题方案合成非正文 chrome token 映射</span>
+<span style="color:var(--shiki-token-comment)">// 规范文档: </span><span style="color:var(--shiki-token-link)">https://dsh.local/specs/reading-surface</span>
+<span style="color:var(--shiki-token-keyword)">function</span> <span style="color:var(--shiki-token-function)">buildTokenMap</span><span style="color:var(--shiki-token-punctuation)">(</span><span style="color:var(--shiki-token-parameter)">settings</span><span style="color:var(--shiki-token-punctuation)">)</span> <span style="color:var(--shiki-token-punctuation)">{</span>
+  <span style="color:var(--shiki-token-keyword)">const</span> <span style="color:var(--shiki-foreground)">chrome</span> <span style="color:var(--shiki-token-punctuation)">=</span> <span style="color:var(--shiki-foreground)">CHROME_LIGHT</span><span style="color:var(--shiki-token-punctuation)">[</span><span style="color:var(--shiki-token-parameter)">settings</span><span style="color:var(--shiki-token-punctuation)">.</span><span style="color:var(--shiki-foreground)">light</span><span style="color:var(--shiki-token-punctuation)">]</span> <span style="color:var(--shiki-token-punctuation)">??</span> <span style="color:var(--shiki-foreground)">CHROME_LIGHT</span><span style="color:var(--shiki-token-punctuation)">.</span><span style="color:var(--shiki-foreground)">paper</span><span style="color:var(--shiki-token-punctuation)">;</span>
+  <span style="color:var(--shiki-token-keyword)">const</span> <span style="color:var(--shiki-foreground)">tokens</span> <span style="color:var(--shiki-token-punctuation)">=</span> <span style="color:var(--shiki-token-punctuation)">{};</span>
+  <span style="color:var(--shiki-token-keyword)">const</span> <span style="color:var(--shiki-foreground)">maxRules</span> <span style="color:var(--shiki-token-punctuation)">=</span> <span style="color:var(--shiki-token-constant)">8</span><span style="color:var(--shiki-token-punctuation)">;</span>
+  <span style="color:var(--shiki-token-keyword)">for</span> <span style="color:var(--shiki-token-punctuation)">(</span><span style="color:var(--shiki-token-keyword)">const</span> <span style="color:var(--shiki-token-punctuation)">[</span><span style="color:var(--shiki-foreground)">name</span><span style="color:var(--shiki-token-punctuation)">,</span> <span style="color:var(--shiki-foreground)">light</span><span style="color:var(--shiki-token-punctuation)">]</span> <span style="color:var(--shiki-token-keyword)">of</span> <span style="color:var(--shiki-foreground)">Object</span><span style="color:var(--shiki-token-punctuation)">.</span><span style="color:var(--shiki-token-function)">entries</span><span style="color:var(--shiki-token-punctuation)">(</span><span style="color:var(--shiki-foreground)">chrome</span><span style="color:var(--shiki-token-punctuation)">))</span> <span style="color:var(--shiki-token-punctuation)">{</span>
+    <span style="color:var(--shiki-foreground)">tokens</span><span style="color:var(--shiki-token-punctuation)">[</span><span style="color:var(--shiki-foreground)">name</span><span style="color:var(--shiki-token-punctuation)">]</span> <span style="color:var(--shiki-token-punctuation)">=</span> <span style="color:var(--shiki-token-punctuation)">{</span> <span style="color:var(--shiki-foreground)">light</span><span style="color:var(--shiki-token-punctuation)">,</span> <span style="color:var(--shiki-foreground)">dark</span><span style="color:var(--shiki-token-punctuation)">:</span> <span style="color:var(--shiki-foreground)">CHROME_DARK</span><span style="color:var(--shiki-token-punctuation)">[</span><span style="color:var(--shiki-foreground)">name</span><span style="color:var(--shiki-token-punctuation)">]</span> <span style="color:var(--shiki-token-punctuation)">};</span>
+  <span style="color:var(--shiki-token-punctuation)">}</span>
+  <span style="color:var(--shiki-token-keyword)">return</span> <span style="color:var(--shiki-token-string)">\`</span><span style="color:var(--shiki-token-string-expression)">\${</span><span style="color:var(--shiki-foreground)">maxRules</span><span style="color:var(--shiki-token-string-expression)">}</span><span style="color:var(--shiki-token-string)"> rules, ready: </span><span style="color:var(--shiki-token-constant)">true</span><span style="color:var(--shiki-token-string)">\`</span><span style="color:var(--shiki-token-punctuation)">;</span>
+<span style="color:var(--shiki-token-punctuation)">}</span></code></pre>
+        </div>
+        <h2>四、表格与元素对照</h2>
+        <div class="_tableScroll_1ypvv_192 md-table-wide"><table>
+          <thead><tr><th>元素类别</th><th>CSS 变量 / 属性</th><th>浅色 Paper 值</th><th>视觉作用</th></tr></thead>
           <tbody>
-            <tr><td>页面底色</td><td>#FFFFFF</td><td>#FAF9F5</td></tr>
-            <tr><td>正文墨色</td><td>#0F1115</td><td>#23272C</td></tr>
-            <tr><td>行内代码</td><td>#FAFAFA</td><td>#EAE7DE</td></tr>
-            <tr><td>粗体</td><td>600</td><td>700 + #0B0E12</td></tr>
+            <tr><td>结构强调色</td><td><code>--dsh-rs-accent</code></td><td>#9C5838</td><td>引用边线、列表标记、表头分割线</td></tr>
+            <tr><td>容器边界</td><td><code>--dsh-rs-rule</code></td><td>#8B887F</td><td>代码块描边（3:1）</td></tr>
+            <tr><td>分隔线</td><td><code>--dsh-rs-divider</code></td><td>#B5B0A6</td><td>hr、表格单元格线（约 2:1）</td></tr>
+            <tr><td>行内代码文字</td><td><code>--dsh-rs-inline-ink</code></td><td>#74401F</td><td>深赤褐文字，搭配暖沙底板与发丝边框</td></tr>
+            <tr><td>代码横条文字</td><td><code>--dsh-rs-banner-ink</code></td><td>#584E44</td><td>语言标签与操作按钮，降低对比度干扰</td></tr>
+            <tr><td>表格斑马纹</td><td><code>--dsh-rs-stripe</code></td><td>#F4F1EA</td><td>偶数行背景微调，提升多列阅读稳定性</td></tr>
           </tbody>
         </table></div>
       </div>
@@ -271,21 +312,49 @@ html[data-rs-emphasis="deep"] [class*="_markdown_"] strong {
   <div id="settings-mount">${sectionMarkup}</div></div>
 </div>
 <script>
+  const root = document.documentElement;
   const body = document.body;
+  const chromeBtn = document.getElementById('chrome');
+  const shikiBtn = document.getElementById('shiki');
+  const shikiStyle = document.getElementById('shipped-shiki');
+  shikiStyle.disabled = true;
+
   document.getElementById('mode').addEventListener('click', () => {
     body.toggleAttribute('data-ds-dark-theme');
     render();
   });
-  const settings = document.querySelector('.settings');
+  chromeBtn.addEventListener('click', () => {
+    root.toggleAttribute('data-rs-chrome');
+    render();
+  });
+  shikiBtn.addEventListener('click', () => {
+    shikiStyle.disabled = !shikiStyle.disabled;
+    if (shikiStyle.disabled) {
+      shikiStyle.setAttribute('disabled', '');
+    } else {
+      shikiStyle.removeAttribute('disabled');
+    }
+    render();
+  });
+  const settingsPanel = document.querySelector('.settings');
   document.getElementById('attrs').addEventListener('click', () => {
-    settings.style.display = settings.style.display === 'none' ? '' : 'none';
+    settingsPanel.style.display = settingsPanel.style.display === 'none' ? '' : 'none';
   });
   function render() {
     const dark = body.hasAttribute('data-ds-dark-theme');
+    const chrome = root.hasAttribute('data-rs-chrome');
+    const shikiOrig = !shikiStyle.disabled;
+    chromeBtn.classList.toggle('on', chrome);
+    chromeBtn.textContent = 'Chrome：' + (chrome ? '开' : '关');
+    shikiBtn.classList.toggle('on', !shikiOrig);
+    shikiBtn.textContent = '语法配色：' + (shikiOrig ? '原版' : '新版');
     document.getElementById('status').textContent =
-      (dark ? '深色 · ' : '浅色 · ') + '墨色 ' + ${JSON.stringify(settings.ink)} +
+      (dark ? '深色 · ' : '浅色 · ') +
+      '墨色 ' + ${JSON.stringify(settings.ink)} +
       ' · 标题 ' + ${JSON.stringify(settings.heading)} +
-      ' · 行高 ' + ${JSON.stringify(settings.leading)};
+      ' · 行高 ' + ${JSON.stringify(settings.leading)} +
+      ' · chrome ' + (chrome ? '开' : '关') +
+      ' · 语法 ' + (shikiOrig ? '原版' : '新版');
   }
   render();
 </script>

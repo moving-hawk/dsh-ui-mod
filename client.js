@@ -11,8 +11,8 @@
  *    activates after this one, which is the right precedence — an explicit
  *    colour choice should outrank a preset.
  *
- * 2. **Markdown emphasis, heading ink and the two optional decorations → one
- *    plugin-owned stylesheet.** These are the things that are *not* tokenised:
+ * 2. **Markdown emphasis, heading ink, chrome colours and the two optional
+ *    decorations → one plugin-owned stylesheet.** These are the things that are *not* tokenised:
  *    `strong` is a literal `font-weight: 600` inside the Markdown module's
  *    hashed CSS, and headings inherit `--dsw-alias-label-primary` from the
  *    container, so softening body text softens headings with it. Both need real
@@ -67,6 +67,150 @@ window.__ModuleLoader__.load({
     const ATTR_HEADING = "data-rs-heading";
 
     // ------------------------------------------------------------- palettes
+    // ------------------------------------------------------- syntax & chrome
+    /**
+     * Syntax-highlighting palette for fenced code blocks.
+     *
+     * These are `--shiki-*` variables, not DSH tokens: the code block is rendered
+     * by shiki with the `css-variables` theme, which emits every span as
+     * `style="color:var(--shiki-token-keyword)"`. Overriding the variables
+     * therefore repaints a whole block without re-highlighting anything.
+     *
+     * The shipped palette was designed for a white page and does not survive the
+     * move to paper. On `#F2F0E9` seven of the nine shipped colours fall below
+     * 4.5:1 — the worst is the comment grey at 2.91:1 — and the other two sit at
+     * 4.05:1 and 4.40:1. They are also cold: `#1c7ed6` is a 208° blue on a 45°
+     * page, which is close to the complement of the paper and reads as a stain.
+     *
+     * This palette is built the other way round: hues are pulled into the warm
+     * half of the wheel, and every lightness is chosen so the worst case on the
+     * *brightest* code-block background (`#F9FAFB`, the stock white surface)
+     * still clears 4.5:1. Measured worst values: comment 4.97:1 light, 5.16:1 dark.
+     *
+     * `--shiki-background` is a `var()` reference rather than a hex literal on
+     * purpose: the block's own background comes from
+     * `--dsw-alias-markdown-code-block`, which differs per surface preset
+     * (`#F2F0E9` paper, `#F2F4F7` mist, `#F9FAFB` stock). Pinning a literal
+     * paints a 1.04:1 seam between shiki's background and the container's on every
+     * preset except paper.
+     */
+    const SYNTAX = {
+      light: {
+        "--shiki-foreground": "#23272C",
+        "--shiki-background": "var(--dsw-alias-markdown-code-block)",
+        "--shiki-token-constant": "#1b696c",
+        "--shiki-token-string": "#317033",
+        "--shiki-token-string-expression": "#236d4b",
+        "--shiki-token-comment": "#6e6659",
+        "--shiki-token-keyword": "#a03f31",
+        "--shiki-token-parameter": "#8b5722",
+        "--shiki-token-function": "#7048a3",
+        "--shiki-token-punctuation": "#5B6067",
+        "--shiki-token-link": "var(--dsw-alias-link)",
+      },
+      dark: {
+        "--shiki-foreground": "#DDE1E7",
+        "--shiki-background": "var(--dsw-alias-markdown-code-block)",
+        "--shiki-token-constant": "#5ebcc0",
+        "--shiki-token-string": "#7ec081",
+        "--shiki-token-string-expression": "#78c4a0",
+        "--shiki-token-comment": "#949188",
+        "--shiki-token-keyword": "#dc8372",
+        "--shiki-token-parameter": "#d49d63",
+        "--shiki-token-function": "#b299e0",
+        "--shiki-token-punctuation": "#A7ADB6",
+        "--shiki-token-link": "var(--dsw-alias-link)",
+      },
+    };
+
+    /**
+     * Chrome colours: everything that is neither body text nor a heading.
+     *
+     * The split is the whole design argument. Block-level landmarks — the
+     * blockquote's left rule, list markers, the table header underline — share
+     * **one** accent hue, because they are the page's scaffolding and a reader
+     * scans them as a set. Inline code is the opposite: a micro-typographic
+     * interruption inside a sentence, so it gets its own treatment (a tinted plate
+     * with a hairline) rather than the accent.
+     *
+     * The accent is a 19° terracotta. Two constraints picked it: it is the
+     * complement of the 220° link blue, so "structural" and "clickable" never
+     * blur; and it already belongs to the page's warm family, so it reads as ink
+     * rather than as decoration.
+     *
+     * Each light surface gets its own chrome set. A warm sand plate on the cool
+     * `mist` page looks like a stain — the same argument as the warm-grey comment
+     * colour, one level up — so `mist` gets a 213° cool plate and a 215° accent,
+     * and `stock` gets the neutral version. All three are contrast-verified.
+     */
+    const CHROME_LIGHT = {
+      paper: {
+        "--dsw-alias-markdown-inline-code": "#EFEAE1",
+        "--dsw-alias-markdown-code-block-banner": "#EAE5D9",
+        "--dsw-alias-markdown-citation": "#EFECE3",
+        "--dsw-alias-markdown-tag": "#ECE8DC",
+        "--dsw-alias-markdown-placeholder": "#EDEAE1",
+        "--dsh-rs-accent": "#9C5838",
+        "--dsh-rs-rule": "#8B887F",
+        "--dsh-rs-divider": "#B5B0A6",
+        "--dsh-rs-quote-ink": "#4D535A",
+        "--dsh-rs-inline-ink": "#74401F",
+        "--dsh-rs-inline-border": "#DCD5C5",
+        "--dsh-rs-banner-ink": "#584E44",
+        "--dsh-rs-stripe": "#F4F1EA",
+      },
+      mist: {
+        "--dsw-alias-markdown-inline-code": "#E9EDF2",
+        "--dsw-alias-markdown-code-block-banner": "#E7ECF1",
+        "--dsw-alias-markdown-citation": "#EAEEF3",
+        "--dsw-alias-markdown-tag": "#E8ECF1",
+        "--dsw-alias-markdown-placeholder": "#E9EDF2",
+        "--dsh-rs-accent": "#456A9E",
+        "--dsh-rs-rule": "#8B8F96",
+        "--dsh-rs-divider": "#B4B8BF",
+        "--dsh-rs-quote-ink": "#4A525D",
+        "--dsh-rs-inline-ink": "#2F4A63",
+        "--dsh-rs-inline-border": "#D3DAE2",
+        "--dsh-rs-banner-ink": "#46525E",
+        "--dsh-rs-stripe": "#EDF0F4",
+      },
+      stock: {
+        "--dsw-alias-markdown-inline-code": "#F2F0EB",
+        "--dsw-alias-markdown-code-block-banner": "#F4F2ED",
+        "--dsw-alias-markdown-citation": "#F4F2ED",
+        "--dsw-alias-markdown-tag": "#F3F1EC",
+        "--dsw-alias-markdown-placeholder": "#F4F2ED",
+        "--dsh-rs-accent": "#9C5838",
+        "--dsh-rs-rule": "#8B887F",
+        "--dsh-rs-divider": "#B7B2A8",
+        "--dsh-rs-quote-ink": "#4D535A",
+        "--dsh-rs-inline-ink": "#74401F",
+        "--dsh-rs-inline-border": "#E2DDD2",
+        "--dsh-rs-banner-ink": "#584E44",
+        "--dsh-rs-stripe": "#F5F3EE",
+      },
+    };
+
+    /** Dark chrome. One set: the two dark surfaces differ by L* 3, not by hue. */
+    const CHROME_DARK = {
+      "--dsw-alias-markdown-inline-code": "#27282F",
+      "--dsw-alias-markdown-code-block-banner": "#26282E",
+      "--dsw-alias-markdown-citation": "#272930",
+      "--dsw-alias-markdown-tag": "#292B33",
+      "--dsw-alias-markdown-placeholder": "#25272D",
+      // 31° amber rather than paper's 19° terracotta: on a dark ground a
+      // low-saturation red-brown turns to dried blood, so the hue rotates
+      // clockwise toward candlelight and the lightness lifts from L* 45 to 70.
+      "--dsh-rs-accent": "#CCA376",
+      "--dsh-rs-rule": "#706B65",
+      "--dsh-rs-divider": "#5E5A55",
+      "--dsh-rs-quote-ink": "#B0B6BF",
+      "--dsh-rs-inline-ink": "#EAB595",
+      "--dsh-rs-inline-border": "#3C3E49",
+      "--dsh-rs-banner-ink": "#C8BDB2",
+      "--dsh-rs-stripe": "#212328",
+    };
+
     /**
      * Shipped light values for the tokens this plugin repaints, as the token
      * sheet's own expressions.
@@ -318,6 +462,7 @@ window.__ModuleLoader__.load({
         heading: readField(value, "heading", HEADING_IDS, "full"),
         emphasis: readField(value, "emphasis", EMPHASIS_IDS, "deep"),
         leading: readField(value, "leading", LEADING_IDS, "normal"),
+        chrome: readFlag(value, "chrome", true),
         zebra: readFlag(value, "zebra", true),
         codeBorder: readFlag(value, "codeBorder", true),
       };
@@ -350,11 +495,21 @@ window.__ModuleLoader__.load({
       const ink = INK_PRESETS[settings.ink] ?? INK_PRESETS.soft;
       INK_TOKENS.forEach((name, index) => put(name, ink.light[index], ink.dark[index]));
 
-      // The stripe is a token, not a `:root` declaration: it references the
-      // palette's own layer tokens, and those live on `<body>` (the presenter
-      // writes them there), so a `:root` declaration would resolve against
-      // `<html>`, find nothing, and fall back to transparent.
-      put("--dsh-rs-stripe", "var(--dsw-alias-bg-layer-1)", "var(--dsw-alias-bg-layer-2)");
+      // Syntax highlighting. These are `--shiki-*` variables rather than DSH
+      // tokens, but they travel through the same layer for the same reason: the
+      // presenter writes them onto `<body>`, where shiki's inline `var()` lookups
+      // resolve, and unloading the plugin removes them with everything else.
+      for (const [name, light] of Object.entries(SYNTAX.light)) {
+        put(name, light, SYNTAX.dark[name]);
+      }
+
+      // Chrome. The light set follows the surface preset — a warm plate on the cool
+      // `mist` page would read as a stain — while the dark set is shared, because
+      // the two dark surfaces differ by L* 3 and not by hue.
+      const chrome = CHROME_LIGHT[settings.light] ?? CHROME_LIGHT.paper;
+      for (const [name, light] of Object.entries(chrome)) {
+        put(name, light, CHROME_DARK[name]);
+      }
 
       const leading = LEADING[settings.leading] ?? LEADING.normal;
       const shorthand = (size) => `${size} / ${leading} var(--dsw-font-family)`;
@@ -423,6 +578,84 @@ window.__ModuleLoader__.load({
           "}"
       );
 
+      // ── chrome ────────────────────────────────────────────────────────────
+      // Everything below targets an element that has no token of its own. The
+      // colours themselves arrive as `--dsh-rs-*` variables from the token layer,
+      // so this block never hardcodes a hex value — switching surface preset
+      // repaints these elements without touching the stylesheet.
+
+      // Inline code: a tinted plate with a hairline. The shipped rule already
+      // paints a background from `--dsw-alias-markdown-inline-code`; what it does
+      // not do is give the text its own ink or the plate a visible edge, which is
+      // why the shipped chip reads as a smudge rather than as an object.
+      chunks.push(
+        "html[data-rs-chrome] " + scope + " :not(pre) > code{\n" +
+          "  color:var(--dsh-rs-inline-ink);\n" +
+          "  border:1px solid var(--dsh-rs-inline-border);\n" +
+          "}"
+      );
+
+      // Blockquote: the accent rule plus a half-step down in ink. The shipped
+      // blockquote reuses `--dsw-alias-label-caption` for the rule, which is the
+      // same grey as a disabled control — it says "unavailable", not "quoted".
+      chunks.push(
+        "html[data-rs-chrome] " + scope + " blockquote{\n" +
+          "  border-left-color:var(--dsh-rs-accent);\n" +
+          "  color:var(--dsh-rs-quote-ink);\n" +
+          "}"
+      );
+
+      // List markers and the table header underline share the accent: they are the
+      // page's scaffolding, and a reader scans them as one set.
+      chunks.push(
+        "html[data-rs-chrome] " + scope + " li::marker{\n" +
+          "  color:var(--dsh-rs-accent);\n" +
+          "}"
+      );
+      chunks.push(
+        "html[data-rs-chrome] " + scope + " table th{\n" +
+          "  border-bottom-color:var(--dsh-rs-accent);\n" +
+          "}"
+      );
+
+      // Rules and cell borders use a solid neutral instead of a translucent black: a
+      // translucent hairline composites against whatever is behind it, so on paper
+      // it drifts grey and on the dark surface it nearly disappears.
+      //
+      // They use `--dsh-rs-divider`, not `--dsh-rs-rule`. The two are deliberately
+      // different values. A divider is punctuation between blocks — the table already
+      // has zebra stripes doing the tracking work, and an `hr` is just a breath — so
+      // it sits around 2:1. A code-block border is a container edge, where WCAG 1.4.11's
+      // 3:1 genuinely applies: at less than that the reader cannot tell "this is code"
+      // from "this is prose". Sharing one value made every divider as heavy as the
+      // blockquote accent, which inverted the hierarchy.
+      chunks.push(
+        "html[data-rs-chrome] " + scope + " hr{\n" +
+          "  background:var(--dsh-rs-divider);\n" +
+          "}"
+      );
+      chunks.push(
+        "html[data-rs-chrome] " + scope + " table td{\n" +
+          "  border-bottom-color:var(--dsh-rs-divider);\n" +
+          "}"
+      );
+
+      // The code-block banner shows the language name and the copy button.
+      //
+      // Setting `color` on the banner container alone does not work: the language
+      // label carries its own colour rule (`._infostring_*` sets
+      // `var(--dsw-alias-label-primary)`, the toolbar variant `._language_*` sets
+      // `var(--dsw-alias-label-tertiary)`), and a rule on the element itself always
+      // beats an inherited value. So the banner and its textual descendants are
+      // targeted together. Buttons are excluded on purpose — the copy button has its
+      // own hover/active colours that should keep working.
+      chunks.push(
+        "html[data-rs-chrome] " + scope + " [data-code-block-banner],\n" +
+          "html[data-rs-chrome] " + scope + " [data-code-block-banner] :is(span,div){\n" +
+          "  color:var(--dsh-rs-banner-ink);\n" +
+          "}"
+      );
+
       // Optional decorations, keyed off body-level flags so the same stylesheet
       // serves both states.
       chunks.push(
@@ -432,7 +665,7 @@ window.__ModuleLoader__.load({
       );
       chunks.push(
         "html[data-rs-code-border] " + scope + " .md-code-block{\n" +
-          "  border:.5px solid var(--dsw-alias-border-l2);\n" +
+          "  border:.5px solid var(--dsh-rs-rule);\n" +
           "  border-radius:var(--dsw-radius-sm);\n" +
           "  overflow:hidden;\n" +
           "}"
@@ -535,6 +768,7 @@ window.__ModuleLoader__.load({
           heading: "full",
           emphasis: "deep",
           leading: "normal",
+          chrome: true,
           zebra: true,
           codeBorder: true,
           writable: true,
@@ -628,9 +862,10 @@ window.__ModuleLoader__.load({
       const heading = useStore((s) => s.heading);
       const emphasis = useStore((s) => s.emphasis);
       const leading = useStore((s) => s.leading);
+      const chrome = useStore((s) => s.chrome);
       const zebra = useStore((s) => s.zebra);
       const codeBorder = useStore((s) => s.codeBorder);
-      const state = { light, dark, ink, heading, emphasis, leading, zebra, codeBorder };
+      const state = { light, dark, ink, heading, emphasis, leading, chrome, zebra, codeBorder };
       return h(
         "div",
         { className: cls.page },
@@ -670,6 +905,13 @@ window.__ModuleLoader__.load({
           options: EMPHASIS_IDS,
           current: state.emphasis,
           onPick: (value) => choose("emphasis", value),
+        }),
+        h(ControlRow, {
+          t,
+          labelKey: "chrome",
+          options: ["on", "off"],
+          current: state.chrome ? "on" : "off",
+          onPick: (value) => choose("chrome", value === "on"),
         }),
         h(ControlRow, {
           t,
@@ -755,6 +997,10 @@ window.__ModuleLoader__.load({
       "emphasis.deep": "加粗 + 加深",
       "emphasis.weight": "只加粗",
       "emphasis.stock": "原样",
+      chrome: "非正文着色",
+      "chrome.desc": "行内代码、引用线、列表符号、分隔线、表格线与代码块标题条上色，正文与标题不受影响。",
+      "chrome.on": "开",
+      "chrome.off": "关",
       leading: "行高",
       "leading.desc": "Markdown 正文的行距，随字号设置等比缩放。",
       "leading.compact": "紧凑",
@@ -802,6 +1048,10 @@ window.__ModuleLoader__.load({
       "emphasis.deep": "Bold + ink",
       "emphasis.weight": "Bold only",
       "emphasis.stock": "Shipped",
+      chrome: "Coloured chrome",
+      "chrome.desc": "Tints inline code, blockquote rules, list markers, dividers, table borders and the code-block banner. Body text and headings are untouched.",
+      "chrome.on": "On",
+      "chrome.off": "Off",
       leading: "Line height",
       "leading.desc": "Markdown body leading; scales with the font-size setting.",
       "leading.compact": "Compact",
@@ -867,6 +1117,7 @@ window.__ModuleLoader__.load({
         const root = document.documentElement;
         root.setAttribute(ATTR_EMPHASIS, current.emphasis);
         root.setAttribute(ATTR_HEADING, current.heading);
+        root.toggleAttribute("data-rs-chrome", current.chrome === true);
         root.toggleAttribute("data-rs-zebra", current.zebra === true);
         root.toggleAttribute("data-rs-code-border", current.codeBorder === true);
       };
@@ -931,6 +1182,7 @@ window.__ModuleLoader__.load({
           const root = document.documentElement;
           root.removeAttribute(ATTR_EMPHASIS);
           root.removeAttribute(ATTR_HEADING);
+          root.removeAttribute("data-rs-chrome");
           root.removeAttribute("data-rs-zebra");
           root.removeAttribute("data-rs-code-border");
         },

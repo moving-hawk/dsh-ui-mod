@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "阅读底色",
-    "description": "为 DSH 网页界面提供纸感浅色与柔石墨深色两套阅读底色，让 Markdown 粗体在中文里也能看出来，并在设置里提供底色、墨色、标题、行高、斑马纹等微调项。"
+    "description": "为 DSH 网页界面提供纸感浅色与柔石墨深色两套阅读底色，重配高对比度暖调语法高亮与非正文元素（chrome）着色，让 Markdown 粗体在中文里也能看出来，并在设置里提供底色、墨色、标题、非正文着色、行高、斑马纹等微调项。"
   },
   "settings": {
     "title": "阅读底色",
@@ -29,6 +29,10 @@
     "emphasis.deep": "加粗 + 加深",
     "emphasis.weight": "只加粗",
     "emphasis.stock": "原样",
+    "chrome": "非正文着色",
+    "chrome.desc": "行内代码、引用线、列表符号、分隔线、表格线与代码块标题条上色，正文与标题不受影响。",
+    "chrome.on": "开",
+    "chrome.off": "关",
     "leading": "行高",
     "leading.desc": "Markdown 正文的行距，随字号设置等比缩放。",
     "leading.compact": "紧凑",

@@ -47,6 +47,14 @@ export const Config = z.object({
   emphasis: oneOf(EMPHASIS).default("deep").volatile(),
   /** Markdown line height. */
   leading: oneOf(LEADING).default("normal").volatile(),
+  /**
+   * Coloured chrome for everything that is neither body text nor a heading:
+   * inline code, blockquote rule, list markers, rules, table borders, the code
+   * block's banner. On by default — the point of the plugin is that the page has
+   * some colour — but a reader who wants a strictly monochrome page can turn it
+   * off without losing the surface or the emphasis fixes.
+   */
+  chrome: z.boolean().default(true).volatile(),
   /** Alternating table row tint. */
   zebra: z.boolean().default(true).volatile(),
   /** Hairline around fenced code blocks. */

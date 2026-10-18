@@ -1,13 +1,15 @@
 # dsh-reading-surface
 
-一个 DSH Web 界面的「阅读底色」插件。它做两件事：
+一个 DSH Web 界面的「阅读底色」插件。它做四件事：
 
 1. **把页面从纯白挪到纸感暖白**，并给深色模式一套柔石墨底色。
-2. **让 Markdown 的 `**粗体**` 在中文里真的看得出来**，并把这些差异做成一页可微调的设置。
+2. **重配代码块的高对比度暖调语法高亮**，所有 token 均通过 WCAG AA 对比度验证。
+3. **为非正文、非标题的 Markdown 结构元素（chrome）赋予分层着色**，并提供独立开关。
+4. **让 Markdown 的 `**粗体**` 在中文里真的看得出来**，并把这些差异做成一页可微调的设置。
 
 ## 为什么需要它
 
-原始界面有两个具体问题。
+原始界面存在四个具体问题。
 
 **底色太亮。** `--dsw-alias-bg-base` 取到纯白 `#FFFFFF`，正文墨色 `#0F1115`，对比度 18.9:1。这个组合在纸上没问题，在自发光的屏幕上属于对比度过剩：长时间阅读时睫状肌一直处在高调节状态，主观感受就是「刺眼」。GitHub（15.80:1）、Wikipedia（16.13:1）、Notion（12.26:1）、iA Writer Light（16.43:1）都落在 12–16.5:1 这个区间，没有一个用 18.9:1。
 
@@ -17,15 +19,85 @@
 400 -> 192.00px   500 -> 192.00px   600 -> 194.62px   700 -> 194.62px   800 -> 194.62px
 ```
 
-600 与 700 完全一致，500 与 400 完全一致。所以在中文里**调字重数字本身不产生任何像素变化**，除非字体家族真的提供 Medium/Semibold 字面（Noto Sans CJK SC 有：400=189.68 / 500=190.43 / 600=191.48）。
+600 与 700 完全一致，500 与 400 完全一致。所以在中文里调字重数字本身不产生任何像素变化，除非字体家族真的提供 Medium/Semibold 字面（Noto Sans CJK SC 有：400=189.68 / 500=190.43 / 600=191.48）。结论是粗体必须再借一个独立通道。插件用的是「更深一档的墨色」：纸感暖白上 `#0B0E12`（18.4:1），柔石墨上 `#FFFFFF`（17.2:1）。相比正文的 14.3:1 / 13.1:1，这个差值在任何字体家族上都成立，不依赖字面档位。
 
-结论是粗体必须再借一个独立通道。插件用的是「更深一档的墨色」：纸感暖白上 `#0B0E12`（18.4:1），柔石墨上 `#FFFFFF`（17.2:1）。相比正文的 14.3:1 / 13.1:1，这个差值在任何字体家族上都成立，不依赖字面档位。
+**原版代码语法高亮在暖底上对比度严重不足。** shiki 原版语法高亮配色是为纯白背景设计的，直接移植到纸感底色上时，9 个 token 配色中有 7 个低于 WCAG AA 要求的 4.5:1，其中最差的注释灰色仅有 2.91:1。此外，原版采用的冷蓝色（`#1c7ed6`，色相 208°）落在色相为 45° 的暖色页面上，接近底色的互补色，在视觉上容易被识别为附着在纸面上的脏污色斑。
+
+**非正文结构元素缺乏辨识度。** 原始界面的引用块（blockquote）引用线直接复用了禁用状态控件的浅灰色（`--dsw-alias-label-caption`），给读者传递的是「不可用」而非「引用」的语义；行内代码（inline code）没有独立的边框与文字墨色，仅凭一块浅灰底色在正文段落中难以形成鲜明实体；代码块顶部的语言标记与复制按钮继承正文墨色，使 11px 的小字视觉权重过重。
+
+## 语法高亮机制与调色
+
+代码块语法高亮基于 shiki 的机制实现，重调配色的依据与规则如下：
+
+**基于 shiki 的 css-variables 主题机制。** 代码块采用 shiki 的 `css-variables` 主题渲染，输出的 HTML 中每个 span 标签均带有内联属性 `style="color:var(--shiki-token-xxx)"`。这项机制决定了我们只需要覆盖对应的 CSS 变量即可即时替换整套语法配色，完全不需要调用 shiki 重新解析语法树或重新生成 HTML。
+
+**收入暖半区并按最亮底色反推明度。** 新配色将所有语法 token 的色相收拢进色轮的暖半区，消除冷蓝色在暖底上的脏污感。明度不是凭感觉调配，而是根据三套浅色方案中最亮的代码块底色（原版纯白 stock 预设的 `#F9FAFB`）严格反推，从而确保在 paper（`#F2F0E9`）、mist（`#F2F4F7`）与 stock（`#F9FAFB`）三种底色下，所有语法颜色均稳定超过 WCAG AA 的 4.5:1 阈值。实测的最差对比度出现在注释 token 上：浅色模式注释在 paper 底色上为 4.97:1，深色模式注释在 soft 底色上为 5.16:1。
+
+**`--shiki-background` 采用 `var()` 动态引用。** 代码块背景色来自系统令牌 `--dsw-alias-markdown-code-block`。三套浅色方案的代码块底色各不相同（paper 为 `#F2F0E9`，mist 为 `#F2F4F7`，stock 为 `#F9FAFB`）。如果将 `--shiki-background` 硬编码为具体的十六进制颜色（例如 paper 的 `#F2F0E9`），在用户选择 mist 或 stock 方案时，代码块内容区域的背景色与外层容器就会露出一圈 1.04:1 对比度的色差接缝。声明为 `var(--dsw-alias-markdown-code-block)` 能保证代码块在任何预设下都与容器无缝衔接。
+
+插件注入的完整语法调色板配置如下：
+
+```javascript
+const SYNTAX = {
+  light: {
+    "--shiki-foreground": "#23272C",
+    "--shiki-background": "var(--dsw-alias-markdown-code-block)",
+    "--shiki-token-constant": "#1b696c",
+    "--shiki-token-string": "#317033",
+    "--shiki-token-string-expression": "#236d4b",
+    "--shiki-token-comment": "#6e6659",
+    "--shiki-token-keyword": "#a03f31",
+    "--shiki-token-parameter": "#8b5722",
+    "--shiki-token-function": "#7048a3",
+    "--shiki-token-punctuation": "#5B6067",
+    "--shiki-token-link": "var(--dsw-alias-link)",
+  },
+  dark: {
+    "--shiki-foreground": "#DDE1E7",
+    "--shiki-background": "var(--dsw-alias-markdown-code-block)",
+    "--shiki-token-constant": "#5ebcc0",
+    "--shiki-token-string": "#7ec081",
+    "--shiki-token-string-expression": "#78c4a0",
+    "--shiki-token-comment": "#949188",
+    "--shiki-token-keyword": "#dc8372",
+    "--shiki-token-parameter": "#d49d63",
+    "--shiki-token-function": "#b299e0",
+    "--shiki-token-punctuation": "#A7ADB6",
+    "--shiki-token-link": "var(--dsw-alias-link)",
+  },
+};
+```
+
+## 非正文元素着色（chrome）
+
+chrome 涵盖了除正文段落和各级标题之外的所有 Markdown 排版构件。设计方案将非正文元素明确分为两类并采用差异化着色策略：
+
+**两类元素的分离设计逻辑。** 第一类是块级骨架元素（blockquote 引用线、列表符号 `li::marker`、表格表头下划线 `table th border`），它们共同使用单一的结构强调色（accent）。因为读者在扫描长文档排版时是将这些结构线条当成一组视觉锚点来浏览的，共用强调色能维持版面骨架的连贯性。第二类是行内代码（inline code），行内代码本质上是自然语言句子内部的微观排版打断，不承担排版骨架功能，因此不套用块级骨架的强调色。插件为行内代码配置独立的暖色底板（tinted plate）、发丝边框（hairline border）与专用文字墨色（`--dsh-rs-inline-ink`），使其成为边界清晰的行内实体，消除原版如同墨迹污渍般的模糊感。
+
+**强调色选定赤陶（terracotta，19°）的原因。** 强调色选取 19° 赤陶色由两重设计约束共同决定：第一，19° 赤陶色与页面超链接使用的 220° 链接蓝（link blue）互为补色，在视觉上形成明确分工，使表达版面结构的线条与支持交互点击的链接在读者感知中绝不混淆；第二，赤陶色天然处于页面的暖色调色族内部，与纸感底色融为一体，读起来更接近传统印刷墨水本身，而不像浮在纸面上的突兀装饰。
+
+**三种浅色方案与深色方案的调配考量。** 浅色方案各有一套对应的 chrome 配色。暖沙色的行内代码底板直接放到冷灰调的 `mist` 页面上会显现出明显的脏污感，因此 `mist` 预设采用了 213° 的冷调底板与 215° 的冷调强调色（`#456A9E`），而 `stock` 预设采用中性版本。深色模式下的强调色从浅色的 19° 顺时针旋转至 31° 烛光色（amber，`#CCA376`），明度 L* 从 45 提升至 70。这是因为在暗色背景下，低饱和度的红褐色会被人眼感知为干涸血迹般的污浊感，必须将色相偏向烛光色并大幅提高明度，结构强调色才能在暗底上清晰立住。两套深色表面（soft 与 stock）的底色明度仅相差 L* 3 且色相相同，因此共用同一套深色 chrome。
+
+**中性线与次级文字的处理。** 中性线改用实色替代原版的半透明黑色，因为半透明会叠加背景色：在纸感底色上偏灰，在深色底色上更会衰减到几乎看不见。但这里分成两个令牌，因为它们是两类不同的东西。`--dsh-rs-rule` 只用于**代码块描边**——那是容器边界，WCAG 1.4.11 的 3:1 在这里真的适用：低于这个值，读者分不清「这是一块代码」和「这是一段正文」，实测 3.36:1（浅）/ 3.26:1（深）。`--dsh-rs-divider` 用于水平线 hr 和表格单元格底线——那是**分隔**而不是边界：表格本来就有斑马纹帮着横向追踪，hr 只是一个呼吸停顿，所以它落在 2.05:1 这一档。一开始这两个用途共用一个 3:1 的色值，结果是每条分隔线都比引用线还重，层级被倒过来了；拆开之后引用线重新成为最显眼的那条竖线。引用文字（`--dsh-rs-quote-ink`）比正文降低半档墨色，配合赤陶引用线确立引文层级，对比度达 7.38:1（浅）/ 8.43:1（深）。代码块 banner 标签（`--dsh-rs-banner-ink`）改为温和的棕褐色，避免 11px 小字因继承正文墨色而过度抢眼，对比度为 6.46:1（浅）/ 7.98:1（深）。
+
+插件定义的 chrome 设计令牌包含以下八项：
+
+```
+--dsh-rs-accent         结构强调色（引用线 / 列表符号 / 表头线）
+--dsh-rs-rule           容器边界（代码块描边，3:1）
+--dsh-rs-divider       分隔线（hr / 单元格线，2:1）
+--dsh-rs-quote-ink      引用文字
+--dsh-rs-inline-ink     行内代码文字
+--dsh-rs-inline-border  行内代码边框
+--dsh-rs-banner-ink     代码块 banner 文字
+--dsh-rs-stripe         表格斑马纹
+```
 
 ## 两种机制，各用在该用的地方
 
-**颜色走 token 层。** 所有颜色都是 `--dsw-alias-*` 设计令牌，通过 `ctx.theme.overrideTokens(source, {token: {light, dark}})` 叠加。好处是自动和其他层（例如 `dsh-theme-tuner` 的取色器）组合，卸载即还原，而且由框架的 presenter 写到 `<body>` 上，插件不碰 DOM。
+**颜色走 token 层。** 所有背景底色、正文墨色、语法高亮 `--shiki-*` 变量以及上述 `--dsh-rs-*` 设计令牌，统一通过 `ctx.theme.overrideTokens(source, {token: {light, dark}})` 注入主题层。这样能自动与其它插件（例如 `dsh-theme-tuner`）组合，卸载插件时立即还原，并且完全由框架的 presenter 挂载到 `<body>`，插件自身不直接操作宿主 DOM。切换浅色或深色表面预设时，各组件会自动重绘而无需重新构建样式表。
 
-**字重、标题墨色、斑马纹、代码块描边走样式表。** 这几样没有被令牌化：`strong` 是 Markdown 模块 hashed CSS 里写死的 `font-weight: 600`；标题从容器继承 `--dsw-alias-label-primary`，所以「正文变淡」会连带把标题一起变淡。两者都必须用真规则，而规则需要稳定的选择器。这个构建的 CSS modules 输出 `_<name>_<hash>_<line>` 形式，所以 `[class*="_markdown_"]` 能在不依赖 hash 的情况下命中 Markdown 容器；构建另外还输出两个全局类 `.md-code-block` / `.md-table-wide`，能用的地方就用它们。如果未来构建改了模块名，选择器不再命中，界面退回原版样式——是降级，不是崩坏。
+**规则与开关走样式表。** 未被设计令牌化的排版属性由插件维护的单一内部样式表接管：`strong` 是 Markdown 模块 hashed CSS 里写死的 `font-weight: 600`；标题墨色因继承正文墨色而容易随正文一同变淡；此外还有表格斑马纹、代码块发丝描边，以及受 `html[data-rs-chrome]` 属性开关控制的 8 条非正文元素规则。样式表借助稳定的 `[class*="_markdown_"]` 选择器匹配 Markdown 容器，并且内部只消费 `--dsh-rs-*` 等 CSS 变量，不硬编码任何十六进制颜色值。
 
 ## 标题为什么单独一个选项
 
@@ -42,6 +114,7 @@
 - **正文墨色**：柔和 / 标准 / 浓黑（三档，只动正文与次要文字）
 - **标题颜色**：保持最深 / 跟随正文
 - **粗体强调**：加粗 + 加深 / 只加粗 / 原样
+- **非正文着色**：开 / 关（控制行内代码、引用线、列表符号、分隔线、表格线与代码块标题条上色。正文与标题不受影响。默认开启，因为为页面建立清晰的色彩层级是插件的核心目标；提供开关是为了满足偏好纯净单色界面的读者，允许其在保留底色、墨色与粗体增强的同时关闭彩色 chrome，交互模式与斑马纹、代码块描边一致）
 - **行高**：紧凑 21px / 标准 24px / 宽松 28px（随字号设置等比缩放）
 - **表格斑马纹**：开 / 关
 - **代码块描边**：开 / 关
@@ -67,7 +140,7 @@ ln -sfn /usr/lib/deepseek-harness/node_modules/@deepseek-ai/schemastery node_mod
 
 ## 验证
 
-两条路径。
+插件通过契约测试、静态视觉预览以及无障碍对比度基线三条路径进行验证。
 
 **契约测试**跑真实的 `client.js` / `index.js`，配一个只实现 slots / locale / theme / configForms 四个服务的假运行时。它会在插件伸手拿第五个服务时直接失败，所以「依赖了不该依赖的东西」这类问题不会漏到浏览器里：
 
@@ -76,6 +149,18 @@ npm test        # node --test test/plugin.test.mjs
 ```
 
 17 条断言覆盖：模块形状、两个 slot 的注册参数、快捷行与微调页的字段齐全、选中态、默认 palette 与三个属性开关、标题墨色与正文墨色互不影响、两个 stock 时不发任何 palette token、行高改写 markdown 简写、写回 `configForms` 并重新发布、布尔值往返、非法值不写入、teardown 清干净、Host schema 默认值与 Client 兜底一致、patch 覆盖所有字段、两份 locale 键一致。
+
+**对比度基线验证（WCAG AA）**。所有色彩搭配均经过 WCAG 2.1 相对亮度与对比度公式的精确数值计算，覆盖浅色代码块底（paper `#F2F0E9` / mist `#F2F4F7` / stock `#F9FAFB`）与深色代码块底（soft `#1F2026` / stock `#1B1B1C`）的所有预设场景，最差基线均达到或超过无障碍标准：
+
+- **语法高亮 token 最差对比度**：
+  - 浅色模式最差值为注释 token（`--shiki-token-comment` 为 `#6e6659`），在最暗的 paper 代码块底 `#F2F0E9` 上测得 4.97:1（原版注释仅为 2.91:1）。
+  - 深色模式最差值为注释 token（`--shiki-token-comment` 为 `#949188`），在 soft 代码块底 `#1F2026` 上测得 5.16:1。两者均高于 WCAG AA 文本要求的 4.5:1。
+- **非正文 chrome 元素实测对比度**：
+  - 引用文字（`--dsh-rs-quote-ink`）：浅色模式为 7.38:1，深色模式为 8.43:1。
+  - 代码块 banner 文字（`--dsh-rs-banner-ink`）：浅色模式为 6.46:1，深色模式为 7.98:1。
+  - 行内代码文字（`--dsh-rs-inline-ink`）：浅色模式为 7.02:1，深色模式为 8.07:1。
+  - 结构强调色（`--dsh-rs-accent`）：浅色模式为 5.16:1，深色模式为 7.43:1，大幅超越图形组件要求的 3.0:1。
+  - 中性分割线（`--dsh-rs-rule`）：浅色模式为 3.36:1，深色模式为 3.26:1，满足图形分隔线 ≥3.0:1 的要求。
 
 **视觉预览**加载真实 bundle，抓出它注入的样式表与交给 token 层的映射，再渲染真实的设置组件，输出自包含 HTML：
 
@@ -86,7 +171,7 @@ node tools/build-preview.mjs --ink=deep --leading=loose
 
 预览页顶部可以切换浅色/深色，因为它把两套 palette 都按 presenter 的方式写进了页面。它还会内联 DSH 构建产物里的 Markdown 规则——没有那些规则，`font: var(--dsw-font-markdown-base)` 这条简写不存在，行高选项就看不出来。构建产物路径不同时用 `DSH_MARKDOWN_CSS` 指定。
 
-**在线确认**：插件装上后，`cordis_inspect_query` 的 Theme provider 会列出 `--dsh-rs-stripe`——这个 token 只有本插件注册，出现即说明 token 层已经挂上。
+**在线确认**：插件装上后，`cordis_inspect_query` 的 Theme provider 会列出 `--dsh-rs-stripe` 与 `--dsh-rs-accent` 等 token——这些 token 只有本插件注册，出现即说明 token 层已经挂上。
 
 ## 目录
 
@@ -94,6 +179,6 @@ node tools/build-preview.mjs --ink=deep --leading=loose
 index.js           Host 半：设置 schema（全部 .volatile()，改完即时生效）
 client.js          Client 半：token 层 + 样式表 + 快捷行 + 微调页
 cordis.patch.yml   bundle patch，插入 reading-surface 条目
-locale/{zh,en}.json 插件元数据（名称、描述）
+locale/{zh,en}.json 插件元数据（名称、描述）与多语言字典
 tools/build-preview.mjs  静态预览构建脚本
 ```

@@ -45,7 +45,7 @@ export function materialize(registered) {
 export function createRuntime(overrides = {}) {
   const settings = {
     light: "paper", dark: "soft", ink: "soft", heading: "full",
-    emphasis: "deep", leading: "normal", zebra: true, codeBorder: true,
+    emphasis: "deep", leading: "normal", chrome: true, zebra: true, codeBorder: true,
     ...overrides,
   };
   const attributes = new Map();
