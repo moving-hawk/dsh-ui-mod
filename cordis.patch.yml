@@ -1,0 +1,21 @@
+# dsh-reading-surface bundle patch.
+#
+# The row id `reading-surface` is the settings namespace the two halves share:
+# the Host half exports the `Config` schema, and the Client half reads the
+# persisted values through `ctx.configForms.get('reading-surface')`. Renaming
+# one without the other silently loses the settings, so keep them in step.
+#
+# Every field is `.volatile()`, which is what lets a value changed in Settings
+# apply without remounting the entry.
+- insert:
+    - id: reading-surface
+      name: 'dsh-reading-surface'
+      config:
+        light: paper
+        dark: soft
+        ink: soft
+        heading: full
+        emphasis: deep
+        leading: normal
+        zebra: true
+        codeBorder: true
