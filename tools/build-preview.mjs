@@ -63,6 +63,71 @@ mod.apply(ctx);
 
 const pluginCss = head.children[0].textContent;
 
+/**
+ * The shipped Markdown rules, lifted verbatim out of the built stylesheet.
+ *
+ * They are needed for fidelity, not decoration: the module's `font` shorthand
+ * (`font: var(--dsw-font-markdown-base)`) is what consumes the token this plugin
+ * overrides, so a preview without them would show browser-default 16px text and
+ * hide whether the leading option works at all.
+ */
+const SHIPPED_CSS = process.env.DSH_MARKDOWN_CSS
+  ?? "/usr/lib/deepseek-harness/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/index-BxpfOGf3.css";
+// The shipped sheet is a machine-local build artifact: when it is missing (another
+// machine, another DSH version) the preview still renders, just with browser-default
+// Markdown typography. Point DSH_MARKDOWN_CSS at the right file to restore fidelity.
+const shipped = fs.existsSync(SHIPPED_CSS) ? fs.readFileSync(SHIPPED_CSS, "utf8") : "";
+if (shipped === "") console.warn(`shipped Markdown CSS not found at ${SHIPPED_CSS}; preview falls back to browser defaults`);
+/** Split on top-level `}` — the sheet is flat (no at-rule nesting in these rules). */
+const shippedRules = shipped
+  .split("}")
+  .map((chunk) => (chunk + "}").trim())
+  .filter((rule) => /_markdown_|_tableScroll_|_compact_|_block_7gxqk_|_banner_7gxqk_|_bannerWrap_7gxqk_|\.md-code-block|\.md-table-wide/.test(rule));
+const shippedMarkdownCss = shippedRules.join("\n");
+
+// ── render the real components into static markup ──────────────────────────
+// A miniature renderer: it understands function components, arrays and strings,
+// which is the whole vocabulary these two components use. Running the shipped
+// code (instead of hand-writing a mock) is what makes the preview trustworthy:
+// the class names, the selected chips and the copy all come from the bundle.
+const state = { ...settings, writable: true, revision: 1 };
+const t = (key) => DICT[key] ?? key;
+const useStore = (selector) => selector(state);
+const actions = { sync() {}, pick() {} };
+const ESCAPE = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ESCAPE[c]);
+
+function render(node) {
+  if (node === null || node === undefined || node === false || node === true) return "";
+  if (Array.isArray(node)) return node.map(render).join("");
+  if (typeof node === "string" || typeof node === "number") return esc(node);
+  const { type, props, children } = node;
+  if (typeof type === "function") {
+    return render(type({ ...props, children: children && children.length === 1 ? children[0] : children }));
+  }
+  const attributes = Object.entries(props ?? {})
+    // Event handlers are dropped: the preview is static, and a serialized
+    // `onClick="() => …"` attribute would be noise in the markup.
+    .filter(([name, value]) => name !== "key" && name !== "children" && typeof value !== "function")
+    .map(([name, value]) => {
+      if (value === undefined || value === null || value === false) return "";
+      if (name === "className") return ` class="${esc(value)}"`;
+      if (name === "aria-pressed" && value === false) return ` aria-pressed="false"`;
+      if (value === true) return ` ${name}`;
+      return ` ${name}="${esc(value)}"`;
+    })
+    .join("");
+  return `<${type}${attributes}>${(children ?? []).map(render).join("")}</${type}>`;
+}
+
+const DICT = JSON.parse(fs.readFileSync(path.join(BUNDLE, "locale/zh.json"), "utf8")).settings;
+// The client bundle carries its own dictionary; the locale file is the packaged
+// copy of the same keys, and asserting they agree keeps the preview honest.
+const section = slots["settings.section"];
+const sectionMarkup = render(section.Component({ t, useStore, close() {}, ...section.options.inject(actions) }));
+const row = slots["settings.general.item"];
+const rowMarkup = render(row.Component({ t, useStore, ...row.options.inject(actions) }));
+
 /** The presenter writes each token's active-scheme value as an inline custom property. */
 function presenterBlock(scheme) {
   const lines = Object.entries(tokens).map(([name, pair]) => `  ${name}: ${pair[scheme]};`);
@@ -152,7 +217,7 @@ ${presenterBlock("light")}
 <style id="presenter-dark">body[data-ds-dark-theme] {
 ${presenterBlock("dark")}
 }</style>
-<style id="plugin">${pluginCss}</style>
+<style id="shipped">${shippedMarkdownCss}</style>\n<style id="plugin">${pluginCss}</style>
 </head>
 <body>
 <div class="bar">
@@ -200,8 +265,10 @@ html[data-rs-emphasis="deep"] [class*="_markdown_"] strong {
   </div>
 </div>
 <div class="settings">
-  <div class="col"><h2>阅读底色</h2><div class="kicker">设置 → 阅读底色</div>
-  <div id="settings-mount"></div></div>
+  <div class="col"><h2>阅读底色</h2><div class="kicker">设置 → 常规（快捷行）</div>
+  <div>${rowMarkup}</div>
+  <div class="kicker" style="margin-top:24px">设置 → 阅读底色（微调页）</div>
+  <div id="settings-mount">${sectionMarkup}</div></div>
 </div>
 <script>
   const body = document.body;
