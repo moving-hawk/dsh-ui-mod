@@ -17,7 +17,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "tools/build-preview.mjs"
+    "tools/build-preview.mjs",
+    "test/*.mjs"
   ],
   "dsh": {
     "bundle": {
@@ -35,5 +36,9 @@
   },
   "peerDependencies": {
     "@deepseek-ai/schemastery": "~3.18.5"
+  },
+  "scripts": {
+    "test": "node --test test/plugin.test.mjs",
+    "preview": "node tools/build-preview.mjs"
   }
 }

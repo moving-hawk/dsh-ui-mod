@@ -67,14 +67,26 @@ ln -sfn /usr/lib/deepseek-harness/node_modules/@deepseek-ai/schemastery node_mod
 
 ## 验证
 
-`tools/build-preview.mjs` 会加载真实的 `client.js`，用最小假 harness 跑一遍 `apply()`，抓出它注入的样式表和它交给 token 层的映射，再渲染真实的设置组件，输出一个自包含的 HTML：
+两条路径。
+
+**契约测试**跑真实的 `client.js` / `index.js`，配一个只实现 slots / locale / theme / configForms 四个服务的假运行时。它会在插件伸手拿第五个服务时直接失败，所以「依赖了不该依赖的东西」这类问题不会漏到浏览器里：
+
+```bash
+npm test        # node --test test/plugin.test.mjs
+```
+
+17 条断言覆盖：模块形状、两个 slot 的注册参数、快捷行与微调页的字段齐全、选中态、默认 palette 与三个属性开关、标题墨色与正文墨色互不影响、两个 stock 时不发任何 palette token、行高改写 markdown 简写、写回 `configForms` 并重新发布、布尔值往返、非法值不写入、teardown 清干净、Host schema 默认值与 Client 兜底一致、patch 覆盖所有字段、两份 locale 键一致。
+
+**视觉预览**加载真实 bundle，抓出它注入的样式表与交给 token 层的映射，再渲染真实的设置组件，输出自包含 HTML：
 
 ```bash
 node tools/build-preview.mjs                 # 默认：paper / soft / ink=soft / heading=full
 node tools/build-preview.mjs --ink=deep --leading=loose
 ```
 
-预览页顶部可以切换浅色/深色，因为它把两套 palette 都按 presenter 的方式写进了页面。
+预览页顶部可以切换浅色/深色，因为它把两套 palette 都按 presenter 的方式写进了页面。它还会内联 DSH 构建产物里的 Markdown 规则——没有那些规则，`font: var(--dsw-font-markdown-base)` 这条简写不存在，行高选项就看不出来。构建产物路径不同时用 `DSH_MARKDOWN_CSS` 指定。
+
+**在线确认**：插件装上后，`cordis_inspect_query` 的 Theme provider 会列出 `--dsh-rs-stripe`——这个 token 只有本插件注册，出现即说明 token 层已经挂上。
 
 ## 目录
 
