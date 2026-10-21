@@ -56,7 +56,7 @@ test("quick row offers the three one-click choices", () => {
 
 test("fine-tune page offers every field in the schema", () => {
   const { html } = renderSlot(boot(), "settings.section");
-  for (const key of ["light", "dark", "ink", "heading", "emphasis", "chrome", "leading", "zebra", "codeBorder"]) {
+  for (const key of ["light", "dark", "ink", "heading", "emphasis", "chrome", "shellColors", "leading", "zebra", "codeBorder"]) {
     assert.ok(html.includes(`>${key}<`), `missing ${key} row`);
   }
   assert.ok(html.includes("rs-preview"), "missing live preview");
@@ -78,6 +78,7 @@ test("default settings publish the paper palette and the emphasis rules", () => 
   assert.equal(runtime.attributes.get("data-rs-emphasis"), "deep");
   assert.equal(runtime.attributes.get("data-rs-heading"), "full");
   assert.ok(runtime.attributes.has("data-rs-chrome"));
+  assert.ok(runtime.attributes.has("data-rs-shell"));
   assert.ok(runtime.attributes.has("data-rs-zebra"));
   assert.ok(runtime.attributes.has("data-rs-code-border"));
 });
@@ -146,7 +147,7 @@ test("an unknown value is rejected without a write", async () => {
 test("teardown removes every attribute the plugin set", () => {
   const runtime = boot();
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  for (const name of ["data-rs-emphasis", "data-rs-heading", "data-rs-chrome", "data-rs-zebra", "data-rs-code-border"]) {
+  for (const name of ["data-rs-emphasis", "data-rs-heading", "data-rs-chrome", "data-rs-shell", "data-rs-zebra", "data-rs-code-border"]) {
     assert.ok(!runtime.attributes.has(name), `${name} survived teardown`);
   }
 });
@@ -162,6 +163,7 @@ test("host schema defaults match the client fallbacks", async () => {
   assert.equal(unwrap(parsed.emphasis), "deep");
   assert.equal(unwrap(parsed.leading), "normal");
   assert.equal(unwrap(parsed.chrome), true);
+  assert.equal(unwrap(parsed.shellColors), true);
   assert.equal(unwrap(parsed.zebra), true);
   assert.equal(unwrap(parsed.codeBorder), true);
   assert.throws(() => Config({ light: "chartreuse" }));
@@ -169,7 +171,7 @@ test("host schema defaults match the client fallbacks", async () => {
 
 test("bundle patch config covers every schema field", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
-  for (const key of ["light", "dark", "ink", "heading", "emphasis", "leading", "chrome", "zebra", "codeBorder"]) {
+  for (const key of ["light", "dark", "ink", "heading", "emphasis", "leading", "chrome", "shellColors", "zebra", "codeBorder"]) {
     assert.ok(patch.includes(`${key}:`), `cordis.patch.yml is missing ${key}`);
   }
 });
@@ -564,4 +566,173 @@ test("contrast: structural accents and rules clear 3.0:1 non-text contrast on pa
     darkRuleCr >= 3.0,
     `Dark rule (${darkRule}) on base bg (${darkBg}) has non-text contrast ${darkRuleCr.toFixed(2)} < 3.0`
   );
+});
+
+// ── Bash command line syntax highlighting ───────────────────────────────────
+
+test("shell syntax tokens are published to the token layer", () => {
+  const tokens = boot().tokenLayers.at(-1).tokens;
+  const shellKeys = [
+    "--dsh-rs-sh-cmd",
+    "--dsh-rs-sh-sub",
+    "--dsh-rs-sh-flag",
+    "--dsh-rs-sh-flag-value",
+    "--dsh-rs-sh-arg",
+    "--dsh-rs-sh-path",
+    "--dsh-rs-sh-str",
+    "--dsh-rs-sh-var",
+    "--dsh-rs-sh-op",
+    "--dsh-rs-sh-redirect",
+    "--dsh-rs-sh-comment",
+  ];
+  const presentShellKeys = Object.keys(tokens).filter((k) => k.startsWith("--dsh-rs-sh-"));
+  assert.equal(presentShellKeys.length, 11, "must have exactly 11 --dsh-rs-sh-* tokens");
+  for (const key of shellKeys) {
+    assert.ok(key in tokens, `missing shell token ${key}`);
+    assert.ok(tokens[key]?.light, `${key} missing light value`);
+    assert.ok(tokens[key]?.dark, `${key} missing dark value`);
+  }
+  // Spot-check cmd and sub specific values (both light and dark)
+  assert.equal(tokens["--dsh-rs-sh-cmd"].light, "#23272C");
+  assert.equal(tokens["--dsh-rs-sh-cmd"].dark, "#DDE1E7");
+  assert.equal(tokens["--dsh-rs-sh-sub"].light, "#2c406c");
+  assert.equal(tokens["--dsh-rs-sh-sub"].dark, "#9cb5ed");
+});
+
+test("shell styling rules target data-command-text with data-rs-shell and are not scoped under markdown", () => {
+  const css = boot().styles[0].textContent;
+  const shellRules = [
+    [".rs-sh-cmd", "--dsh-rs-sh-cmd"],
+    [".rs-sh-sub", "--dsh-rs-sh-sub"],
+    [".rs-sh-flag", "--dsh-rs-sh-flag"],
+    [":is(.rs-sh-flag-value, .rs-sh-flagValue)", "--dsh-rs-sh-flag-value"],
+    [".rs-sh-arg", "--dsh-rs-sh-arg"],
+    [".rs-sh-path", "--dsh-rs-sh-path"],
+    [".rs-sh-str", "--dsh-rs-sh-str"],
+    [".rs-sh-var", "--dsh-rs-sh-var"],
+    [".rs-sh-op", "--dsh-rs-sh-op"],
+    [".rs-sh-redirect", "--dsh-rs-sh-redirect"],
+    [".rs-sh-comment", "--dsh-rs-sh-comment"],
+  ];
+  assert.equal(shellRules.length, 11, "expected 11 shell rules definitions");
+
+  for (const [selector, varName] of shellRules) {
+    const expectedRule = `html[data-rs-shell] [data-command-text] ${selector}{\n  color:var(${varName});\n}`;
+    assert.ok(css.includes(expectedRule), `missing shell rule for ${varName} with selector ${selector}`);
+  }
+
+  // Count matches in stylesheet
+  const matches = [...css.matchAll(/html\[data-rs-shell\]\s+\[data-command-text\]\s+([^{]+)\{\s*color:var\((--dsh-rs-sh-[^)]+)\);?\s*\}/g)];
+  assert.equal(matches.length, 11, "must have exactly 11 shell rules in stylesheet");
+
+  // Crucial assertion: none of the shell rules contain _markdown_
+  for (const match of matches) {
+    const fullMatch = match[0];
+    assert.ok(
+      !fullMatch.includes("_markdown_"),
+      `shell rule "${fullMatch}" must not be scoped under _markdown_ container`
+    );
+  }
+});
+
+test("data-rs-shell attribute lifecycle and toggle", async () => {
+  const runtime = boot();
+  assert.ok(runtime.attributes.has("data-rs-shell"), "data-rs-shell must be present by default");
+
+  // Toggle via UI
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("shellColors", false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(runtime.writes.at(-1), ["shellColors", false]);
+  assert.ok(!runtime.attributes.has("data-rs-shell"), "data-rs-shell must be removed when toggled to false");
+
+  face.choose("shellColors", true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(runtime.writes.at(-1), ["shellColors", true]);
+  assert.ok(runtime.attributes.has("data-rs-shell"), "data-rs-shell must be restored when toggled to true");
+
+  // Teardown
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.ok(!runtime.attributes.has("data-rs-shell"), "data-rs-shell survived teardown");
+
+  // Disabled at boot
+  const disabledRuntime = boot({ shellColors: false });
+  assert.ok(!disabledRuntime.attributes.has("data-rs-shell"), "data-rs-shell must not be present when shellColors is false");
+});
+
+test("shellColors locale keys exist in client dictionary and differ between zh and en", () => {
+  const clientSrc = fs.readFileSync(path.join(BUNDLE, "client.js"), "utf8");
+  const zhMatch = clientSrc.match(/const zh = (\{[\s\S]*?\n\s*\};)/);
+  const enMatch = clientSrc.match(/const en = (\{[\s\S]*?\n\s*\};)/);
+  assert.ok(zhMatch, "could not extract zh dictionary from client.js");
+  assert.ok(enMatch, "could not extract en dictionary from client.js");
+  const zh = new Function(`return ${zhMatch[1]}`)();
+  const en = new Function(`return ${enMatch[1]}`)();
+
+  const requiredKeys = ["shellColors", "shellColors.desc", "shellColors.on", "shellColors.off"];
+  for (const key of requiredKeys) {
+    assert.ok(key in zh, `zh dictionary missing ${key}`);
+    assert.ok(key in en, `en dictionary missing ${key}`);
+    assert.notEqual(zh[key], en[key], `zh and en values must differ for ${key}`);
+    assert.match(zh[key], /[\u4e00-\u9fa5]/, `zh[${key}] must contain Chinese characters`);
+  }
+});
+
+test("host schema and bundle patch include shellColors defaulting to true", async () => {
+  const { Config } = await import(path.join(BUNDLE, "index.js"));
+  const unwrap = (value) => (value && typeof value.get === "function" ? value.get() : value);
+  const parsed = Config({});
+  assert.equal(unwrap(parsed.shellColors), true, "Config schema must default shellColors to true");
+
+  const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
+  assert.match(patch, /shellColors:\s*true/, "cordis.patch.yml must contain shellColors: true");
+});
+
+test("fine-tune page includes shellColors on/off row defaulting to on", () => {
+  const { html } = renderSlot(boot(), "settings.section");
+  assert.ok(html.includes(">shellColors<"), "missing shellColors row in fine-tune page");
+  const shellSection = html.slice(html.indexOf(">shellColors<"));
+  assert.ok(shellSection.includes(">shellColors.on<"), "missing shellColors.on option");
+  assert.ok(shellSection.includes(">shellColors.off<"), "missing shellColors.off option");
+  const match = /class="rs-segBtn rs-segBtnOn"[^>]*>([^<]+)</.exec(shellSection);
+  assert.equal(match?.[1], "shellColors.on", "shellColors default must be on");
+});
+
+test("contrast: shell syntax tokens clear 4.5:1 on light code block backgrounds", () => {
+  const tokens = boot().tokenLayers.at(-1).tokens;
+  const lightBgs = [
+    { name: "paper", hex: "#F2F0E9" },
+    { name: "mist", hex: "#F2F4F7" },
+    { name: "stock", hex: "#F9FAFB" },
+  ];
+  const shellTokens = Object.entries(tokens).filter(([k]) => k.startsWith("--dsh-rs-sh-"));
+  assert.equal(shellTokens.length, 11, "must test all 11 shell tokens");
+  for (const [key, value] of shellTokens) {
+    for (const bg of lightBgs) {
+      const cr = contrastRatio(value.light, bg.hex);
+      assert.ok(
+        cr >= 4.5,
+        `Token ${key} light (${value.light}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
+      );
+    }
+  }
+});
+
+test("contrast: shell syntax tokens clear 4.5:1 on dark code block backgrounds", () => {
+  const tokens = boot().tokenLayers.at(-1).tokens;
+  const darkBgs = [
+    { name: "soft", hex: "#1F2026" },
+    { name: "stock", hex: "#1B1B1C" },
+  ];
+  const shellTokens = Object.entries(tokens).filter(([k]) => k.startsWith("--dsh-rs-sh-"));
+  assert.equal(shellTokens.length, 11, "must test all 11 shell tokens");
+  for (const [key, value] of shellTokens) {
+    for (const bg of darkBgs) {
+      const cr = contrastRatio(value.dark, bg.hex);
+      assert.ok(
+        cr >= 4.5,
+        `Token ${key} dark (${value.dark}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
+      );
+    }
+  }
 });

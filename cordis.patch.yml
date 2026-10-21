@@ -18,5 +18,6 @@
         emphasis: deep
         leading: normal
         chrome: true
+        shellColors: true
         zebra: true
         codeBorder: true

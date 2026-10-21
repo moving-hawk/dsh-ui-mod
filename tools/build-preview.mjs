@@ -15,7 +15,7 @@ const OUT = process.env.PREVIEW_OUT ?? new URL("../preview.html", import.meta.ur
 /** Settings the preview renders with; overridable from argv, e.g. `--ink=deep`. */
 const settings = {
   light: "paper", dark: "soft", ink: "soft", heading: "full",
-  emphasis: "deep", leading: "normal", chrome: true, zebra: true, codeBorder: true,
+  emphasis: "deep", leading: "normal", chrome: true, shellColors: true, zebra: true, codeBorder: true,
 };
 for (const arg of process.argv.slice(2)) {
   const [key, value] = arg.replace(/^--/, "").split("=");
@@ -82,7 +82,7 @@ if (shipped === "") console.warn(`shipped Markdown CSS not found at ${SHIPPED_CS
 const shippedRules = shipped
   .split("}")
   .map((chunk) => (chunk + "}").trim())
-  .filter((rule) => /_markdown_|_tableScroll_|_compact_|_block_7gxqk_|_banner_7gxqk_|_bannerWrap_7gxqk_|_action_7gxqk_|_copyButton_7gxqk_|_card_7gxqk_|_shiki_7gxqk_|\.md-code-block|\.md-table-wide/.test(rule));
+  .filter((rule) => /_markdown_|_tableScroll_|_compact_|_block_7gxqk_|_banner_7gxqk_|_bannerWrap_7gxqk_|_action_7gxqk_|_copyButton_7gxqk_|_card_7gxqk_|_shiki_7gxqk_|\.md-code-block|\.md-table-wide|_8z71b_|ansi-|_text_1wnek_/.test(rule));
 const shippedMarkdownCss = shippedRules.join("\n");
 
 // ── render the real components into static markup ──────────────────────────
@@ -128,6 +128,413 @@ const sectionMarkup = render(section.Component({ t, useStore, close() {}, ...sec
 const row = slots["settings.general.item"];
 const rowMarkup = render(row.Component({ t, useStore, ...row.options.inject(actions) }));
 
+// ------------------------------------------------------------- bash tokenizer
+const PREFIX_COMMANDS = new Set([
+  "sudo", "env", "nohup", "time", "doas", "pkexec", "xargs", "exec", "command", "builtin",
+]);
+
+const NO_SUB_COMMANDS = new Set([
+  "cat", "ls", "grep", "egrep", "fgrep", "rg", "ag",
+  "echo", "printf", "cd", "pwd", "rm", "cp", "mv",
+  "mkdir", "rmdir", "touch", "head", "tail", "less", "more",
+  "find", "sed", "awk", "chmod", "chown", "chgrp",
+  "ps", "kill", "pkill", "killall", "top", "htop",
+  "df", "du", "free", "uname", "whoami", "id", "hostname",
+  "ping", "curl", "wget", "ssh", "scp", "rsync",
+  "tar", "gzip", "gunzip", "zip", "unzip", "bzip2", "xz",
+  "sleep", "date", "clear", "export", "unset", "alias", "unalias",
+  "which", "whereis", "type", "man", "source", "exit", "return",
+]);
+
+const REDIR_REGEX = /^(?:(\d+>&-)|(\d+>&[0-9]+)|(&>>|&>)|(\d*>>)|(\d*>)|(<<<)|(<<-?[a-zA-Z0-9_]+)|(<<-?)|(\d*<[>&]?)|(<>))/;
+const LONG_FLAG_WITH_EQ = /^--[a-zA-Z0-9][-a-zA-Z0-9_]*=/;
+const LONG_FLAG = /^--[a-zA-Z0-9][-a-zA-Z0-9_]*/;
+const SHORT_FLAG_WITH_EQ = /^-[a-zA-Z0-9]=/;
+const SHORT_FLAG = /^-[a-zA-Z0-9]+/;
+
+function isPath(w) {
+  if (w === "." || w === ".." || w === "~") return true;
+  if (w.includes("/")) return true;
+  if (w.startsWith("./") || w.startsWith("../") || w.startsWith("~/")) return true;
+  if (/^\.[a-zA-Z0-9_-]+$/.test(w)) return true;
+  if (/\.(sh|bash|zsh|py|pyc|js|mjs|cjs|ts|tsx|jsx|json|ya?ml|toml|ini|xml|html?|css|txt|md|markdown|tar|gz|tgz|bz2|xz|zip|7z|c|cpp|cc|h|hpp|rs|go|java|rb|php|log|conf|cfg|env|png|jpe?g|gif|svg|webp|pdf|sql|lock)$/i.test(w)) {
+    return true;
+  }
+  return false;
+}
+
+function tokenize(command) {
+  if (typeof command !== "string" || command.length === 0) return [];
+  const n = command.length;
+  const tokens = [];
+  let i = 0;
+
+  let seenCmd = false;
+  let currentCmd = "";
+  let inPrefix = false;
+  let seenSub = false;
+  let expectFlagValue = false;
+  let expectRedirTarget = false;
+
+  while (i < n) {
+    if (command[i] === " " || command[i] === "\t") {
+      let j = i + 1;
+      while (j < n && (command[j] === " " || command[j] === "\t")) j++;
+      tokens.push({ type: "space", start: i, end: j, text: command.slice(i, j) });
+      i = j;
+      continue;
+    }
+
+    const atWordStart = i === 0 || tokens[tokens.length - 1].type === "space";
+    if (atWordStart && command[i] === "#") {
+      tokens.push({ type: "comment", start: i, end: n, text: command.slice(i) });
+      break;
+    }
+
+    const redirMatch = command.slice(i).match(REDIR_REGEX);
+    if (redirMatch) {
+      const matchText = redirMatch[0];
+      tokens.push({ type: "redirect", start: i, end: i + matchText.length, text: matchText });
+      expectFlagValue = false;
+      if (!/^\d*>&[0-9-]+$/.test(matchText) && !/^<<-?[a-zA-Z0-9_]+$/.test(matchText)) {
+        expectRedirTarget = true;
+      }
+      i += matchText.length;
+      continue;
+    }
+
+    if (command.slice(i, i + 2) === "||" || command.slice(i, i + 2) === "&&" || command.slice(i, i + 2) === ";;") {
+      const opText = command.slice(i, i + 2);
+      tokens.push({ type: "op", start: i, end: i + 2, text: opText });
+      seenCmd = false;
+      currentCmd = "";
+      inPrefix = false;
+      seenSub = false;
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i += 2;
+      continue;
+    }
+    if (command[i] === "|" || command[i] === ";" || command[i] === "&" || command[i] === "(" || command[i] === ")") {
+      const opText = command[i];
+      tokens.push({ type: "op", start: i, end: i + 1, text: opText });
+      seenCmd = false;
+      currentCmd = "";
+      inPrefix = false;
+      seenSub = false;
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i += 1;
+      continue;
+    }
+
+    if (command[i] === "$" && command[i + 1] === "'") {
+      let j = i + 2;
+      while (j < n) {
+        if (command[j] === "\\") {
+          j += 2;
+        } else if (command[j] === "'") {
+          j++;
+          break;
+        } else {
+          j++;
+        }
+      }
+      tokens.push({ type: "str", start: i, end: j, text: command.slice(i, j) });
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i = j;
+      continue;
+    }
+    if (command[i] === '"') {
+      let j = i + 1;
+      while (j < n) {
+        if (command[j] === "\\") {
+          j += 2;
+        } else if (command[j] === '"') {
+          j++;
+          break;
+        } else {
+          j++;
+        }
+      }
+      tokens.push({ type: "str", start: i, end: j, text: command.slice(i, j) });
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i = j;
+      continue;
+    }
+    if (command[i] === "'") {
+      let j = i + 1;
+      while (j < n && command[j] !== "'") {
+        j++;
+      }
+      if (j < n && command[j] === "'") j++;
+      tokens.push({ type: "str", start: i, end: j, text: command.slice(i, j) });
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i = j;
+      continue;
+    }
+
+    if (command[i] === "`") {
+      let j = i + 1;
+      while (j < n) {
+        if (command[j] === "\\") {
+          j += 2;
+        } else if (command[j] === "`") {
+          j++;
+          break;
+        } else {
+          j++;
+        }
+      }
+      tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i = j;
+      continue;
+    }
+    if (command[i] === "$" && command[i + 1] === "(") {
+      let j = i + 2;
+      let depth = 1;
+      while (j < n && depth > 0) {
+        const ch = command[j];
+        if (ch === "\\") {
+          j += 2;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          const q = ch;
+          j++;
+          while (j < n) {
+            if (q === '"' && command[j] === "\\") j += 2;
+            else if (command[j] === q) { j++; break; }
+            else j++;
+          }
+          continue;
+        }
+        if (ch === "(") { depth++; j++; }
+        else if (ch === ")") { depth--; j++; }
+        else j++;
+      }
+      tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i = j;
+      continue;
+    }
+    if (command[i] === "$" && command[i + 1] === "{") {
+      let j = i + 2;
+      let depth = 1;
+      while (j < n && depth > 0) {
+        const ch = command[j];
+        if (ch === "\\") {
+          j += 2;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          const q = ch;
+          j++;
+          while (j < n) {
+            if (q === '"' && command[j] === "\\") j += 2;
+            else if (command[j] === q) { j++; break; }
+            else j++;
+          }
+          continue;
+        }
+        if (ch === "{") { depth++; j++; }
+        else if (ch === "}") { depth--; j++; }
+        else j++;
+      }
+      tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+      expectFlagValue = false;
+      expectRedirTarget = false;
+      i = j;
+      continue;
+    }
+    if (command[i] === "$" && i + 1 < n) {
+      const next = command[i + 1];
+      let j = -1;
+      if (/^[0-9?!*@#$]/.test(next)) {
+        j = i + 2;
+      } else if (/^[a-zA-Z_]/.test(next)) {
+        j = i + 2;
+        while (j < n && /[a-zA-Z0-9_]/.test(command[j])) j++;
+      }
+      if (j > 0) {
+        tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+        expectFlagValue = false;
+        expectRedirTarget = false;
+        i = j;
+        continue;
+      }
+    }
+
+    if (command[i] === "-") {
+      if (command.slice(i, i + 2) === "--" && (i + 2 === n || command[i + 2] === " " || command[i + 2] === "\t")) {
+        tokens.push({ type: "flag", start: i, end: i + 2, text: "--" });
+        expectFlagValue = false;
+        expectRedirTarget = false;
+        i += 2;
+        continue;
+      }
+      const longEqMatch = command.slice(i).match(LONG_FLAG_WITH_EQ);
+      if (longEqMatch) {
+        const flagText = longEqMatch[0];
+        tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+        expectFlagValue = true;
+        expectRedirTarget = false;
+        i += flagText.length;
+        continue;
+      }
+      const longMatch = command.slice(i).match(LONG_FLAG);
+      if (longMatch) {
+        const flagText = longMatch[0];
+        tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+        expectFlagValue = true;
+        expectRedirTarget = false;
+        i += flagText.length;
+        continue;
+      }
+      const shortEqMatch = command.slice(i).match(SHORT_FLAG_WITH_EQ);
+      if (shortEqMatch) {
+        const flagText = shortEqMatch[0];
+        tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+        expectFlagValue = true;
+        expectRedirTarget = false;
+        i += flagText.length;
+        continue;
+      }
+      const shortMatch = command.slice(i).match(SHORT_FLAG);
+      if (shortMatch) {
+        const flagText = shortMatch[0];
+        tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+        const isMerged = flagText.length > 2;
+        expectFlagValue = !isMerged;
+        expectRedirTarget = false;
+        i += flagText.length;
+        continue;
+      }
+    }
+
+    let j = i;
+    while (j < n) {
+      const ch = command[j];
+      if (ch === " " || ch === "\t") break;
+      if (ch === "|" || ch === "&" || ch === ";" || ch === "(" || ch === ")") break;
+      if (ch === "<" || ch === ">") break;
+      if (ch === '"' || ch === "'") break;
+      if (ch === "\\") {
+        j += 2;
+        continue;
+      }
+      j++;
+    }
+    const text = command.slice(i, j);
+    let type = "arg";
+
+    if (expectFlagValue) {
+      type = "flagValue";
+      expectFlagValue = false;
+    } else if (expectRedirTarget) {
+      type = isPath(text) ? "path" : "arg";
+      expectRedirTarget = false;
+    } else if (!seenCmd) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_]*=/.test(text)) {
+        type = "arg";
+      } else {
+        type = "cmd";
+        seenCmd = true;
+        if (PREFIX_COMMANDS.has(text)) {
+          inPrefix = true;
+        } else {
+          currentCmd = text;
+          inPrefix = false;
+        }
+      }
+    } else if (inPrefix) {
+      if (/^[a-zA-Z_][a-zA-Z0-9_]*=/.test(text)) {
+        type = "arg";
+      } else {
+        type = "cmd";
+        inPrefix = false;
+        currentCmd = text;
+      }
+    } else if (isPath(text)) {
+      type = "path";
+    } else if (!seenSub && !NO_SUB_COMMANDS.has(currentCmd)) {
+      type = "sub";
+      seenSub = true;
+    } else {
+      type = "arg";
+    }
+
+    tokens.push({ type, start: i, end: j, text });
+    i = j;
+  }
+
+  return tokens;
+}
+
+function renderCommandHtml(command) {
+  const tokens = tokenize(command);
+  return tokens
+    .map((token) => {
+      if (token.type === "space") return esc(token.text);
+      const cls = token.type === "flagValue" ? "rs-sh-flag-value rs-sh-flagValue" : `rs-sh-${token.type}`;
+      return `<span class="${cls}">${esc(token.text)}</span>`;
+    })
+    .join("");
+}
+
+function renderTerminalBlock(item) {
+  const outputLines = item.output ?? [];
+  const outputHtml = outputLines.length > 0
+    ? `\n          <div class="_output_8z71b_152">\n${outputLines.map((l) => `            <div class="_line_8z71b_179">${l}</div>`).join("\n")}\n          </div>`
+    : "";
+  const bodyAttr = outputLines.length > 0 ? ' data-body=""' : "";
+  return `        <div class="_block_8z71b_1" data-terminal${bodyAttr}>
+          <div class="_header_8z71b_32">
+            <div class="_prompt_8z71b_70">
+              <div class="_promptLine_8z71b_78">
+                <span class="_cwd_8z71b_108">${esc(item.cwd)}</span>
+                <span class="_command_8z71b_115" data-command-text>${renderCommandHtml(item.cmd)}</span>
+              </div>
+            </div>
+            <button class="_copyButton_8z71b_132">复制</button>
+          </div>${outputHtml}
+        </div>`;
+}
+
+const sampleTerminals = [
+  {
+    cwd: "~/Code",
+    cmd: "dsh plugin install dsh-reading-surface",
+    output: ["已安装 dsh-reading-surface 0.2.0"],
+  },
+  {
+    cwd: "~/Code",
+    cmd: 'git commit --message "fix: syntax colors" && git push',
+    output: ["[main d23232e] fix: syntax colors", " 9 files changed, 842 insertions(+), 50 deletions(-)"],
+  },
+  {
+    cwd: "~",
+    cmd: 'find . -name "*.md" -exec grep -l TODO {} \\; 2>/dev/null',
+    output: ["./notes/draft.md"],
+  },
+  {
+    cwd: "/etc/nginx",
+    cmd: "sudo systemctl restart nginx",
+    output: ['<span style="color:rgb(105,219,124)">● nginx.service</span><span style="color:rgb(173,181,189)"> - A high performance web server</span>'],
+  },
+  {
+    cwd: "~",
+    cmd: "echo $HOME # 打印家目录",
+    output: ["/home/zjh"],
+  },
+];
+
 /** The presenter writes each token's active-scheme value as an inline custom property. */
 function presenterBlock(scheme) {
   const lines = Object.entries(tokens).map(([name, pair]) => `  ${name}: ${pair[scheme]};`);
@@ -163,6 +570,8 @@ const html = `<!doctype html>
     --dsw-font-markdown-table-head:500 13px / 22px var(--dsw-font-family);
     --dsw-font-markdown-code:12px / 19px var(--ds-font-family-code);
     --dsw-font-markdown-code-block:11px / 19px var(--ds-font-family-code);
+    --dsw-font-xs-13:400 12px / 18px var(--dsw-font-family);
+    --dsw-alias-state-error-primary:#e03131;
     --dsw-font-markdown-h1:700 21px / 30px var(--dsw-font-family);
     --dsw-font-markdown-h2:700 19px / 28px var(--dsw-font-family);
     --dsw-font-markdown-h3:700 18px / 26px var(--dsw-font-family);
@@ -181,6 +590,7 @@ const html = `<!doctype html>
     --dsw-alias-border-l3:#ffffff29; --dsw-alias-border-l4:#fff3;
     --dsw-alias-interactive-bg-hover:#ffffff14;
     --dsw-alias-state-business-primary:#7aaaff;
+    --dsw-alias-state-error-primary:#ff6b6b;
   }
   /* ── shell mock: sidebar, header, transcript, composer, settings panel ── */
   .bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;
@@ -232,6 +642,7 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
 <div class="bar">
   <button id="mode">切换浅色 / 深色</button>
   <button id="chrome" class="on">Chrome：开</button>
+  <button id="shell" class="on">命令行着色：开</button>
   <button id="shiki" class="on">语法配色：新版</button>
   <button id="attrs">隐藏/显示 设置面板</button>
   <span class="status" id="status"></span>
@@ -288,7 +699,10 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
   <span style="color:var(--shiki-token-keyword)">return</span> <span style="color:var(--shiki-token-string)">\`</span><span style="color:var(--shiki-token-string-expression)">\${</span><span style="color:var(--shiki-foreground)">maxRules</span><span style="color:var(--shiki-token-string-expression)">}</span><span style="color:var(--shiki-token-string)"> rules, ready: </span><span style="color:var(--shiki-token-constant)">true</span><span style="color:var(--shiki-token-string)">\`</span><span style="color:var(--shiki-token-punctuation)">;</span>
 <span style="color:var(--shiki-token-punctuation)">}</span></code></pre>
         </div>
-        <h2>四、表格与元素对照</h2>
+        <h2>四、终端命令行着色</h2>
+        <p>终端输出走 ANSI 解析器，程序自己输出 ANSI 转义时本来就有颜色；纯文本输出不做启发式上色，因为猜错比不猜更糟。</p>
+${sampleTerminals.map(renderTerminalBlock).join("\n")}
+        <h2>五、表格与元素对照</h2>
         <div class="_tableScroll_1ypvv_192 md-table-wide"><table>
           <thead><tr><th>元素类别</th><th>CSS 变量 / 属性</th><th>浅色 Paper 值</th><th>视觉作用</th></tr></thead>
           <tbody>
@@ -315,6 +729,7 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
   const root = document.documentElement;
   const body = document.body;
   const chromeBtn = document.getElementById('chrome');
+  const shellBtn = document.getElementById('shell');
   const shikiBtn = document.getElementById('shiki');
   const shikiStyle = document.getElementById('shipped-shiki');
   shikiStyle.disabled = true;
@@ -325,6 +740,10 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
   });
   chromeBtn.addEventListener('click', () => {
     root.toggleAttribute('data-rs-chrome');
+    render();
+  });
+  shellBtn.addEventListener('click', () => {
+    root.toggleAttribute('data-rs-shell');
     render();
   });
   shikiBtn.addEventListener('click', () => {
@@ -343,9 +762,12 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
   function render() {
     const dark = body.hasAttribute('data-ds-dark-theme');
     const chrome = root.hasAttribute('data-rs-chrome');
+    const shell = root.hasAttribute('data-rs-shell');
     const shikiOrig = !shikiStyle.disabled;
     chromeBtn.classList.toggle('on', chrome);
     chromeBtn.textContent = 'Chrome：' + (chrome ? '开' : '关');
+    shellBtn.classList.toggle('on', shell);
+    shellBtn.textContent = '命令行着色：' + (shell ? '开' : '关');
     shikiBtn.classList.toggle('on', !shikiOrig);
     shikiBtn.textContent = '语法配色：' + (shikiOrig ? '原版' : '新版');
     document.getElementById('status').textContent =
@@ -354,6 +776,7 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
       ' · 标题 ' + ${JSON.stringify(settings.heading)} +
       ' · 行高 ' + ${JSON.stringify(settings.leading)} +
       ' · chrome ' + (chrome ? '开' : '关') +
+      ' · 命令行 ' + (shell ? '开' : '关') +
       ' · 语法 ' + (shikiOrig ? '原版' : '新版');
   }
   render();

@@ -124,6 +124,39 @@ window.__ModuleLoader__.load({
     };
 
     /**
+     * Bash command-line syntax highlighting palette.
+     * 11 semantic tokens from palette.json (contrast verified against paper/soft/stock >= 4.77:1).
+     */
+    const SH_TOKENS = {
+      light: {
+        "--dsh-rs-sh-cmd": "#23272C",
+        "--dsh-rs-sh-sub": "#2c406c",
+        "--dsh-rs-sh-flag": "#1f6257",
+        "--dsh-rs-sh-flag-value": "#3a7268",
+        "--dsh-rs-sh-arg": "#565c64",
+        "--dsh-rs-sh-path": "#3e444b",
+        "--dsh-rs-sh-str": "#765218",
+        "--dsh-rs-sh-var": "#18647a",
+        "--dsh-rs-sh-op": "#535b67",
+        "--dsh-rs-sh-redirect": "#8d4634",
+        "--dsh-rs-sh-comment": "#70685c",
+      },
+      dark: {
+        "--dsh-rs-sh-cmd": "#DDE1E7",
+        "--dsh-rs-sh-sub": "#9cb5ed",
+        "--dsh-rs-sh-flag": "#5ebaa8",
+        "--dsh-rs-sh-flag-value": "#5a998c",
+        "--dsh-rs-sh-arg": "#9da3ae",
+        "--dsh-rs-sh-path": "#c1c6ce",
+        "--dsh-rs-sh-str": "#cda057",
+        "--dsh-rs-sh-var": "#5ab9d4",
+        "--dsh-rs-sh-op": "#97a0ac",
+        "--dsh-rs-sh-redirect": "#d6836f",
+        "--dsh-rs-sh-comment": "#8e8b82",
+      },
+    };
+
+    /**
      * Chrome colours: everything that is neither body text nor a heading.
      *
      * The split is the whole design argument. Block-level landmarks — the
@@ -463,6 +496,7 @@ window.__ModuleLoader__.load({
         emphasis: readField(value, "emphasis", EMPHASIS_IDS, "deep"),
         leading: readField(value, "leading", LEADING_IDS, "normal"),
         chrome: readFlag(value, "chrome", true),
+        shellColors: readFlag(value, "shellColors", true),
         zebra: readFlag(value, "zebra", true),
         codeBorder: readFlag(value, "codeBorder", true),
       };
@@ -501,6 +535,11 @@ window.__ModuleLoader__.load({
       // resolve, and unloading the plugin removes them with everything else.
       for (const [name, light] of Object.entries(SYNTAX.light)) {
         put(name, light, SYNTAX.dark[name]);
+      }
+
+      // Bash command-line highlighting tokens.
+      for (const [name, light] of Object.entries(SH_TOKENS.light)) {
+        put(name, light, SH_TOKENS.dark[name]);
       }
 
       // Chrome. The light set follows the surface preset — a warm plate on the cool
@@ -671,6 +710,33 @@ window.__ModuleLoader__.load({
           "}"
       );
 
+      // ── Bash command line syntax highlighting ─────────────────────────────
+      // Targets [data-command-text] within terminal blocks across the UI.
+      // Note: [data-command-text] sits in the terminal header, NOT inside Markdown
+      // containers, so the rule is deliberately not scoped to _markdown_.
+      // Terminal output is handled by ANSI-to-HTML parser and already supports ANSI colors;
+      // do not perform heuristic coloring on plain output.
+      const shRules = [
+        [".rs-sh-cmd", "--dsh-rs-sh-cmd"],
+        [".rs-sh-sub", "--dsh-rs-sh-sub"],
+        [".rs-sh-flag", "--dsh-rs-sh-flag"],
+        [":is(.rs-sh-flag-value, .rs-sh-flagValue)", "--dsh-rs-sh-flag-value"],
+        [".rs-sh-arg", "--dsh-rs-sh-arg"],
+        [".rs-sh-path", "--dsh-rs-sh-path"],
+        [".rs-sh-str", "--dsh-rs-sh-str"],
+        [".rs-sh-var", "--dsh-rs-sh-var"],
+        [".rs-sh-op", "--dsh-rs-sh-op"],
+        [".rs-sh-redirect", "--dsh-rs-sh-redirect"],
+        [".rs-sh-comment", "--dsh-rs-sh-comment"],
+      ];
+      for (const [selector, varName] of shRules) {
+        chunks.push(
+          "html[data-rs-shell] [data-command-text] " + selector + "{\n" +
+            "  color:var(" + varName + ");\n" +
+            "}"
+        );
+      }
+
       return chunks.join("\n");
     }
 
@@ -769,6 +835,7 @@ window.__ModuleLoader__.load({
           emphasis: "deep",
           leading: "normal",
           chrome: true,
+          shellColors: true,
           zebra: true,
           codeBorder: true,
           writable: true,
@@ -863,9 +930,10 @@ window.__ModuleLoader__.load({
       const emphasis = useStore((s) => s.emphasis);
       const leading = useStore((s) => s.leading);
       const chrome = useStore((s) => s.chrome);
+      const shellColors = useStore((s) => s.shellColors);
       const zebra = useStore((s) => s.zebra);
       const codeBorder = useStore((s) => s.codeBorder);
-      const state = { light, dark, ink, heading, emphasis, leading, chrome, zebra, codeBorder };
+      const state = { light, dark, ink, heading, emphasis, leading, chrome, shellColors, zebra, codeBorder };
       return h(
         "div",
         { className: cls.page },
@@ -912,6 +980,13 @@ window.__ModuleLoader__.load({
           options: ["on", "off"],
           current: state.chrome ? "on" : "off",
           onPick: (value) => choose("chrome", value === "on"),
+        }),
+        h(ControlRow, {
+          t,
+          labelKey: "shellColors",
+          options: ["on", "off"],
+          current: state.shellColors ? "on" : "off",
+          onPick: (value) => choose("shellColors", value === "on"),
         }),
         h(ControlRow, {
           t,
@@ -1001,6 +1076,10 @@ window.__ModuleLoader__.load({
       "chrome.desc": "行内代码、引用线、列表符号、分隔线、表格线与代码块标题条上色，正文与标题不受影响。",
       "chrome.on": "开",
       "chrome.off": "关",
+      shellColors: "命令行着色",
+      "shellColors.desc": "给终端块里的命令、子命令、选项、路径与参数分别上色，输出内容保持原样。",
+      "shellColors.on": "开",
+      "shellColors.off": "关",
       leading: "行高",
       "leading.desc": "Markdown 正文的行距，随字号设置等比缩放。",
       "leading.compact": "紧凑",
@@ -1052,6 +1131,10 @@ window.__ModuleLoader__.load({
       "chrome.desc": "Tints inline code, blockquote rules, list markers, dividers, table borders and the code-block banner. Body text and headings are untouched.",
       "chrome.on": "On",
       "chrome.off": "Off",
+      shellColors: "Shell command colors",
+      "shellColors.desc": "Tints commands, subcommands, flags, paths and arguments in terminal blocks. Command output is untouched.",
+      "shellColors.on": "On",
+      "shellColors.off": "Off",
       leading: "Line height",
       "leading.desc": "Markdown body leading; scales with the font-size setting.",
       "leading.compact": "Compact",
@@ -1075,6 +1158,542 @@ window.__ModuleLoader__.load({
 
     /** Required services (cordis fiber inject). */
     const inject = ["slots", "locale", "theme", "configForms"];
+
+    // ----------------------------------------------------------- tokenizer
+    /**
+     * Pure bash command line tokenizer.
+     * Inlined from /tmp/dsh/work/tokenizer/tokenize.mjs (passes 65 test cases).
+     * Tokenizes a command line into 11 semantic token types + "space".
+     *
+     * Heuristics note: Known limitations (e.g. find -exec boolean flags,
+     * 2>/dev/null path splitting, heredoc bodies) are accepted heuristics;
+     * any misclassification only shifts hue/contrast slightly and does not
+     * affect readability or text fidelity.
+     */
+    const PREFIX_COMMANDS = new Set([
+      "sudo", "env", "nohup", "time", "doas", "pkexec", "xargs", "exec", "command", "builtin",
+    ]);
+
+    const NO_SUB_COMMANDS = new Set([
+      "cat", "ls", "grep", "egrep", "fgrep", "rg", "ag",
+      "echo", "printf", "cd", "pwd", "rm", "cp", "mv",
+      "mkdir", "rmdir", "touch", "head", "tail", "less", "more",
+      "find", "sed", "awk", "chmod", "chown", "chgrp",
+      "ps", "kill", "pkill", "killall", "top", "htop",
+      "df", "du", "free", "uname", "whoami", "id", "hostname",
+      "ping", "curl", "wget", "ssh", "scp", "rsync",
+      "tar", "gzip", "gunzip", "zip", "unzip", "bzip2", "xz",
+      "sleep", "date", "clear", "export", "unset", "alias", "unalias",
+      "which", "whereis", "type", "man", "source", "exit", "return",
+    ]);
+
+    const REDIR_REGEX = /^(?:(\d+>&-)|(\d+>&[0-9]+)|(&>>|&>)|(\d*>>)|(\d*>)|(<<<)|(<<-?[a-zA-Z0-9_]+)|(<<-?)|(\d*<[>&]?)|(<>))/;
+
+    const LONG_FLAG_WITH_EQ = /^--[a-zA-Z0-9][-a-zA-Z0-9_]*=/;
+    const LONG_FLAG = /^--[a-zA-Z0-9][-a-zA-Z0-9_]*/;
+    const SHORT_FLAG_WITH_EQ = /^-[a-zA-Z0-9]=/;
+    const SHORT_FLAG = /^-[a-zA-Z0-9]+/;
+
+    function isPath(w) {
+      if (w === "." || w === ".." || w === "~") return true;
+      if (w.includes("/")) return true;
+      if (w.startsWith("./") || w.startsWith("../") || w.startsWith("~/")) return true;
+      if (/^\.[a-zA-Z0-9_-]+$/.test(w)) return true;
+      if (/\.(sh|bash|zsh|py|pyc|js|mjs|cjs|ts|tsx|jsx|json|ya?ml|toml|ini|xml|html?|css|txt|md|markdown|tar|gz|tgz|bz2|xz|zip|7z|c|cpp|cc|h|hpp|rs|go|java|rb|php|log|conf|cfg|env|png|jpe?g|gif|svg|webp|pdf|sql|lock)$/i.test(w)) {
+        return true;
+      }
+      return false;
+    }
+
+    function tokenize(command) {
+      if (typeof command !== "string" || command.length === 0) return [];
+      const n = command.length;
+      const tokens = [];
+      let i = 0;
+
+      // Command segment state
+      let seenCmd = false;
+      let currentCmd = "";
+      let inPrefix = false;
+      let seenSub = false;
+      let expectFlagValue = false;
+      let expectRedirTarget = false;
+
+      while (i < n) {
+        // 1. Continuous whitespace -> type "space"
+        if (command[i] === " " || command[i] === "\t") {
+          let j = i + 1;
+          while (j < n && (command[j] === " " || command[j] === "\t")) j++;
+          tokens.push({ type: "space", start: i, end: j, text: command.slice(i, j) });
+          i = j;
+          continue;
+        }
+
+        // 2. Comments: # at word start to end of line -> type "comment"
+        const atWordStart = i === 0 || tokens[tokens.length - 1].type === "space";
+        if (atWordStart && command[i] === "#") {
+          tokens.push({ type: "comment", start: i, end: n, text: command.slice(i) });
+          break;
+        }
+
+        // 3. Redirections: >, >>, 2>&1, 2>, &>, <<EOF, etc. -> type "redirect"
+        const redirMatch = command.slice(i).match(REDIR_REGEX);
+        if (redirMatch) {
+          const matchText = redirMatch[0];
+          tokens.push({ type: "redirect", start: i, end: i + matchText.length, text: matchText });
+          expectFlagValue = false;
+          // Standalone fd redirects (2>&1, 2>&-) and here-docs with inline delimiter (<<EOF) don't expect a following file
+          if (!/^\d*>&[0-9-]+$/.test(matchText) && !/^<<-?[a-zA-Z0-9_]+$/.test(matchText)) {
+            expectRedirTarget = true;
+          }
+          i += matchText.length;
+          continue;
+        }
+
+        // 4. Control operators: ||, &&, |;, ;&, ;, |, &, (, ) -> type "op"
+        if (command.slice(i, i + 2) === "||" || command.slice(i, i + 2) === "&&" || command.slice(i, i + 2) === ";;") {
+          const opText = command.slice(i, i + 2);
+          tokens.push({ type: "op", start: i, end: i + 2, text: opText });
+          seenCmd = false;
+          currentCmd = "";
+          inPrefix = false;
+          seenSub = false;
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i += 2;
+          continue;
+        }
+        if (command[i] === "|" || command[i] === ";" || command[i] === "&" || command[i] === "(" || command[i] === ")") {
+          const opText = command[i];
+          tokens.push({ type: "op", start: i, end: i + 1, text: opText });
+          seenCmd = false;
+          currentCmd = "";
+          inPrefix = false;
+          seenSub = false;
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i += 1;
+          continue;
+        }
+
+        // 5. Quoted string literals: $'ansi-c', "double", 'single' -> type "str"
+        if (command[i] === "$" && command[i + 1] === "'") {
+          let j = i + 2;
+          while (j < n) {
+            if (command[j] === "\\") {
+              j += 2;
+            } else if (command[j] === "'") {
+              j++;
+              break;
+            } else {
+              j++;
+            }
+          }
+          tokens.push({ type: "str", start: i, end: j, text: command.slice(i, j) });
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i = j;
+          continue;
+        }
+        if (command[i] === '"') {
+          let j = i + 1;
+          while (j < n) {
+            if (command[j] === "\\") {
+              j += 2;
+            } else if (command[j] === '"') {
+              j++;
+              break;
+            } else {
+              j++;
+            }
+          }
+          tokens.push({ type: "str", start: i, end: j, text: command.slice(i, j) });
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i = j;
+          continue;
+        }
+        if (command[i] === "'") {
+          let j = i + 1;
+          while (j < n && command[j] !== "'") {
+            j++;
+          }
+          if (j < n && command[j] === "'") j++;
+          tokens.push({ type: "str", start: i, end: j, text: command.slice(i, j) });
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i = j;
+          continue;
+        }
+
+        // 6. Variables and expansions: `cmd`, $(cmd), ${var}, $VAR -> type "var"
+        if (command[i] === "`") {
+          let j = i + 1;
+          while (j < n) {
+            if (command[j] === "\\") {
+              j += 2;
+            } else if (command[j] === "`") {
+              j++;
+              break;
+            } else {
+              j++;
+            }
+          }
+          tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i = j;
+          continue;
+        }
+        if (command[i] === "$" && command[i + 1] === "(") {
+          let j = i + 2;
+          let depth = 1;
+          while (j < n && depth > 0) {
+            const ch = command[j];
+            if (ch === "\\") {
+              j += 2;
+              continue;
+            }
+            if (ch === '"' || ch === "'") {
+              const q = ch;
+              j++;
+              while (j < n) {
+                if (q === '"' && command[j] === "\\") j += 2;
+                else if (command[j] === q) { j++; break; }
+                else j++;
+              }
+              continue;
+            }
+            if (ch === "(") { depth++; j++; }
+            else if (ch === ")") { depth--; j++; }
+            else j++;
+          }
+          tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i = j;
+          continue;
+        }
+        if (command[i] === "$" && command[i + 1] === "{") {
+          let j = i + 2;
+          let depth = 1;
+          while (j < n && depth > 0) {
+            const ch = command[j];
+            if (ch === "\\") {
+              j += 2;
+              continue;
+            }
+            if (ch === '"' || ch === "'") {
+              const q = ch;
+              j++;
+              while (j < n) {
+                if (q === '"' && command[j] === "\\") j += 2;
+                else if (command[j] === q) { j++; break; }
+                else j++;
+              }
+              continue;
+            }
+            if (ch === "{") { depth++; j++; }
+            else if (ch === "}") { depth--; j++; }
+            else j++;
+          }
+          tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+          expectFlagValue = false;
+          expectRedirTarget = false;
+          i = j;
+          continue;
+        }
+        if (command[i] === "$" && i + 1 < n) {
+          const next = command[i + 1];
+          let j = -1;
+          if (/^[0-9?!*@#$]/.test(next)) {
+            j = i + 2;
+          } else if (/^[a-zA-Z_]/.test(next)) {
+            j = i + 2;
+            while (j < n && /[a-zA-Z0-9_]/.test(command[j])) j++;
+          }
+          if (j > 0) {
+            tokens.push({ type: "var", start: i, end: j, text: command.slice(i, j) });
+            expectFlagValue = false;
+            expectRedirTarget = false;
+            i = j;
+            continue;
+          }
+        }
+
+        // 7. Option flags: --long, --long=, -f=, -f, -la, -- -> type "flag"
+        if (command[i] === "-") {
+          // Standalone option delimiter --
+          if (command.slice(i, i + 2) === "--" && (i + 2 === n || command[i + 2] === " " || command[i + 2] === "\t")) {
+            tokens.push({ type: "flag", start: i, end: i + 2, text: "--" });
+            expectFlagValue = false;
+            expectRedirTarget = false;
+            i += 2;
+            continue;
+          }
+          // Long option with '=': --header=
+          const longEqMatch = command.slice(i).match(LONG_FLAG_WITH_EQ);
+          if (longEqMatch) {
+            const flagText = longEqMatch[0];
+            tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+            expectFlagValue = true;
+            expectRedirTarget = false;
+            i += flagText.length;
+            continue;
+          }
+          // Long option without '=': --profile, --dry-run
+          const longMatch = command.slice(i).match(LONG_FLAG);
+          if (longMatch) {
+            const flagText = longMatch[0];
+            tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+            expectFlagValue = true;
+            expectRedirTarget = false;
+            i += flagText.length;
+            continue;
+          }
+          // Short option with '=': -f=
+          const shortEqMatch = command.slice(i).match(SHORT_FLAG_WITH_EQ);
+          if (shortEqMatch) {
+            const flagText = shortEqMatch[0];
+            tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+            expectFlagValue = true;
+            expectRedirTarget = false;
+            i += flagText.length;
+            continue;
+          }
+          // Short option without '=': -f, -la, -xzf
+          const shortMatch = command.slice(i).match(SHORT_FLAG);
+          if (shortMatch) {
+            const flagText = shortMatch[0];
+            tokens.push({ type: "flag", start: i, end: i + flagText.length, text: flagText });
+            // Merged short option (-la, -xzf, -abc) does not take following flagValue;
+            // single short option (-f, -n, -s, -5) expects next non-whitespace token as flagValue.
+            const isMerged = flagText.length > 2;
+            expectFlagValue = !isMerged;
+            expectRedirTarget = false;
+            i += flagText.length;
+            continue;
+          }
+        }
+
+        // 8. Bare word: cmd, sub, flagValue, path, arg
+        let j = i;
+        while (j < n) {
+          const ch = command[j];
+          if (ch === " " || ch === "\t") break;
+          if (ch === "|" || ch === "&" || ch === ";" || ch === "(" || ch === ")") break;
+          if (ch === "<" || ch === ">") break;
+          if (ch === '"' || ch === "'") break;
+          if (ch === "\\") {
+            j += 2; // escaped char
+            continue;
+          }
+          j++;
+        }
+        const text = command.slice(i, j);
+        let type = "arg";
+
+        if (expectFlagValue) {
+          type = "flagValue";
+          expectFlagValue = false;
+        } else if (expectRedirTarget) {
+          type = isPath(text) ? "path" : "arg";
+          expectRedirTarget = false;
+        } else if (!seenCmd) {
+          // Variable assignment preceding command (e.g. FOO=bar node app.js)
+          if (/^[a-zA-Z_][a-zA-Z0-9_]*=/.test(text)) {
+            type = "arg";
+          } else {
+            type = "cmd";
+            seenCmd = true;
+            if (PREFIX_COMMANDS.has(text)) {
+              inPrefix = true;
+            } else {
+              currentCmd = text;
+              inPrefix = false;
+            }
+          }
+        } else if (inPrefix) {
+          if (/^[a-zA-Z_][a-zA-Z0-9_]*=/.test(text)) {
+            type = "arg";
+          } else {
+            type = "cmd";
+            inPrefix = false;
+            currentCmd = text;
+          }
+        } else if (isPath(text)) {
+          type = "path";
+        } else if (!seenSub && !NO_SUB_COMMANDS.has(currentCmd)) {
+          type = "sub";
+          seenSub = true;
+        } else {
+          type = "arg";
+        }
+
+        tokens.push({ type, start: i, end: j, text });
+        i = j;
+      }
+
+      return tokens;
+    }
+
+    /**
+     * Render a command line string into DOM nodes.
+     * Non-space tokens are wrapped in <span> with semantic classes; space tokens
+     * are plain text nodes to minimize DOM node count and preserve clean copy.
+     * textContent / createTextNode are strictly used; innerHTML is never touched.
+     */
+    function renderCommand(command, doc = (typeof document !== "undefined" ? document : null)) {
+      if (typeof command !== "string" || command.length === 0) return [];
+      const tokens = tokenize(command);
+      const nodes = [];
+      const createText = (text) => {
+        if (doc && typeof doc.createTextNode === "function") {
+          return doc.createTextNode(text);
+        }
+        return { nodeType: 3, nodeValue: text, textContent: text };
+      };
+      const createElement = (tag) => {
+        if (doc && typeof doc.createElement === "function") {
+          return doc.createElement(tag);
+        }
+        return { nodeType: 1, tagName: tag.toUpperCase(), dataset: {}, textContent: "", className: "" };
+      };
+
+      for (const token of tokens) {
+        if (token.type === "space") {
+          nodes.push(createText(token.text));
+        } else {
+          const span = createElement("span");
+          span.className = token.type === "flagValue" ? "rs-sh-flag-value rs-sh-flagValue" : "rs-sh-" + token.type;
+          span.textContent = token.text;
+          nodes.push(span);
+        }
+      }
+      return nodes;
+    }
+
+    /**
+     * Highlight a single [data-command-text] element idempotently.
+     *
+     * Anti-self-excitation mechanism (防自激原理):
+     * When this function replaces children with token spans, the element's textContent
+     * remains identical to the original command string (since span contents sum to the
+     * exact original text). Immediately before/after mutation, we record
+     * el.dataset.rsShSource = text.
+     * On subsequent MutationObserver invocations triggered by our own DOM write,
+     * el.dataset.rsShSource === el.textContent evaluates to TRUE immediately.
+     * This stops re-processing at the guard, preventing infinite mutation cycles.
+     */
+    function highlightElement(el) {
+      if (!el) return;
+      const text = el.textContent;
+      if (typeof text !== "string") return;
+      const source = el.dataset ? el.dataset.rsShSource : (typeof el.getAttribute === "function" ? el.getAttribute("data-rs-sh-source") : undefined);
+      if (source === text) {
+        return;
+      }
+      // Defensive length limit: commands > 2000 chars are skipped to avoid excessive DOM nodes
+      if (text.length > 2000) {
+        return;
+      }
+      const doc = el.ownerDocument || (typeof document !== "undefined" ? document : null);
+      const nodes = renderCommand(text, doc);
+      if (nodes.length === 0) return;
+
+      if (el.dataset) {
+        el.dataset.rsShSource = text;
+      }
+      if (typeof el.setAttribute === "function") {
+        el.setAttribute("data-rs-sh-source", text);
+      }
+
+      if (typeof el.replaceChildren === "function") {
+        el.replaceChildren(...nodes);
+      } else {
+        el.textContent = "";
+        for (const node of nodes) {
+          if (typeof el.appendChild === "function") el.appendChild(node);
+        }
+      }
+
+      if (el.dataset) {
+        el.dataset.rsShSource = text;
+      }
+      if (typeof el.setAttribute === "function") {
+        el.setAttribute("data-rs-sh-source", text);
+      }
+    }
+
+    /**
+     * Install MutationObserver to observe terminal command lines and apply syntax highlighting.
+     * Returns a disposer function for cleanup.
+     */
+    function installShellHighlighting() {
+      if (
+        typeof document === "undefined" ||
+        typeof MutationObserver === "undefined" ||
+        !document.body ||
+        typeof document.querySelectorAll !== "function"
+      ) {
+        return () => {};
+      }
+
+      // Initial pass on existing command text nodes
+      try {
+        const initial = document.querySelectorAll("[data-command-text]");
+        for (const el of initial) {
+          highlightElement(el);
+        }
+      } catch (err) {
+        console.error("dsh-reading-surface: initial command highlighting error", err);
+      }
+
+      const observer = new MutationObserver((mutations) => {
+        for (const record of mutations) {
+          if (record.target && record.target.nodeType === 1) {
+            if (record.target.hasAttribute("data-command-text")) {
+              highlightElement(record.target);
+            }
+          }
+          if (record.addedNodes && record.addedNodes.length > 0) {
+            for (const node of record.addedNodes) {
+              if (node.nodeType === 1) {
+                if (node.hasAttribute("data-command-text")) {
+                  highlightElement(node);
+                } else if (typeof node.querySelectorAll === "function") {
+                  const matches = node.querySelectorAll("[data-command-text]");
+                  for (const match of matches) {
+                    highlightElement(match);
+                  }
+                }
+              }
+            }
+          }
+        }
+      });
+
+      observer.observe(document.body, { childList: true, subtree: true });
+
+      return function teardownShellHighlighting() {
+        observer.disconnect();
+        try {
+          const highlighted = document.querySelectorAll("[data-command-text][data-rs-sh-source]");
+          for (const el of highlighted) {
+            const source = (el.dataset && el.dataset.rsShSource) || (typeof el.getAttribute === "function" ? el.getAttribute("data-rs-sh-source") : null) || el.textContent;
+            if (el.dataset) {
+              delete el.dataset.rsShSource;
+            }
+            if (typeof el.removeAttribute === "function") {
+              el.removeAttribute("data-rs-sh-source");
+            }
+            el.textContent = source;
+          }
+        } catch (err) {
+          console.error("dsh-reading-surface: command highlighting teardown error", err);
+        }
+      };
+    }
 
     /**
      * Client plugin body: own the stylesheet, publish the token layer and the two
@@ -1118,6 +1737,7 @@ window.__ModuleLoader__.load({
         root.setAttribute(ATTR_EMPHASIS, current.emphasis);
         root.setAttribute(ATTR_HEADING, current.heading);
         root.toggleAttribute("data-rs-chrome", current.chrome === true);
+        root.toggleAttribute("data-rs-shell", current.shellColors === true);
         root.toggleAttribute("data-rs-zebra", current.zebra === true);
         root.toggleAttribute("data-rs-code-border", current.codeBorder === true);
       };
@@ -1171,6 +1791,7 @@ window.__ModuleLoader__.load({
       };
 
       ctx.effect(() => form.subscribe(() => refresh()), "dsh-reading-surface: settings subscription");
+      ctx.effect(() => installShellHighlighting(), "dsh-reading-surface: shell command highlighting");
       refresh(true);
 
       ctx.effect(
@@ -1183,6 +1804,7 @@ window.__ModuleLoader__.load({
           root.removeAttribute(ATTR_EMPHASIS);
           root.removeAttribute(ATTR_HEADING);
           root.removeAttribute("data-rs-chrome");
+          root.removeAttribute("data-rs-shell");
           root.removeAttribute("data-rs-zebra");
           root.removeAttribute("data-rs-code-border");
         },
@@ -1227,6 +1849,6 @@ window.__ModuleLoader__.load({
       );
     }
 
-    return { inject, apply };
+    return { inject, apply, tokenize, renderCommand };
   },
 });

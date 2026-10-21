@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Reading Surface",
-    "description": "Paper-toned light and softened dark reading surfaces for the DSH web GUI, contrast-verified syntax highlighting, coloured chrome for non-body elements, visible bold emphasis in Chinese text, and a settings page for surface, ink, heading, chrome, leading, stripes and code-block borders."
+    "description": "Paper-toned light and softened dark reading surfaces for the DSH web GUI, contrast-verified syntax highlighting, coloured chrome for non-body elements, bash command-line syntax highlighting, visible bold emphasis in Chinese text, and a settings page for surface, ink, heading, chrome, shell command colors, leading, stripes and code-block borders."
   },
   "settings": {
     "title": "Reading surface",
@@ -33,6 +33,10 @@
     "chrome.desc": "Tints inline code, blockquote rules, list markers, dividers, table borders and the code-block banner. Body text and headings are untouched.",
     "chrome.on": "On",
     "chrome.off": "Off",
+    "shellColors": "Shell command colors",
+    "shellColors.desc": "Tints commands, subcommands, flags, paths and arguments in terminal blocks. Command output is untouched.",
+    "shellColors.on": "On",
+    "shellColors.off": "Off",
     "leading": "Line height",
     "leading.desc": "Markdown body leading; scales with the font-size setting.",
     "leading.compact": "Compact",

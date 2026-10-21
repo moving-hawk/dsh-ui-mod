@@ -55,6 +55,8 @@ export const Config = z.object({
    * off without losing the surface or the emphasis fixes.
    */
   chrome: z.boolean().default(true).volatile(),
+  /** Bash command line syntax highlighting in terminal blocks. */
+  shellColors: z.boolean().default(true).volatile(),
   /** Alternating table row tint. */
   zebra: z.boolean().default(true).volatile(),
   /** Hairline around fenced code blocks. */
