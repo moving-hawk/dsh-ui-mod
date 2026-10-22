@@ -57,6 +57,8 @@ export const Config = z.object({
   chrome: z.boolean().default(true).volatile(),
   /** Bash command line syntax highlighting in terminal blocks. */
   shellColors: z.boolean().default(true).volatile(),
+  /** Terminal session code block formatting (prompt low contrast, commands highlighted, output muted). */
+  sessionBlocks: z.boolean().default(true).volatile(),
   /** Alternating table row tint. */
   zebra: z.boolean().default(true).volatile(),
   /** Hairline around fenced code blocks. */

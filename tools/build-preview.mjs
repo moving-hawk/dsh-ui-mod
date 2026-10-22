@@ -15,7 +15,8 @@ const OUT = process.env.PREVIEW_OUT ?? new URL("../preview.html", import.meta.ur
 /** Settings the preview renders with; overridable from argv, e.g. `--ink=deep`. */
 const settings = {
   light: "paper", dark: "soft", ink: "soft", heading: "full",
-  emphasis: "deep", leading: "normal", chrome: true, shellColors: true, zebra: true, codeBorder: true,
+  emphasis: "deep", leading: "normal", chrome: true, shellColors: true,
+  sessionBlocks: true, zebra: true, codeBorder: true,
 };
 for (const arg of process.argv.slice(2)) {
   const [key, value] = arg.replace(/^--/, "").split("=");
@@ -82,7 +83,7 @@ if (shipped === "") console.warn(`shipped Markdown CSS not found at ${SHIPPED_CS
 const shippedRules = shipped
   .split("}")
   .map((chunk) => (chunk + "}").trim())
-  .filter((rule) => /_markdown_|_tableScroll_|_compact_|_block_7gxqk_|_banner_7gxqk_|_bannerWrap_7gxqk_|_action_7gxqk_|_copyButton_7gxqk_|_card_7gxqk_|_shiki_7gxqk_|\.md-code-block|\.md-table-wide|_8z71b_|ansi-|_text_1wnek_/.test(rule));
+  .filter((rule) => /_markdown_|_tableScroll_|_compact_|_7gxqk_|_numbered_|_shiki_|\.md-code-block|\.md-table-wide|_8z71b_|ansi-|_text_1wnek_/.test(rule));
 const shippedMarkdownCss = shippedRules.join("\n");
 
 // ── render the real components into static markup ──────────────────────────
@@ -535,6 +536,209 @@ const sampleTerminals = [
   },
 ];
 
+// -------------------------------------------------- terminal session blocks
+const TERM_VALID_LANGS = new Set([
+  "bash",
+  "sh",
+  "shell",
+  "zsh",
+  "fish",
+  "shellscript",
+  "console",
+  "shell-session",
+  "sh-session",
+  "terminal",
+  "term",
+  "bash-session",
+]);
+
+const TERM_STRONG_PROMPT_REGEX = /^([ \t]*([$❯➜%]))([ \t]+|(?=\r?$))([\s\S]*)$/;
+const TERM_ROOT_PROMPT_REGEX = /^([ \t]*#)([ \t]+|(?=\r?$))([\s\S]*)$/;
+const TERM_CONT_PROMPT_REGEX = /^([ \t]*(>|\.\.\.|\.\.))([ \t]+|(?=\r?$))([\s\S]*)$/;
+
+function parseTerminalSession(code, lang) {
+  if (!lang || typeof lang !== "string") {
+    return null;
+  }
+  const normLang = lang.trim().toLowerCase();
+  if (!TERM_VALID_LANGS.has(normLang)) {
+    return null;
+  }
+
+  if (typeof code !== "string" || code === "") {
+    return null;
+  }
+
+  const lines = code.split("\n");
+
+  let hasStrongPromptWithContent = false;
+  for (const line of lines) {
+    const sm = line.match(TERM_STRONG_PROMPT_REGEX);
+    if (sm) {
+      const rest = sm[4];
+      if (rest.trim() !== "") {
+        hasStrongPromptWithContent = true;
+        break;
+      }
+    }
+  }
+
+  const isConsole = normLang === "console";
+  const allowRoot = hasStrongPromptWithContent || isConsole;
+
+  if (!hasStrongPromptWithContent && !allowRoot) {
+    return null;
+  }
+
+  const rows = [];
+  let lastWasCommand = false;
+  let hasValidCommandWithContent = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    const strongMatch = line.match(TERM_STRONG_PROMPT_REGEX);
+    if (strongMatch) {
+      const prompt = strongMatch[1] + strongMatch[3];
+      const text = strongMatch[4];
+      if (text.trim() !== "") {
+        hasValidCommandWithContent = true;
+      }
+      rows.push({ kind: "command", prompt, text });
+      lastWasCommand = true;
+      continue;
+    }
+
+    if (allowRoot) {
+      const rootMatch = line.match(TERM_ROOT_PROMPT_REGEX);
+      if (rootMatch) {
+        const prompt = rootMatch[1] + rootMatch[2];
+        const text = rootMatch[3];
+        if (text.trim() !== "") {
+          hasValidCommandWithContent = true;
+        }
+        rows.push({ kind: "command", prompt, text });
+        lastWasCommand = true;
+        continue;
+      }
+    }
+
+    if (lastWasCommand) {
+      const contMatch = line.match(TERM_CONT_PROMPT_REGEX);
+      if (contMatch) {
+        const prompt = contMatch[1] + contMatch[3];
+        const text = contMatch[4];
+        rows.push({ kind: "command", prompt, text });
+        lastWasCommand = true;
+        continue;
+      }
+    }
+
+    rows.push({ kind: "output", prompt: null, text: line });
+    lastWasCommand = false;
+  }
+
+  if (!hasValidCommandWithContent) {
+    return null;
+  }
+
+  const total = lines.filter((l) => l.trim() !== "").length;
+  if (total === 0) {
+    return null;
+  }
+
+  const cmdLines = rows.filter((r) => r.kind === "command").length;
+
+  if (isConsole && cmdLines === total && total >= 2) {
+    return rows;
+  }
+
+  if (cmdLines >= 1 && total - cmdLines >= 1 && cmdLines / total <= 0.8) {
+    return rows;
+  }
+
+  return null;
+}
+
+function renderFencedCodeBlock(item) {
+  const { lang, code, numbered, shikiLines } = item;
+  const rows = parseTerminalSession(code, lang);
+
+  let linesHtml = "";
+  if (rows !== null) {
+    const lines = rows.map((row) => {
+      if (row.kind === "command") {
+        const promptHtml = `<span class="rs-term-prompt">${esc(row.prompt)}</span>`;
+        const cmdTokens = tokenize(row.text);
+        const cmdHtml = cmdTokens
+          .map((token) => {
+            if (token.type === "space") return esc(token.text);
+            const cls = token.type === "flagValue" ? "rs-sh-flag-value rs-sh-flagValue" : `rs-sh-${token.type}`;
+            return `<span class="${cls}">${esc(token.text)}</span>`;
+          })
+          .join("");
+        return `<span class="line">${promptHtml}${cmdHtml}</span>`;
+      }
+      return `<span class="line rs-term-output">${esc(row.text)}</span>`;
+    });
+    linesHtml = lines.join("\n");
+  } else if (shikiLines && shikiLines.length > 0) {
+    linesHtml = shikiLines.join("\n");
+  } else {
+    linesHtml = code
+      .split("\n")
+      .map((line) => `<span class="line">${esc(line)}</span>`)
+      .join("\n");
+  }
+
+  const numberedCls = numbered ? " _numbered_7gxqk_122" : "";
+  const numberedAttr = numbered ? ' data-line-numbers=""' : "";
+  const lineCount = rows !== null ? rows.length : (shikiLines ? shikiLines.length : code.split("\n").length);
+  const numWidthStyle = numbered ? ` style="--dsl-code-block-line-number-width:${Math.max(2, String(lineCount).length)}ch;"` : "";
+
+  return `        <div class="md-code-block _block_7gxqk_4${numberedCls}"${numberedAttr}${numWidthStyle}>
+          <div class="_bannerWrap_7gxqk_24">
+            <div class="_banner_7gxqk_24" data-code-block-banner>
+              <div class="_infostring_7gxqk_45">${esc(lang)}</div>
+              <div class="_action_7gxqk_56">
+                <button type="button" class="_copyButton_7gxqk_62" aria-label="复制代码">复制</button>
+              </div>
+            </div>
+          </div>
+          <div class="_body_7gxqk_79">
+            <pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)"><code>${linesHtml}</code></pre>
+          </div>
+        </div>`;
+}
+
+const sampleSessionBlocks = [
+  {
+    lang: "bash",
+    code: "$ bash -c 'echo \"参数个数=$#; $1 与 $2\"' name 'a b' c\n参数个数=2; a b 与 c",
+    numbered: false,
+  },
+  {
+    lang: "bash",
+    code: "$ dsh plugin list\ndsh-reading-surface  0.2.0  active\ndsh-theme-tuner      0.1.0  disabled\n$ dsh --profile web status\nprofile: web",
+    numbered: false,
+  },
+  {
+    lang: "bash",
+    code: "$ npm run build\n> build\n> tsc -p .\n$ ls -la dist\ntotal 24\n-rw-r--r-- 1 zjh zjh 1024 index.js",
+    numbered: true,
+  },
+  {
+    lang: "bash",
+    code: 'for f in *.md; do\n  echo "$f"\ndone',
+    numbered: false,
+    shikiLines: [
+      '<span class="line"><span style="color:var(--shiki-token-keyword)">for</span> <span style="color:var(--shiki-foreground)">f</span> <span style="color:var(--shiki-token-keyword)">in</span> <span style="color:var(--shiki-foreground)">*.md</span><span style="color:var(--shiki-token-punctuation)">;</span> <span style="color:var(--shiki-token-keyword)">do</span></span>',
+      '<span class="line">  <span style="color:var(--shiki-token-function)">echo</span> <span style="color:var(--shiki-token-string-expression)">&quot;</span><span style="color:var(--shiki-token-parameter)">$f</span><span style="color:var(--shiki-token-string-expression)">&quot;</span></span>',
+      '<span class="line"><span style="color:var(--shiki-token-keyword)">done</span></span>',
+    ],
+  },
+];
+
 /** The presenter writes each token's active-scheme value as an inline custom property. */
 function presenterBlock(scheme) {
   const lines = Object.entries(tokens).map(([name, pair]) => `  ${name}: ${pair[scheme]};`);
@@ -643,6 +847,7 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
   <button id="mode">切换浅色 / 深色</button>
   <button id="chrome" class="on">Chrome：开</button>
   <button id="shell" class="on">命令行着色：开</button>
+  <button id="term" class="on">终端会话块：开</button>
   <button id="shiki" class="on">语法配色：新版</button>
   <button id="attrs">隐藏/显示 设置面板</button>
   <span class="status" id="status"></span>
@@ -702,7 +907,10 @@ body[data-ds-dark-theme]{--shiki-token-constant:#4dabf7;--shiki-token-string:#69
         <h2>四、终端命令行着色</h2>
         <p>终端输出走 ANSI 解析器，程序自己输出 ANSI 转义时本来就有颜色；纯文本输出不做启发式上色，因为猜错比不猜更糟。</p>
 ${sampleTerminals.map(renderTerminalBlock).join("\n")}
-        <h2>五、表格与元素对照</h2>
+        <h2>五、代码块里的终端会话</h2>
+        <p>判定条件是「bash 系语言 + 有 $ 提示符 + 命令行占比 ≤ 80%」，不满足就保持 shiki 原样；输出行刻意不上色，因为它是结果而不是代码。</p>
+${sampleSessionBlocks.map(renderFencedCodeBlock).join("\n")}
+        <h2>六、表格与元素对照</h2>
         <div class="_tableScroll_1ypvv_192 md-table-wide"><table>
           <thead><tr><th>元素类别</th><th>CSS 变量 / 属性</th><th>浅色 Paper 值</th><th>视觉作用</th></tr></thead>
           <tbody>
@@ -712,6 +920,8 @@ ${sampleTerminals.map(renderTerminalBlock).join("\n")}
             <tr><td>行内代码文字</td><td><code>--dsh-rs-inline-ink</code></td><td>#74401F</td><td>深赤褐文字，搭配暖沙底板与发丝边框</td></tr>
             <tr><td>代码横条文字</td><td><code>--dsh-rs-banner-ink</code></td><td>#584E44</td><td>语言标签与操作按钮，降低对比度干扰</td></tr>
             <tr><td>表格斑马纹</td><td><code>--dsh-rs-stripe</code></td><td>#F4F1EA</td><td>偶数行背景微调，提升多列阅读稳定性</td></tr>
+            <tr><td>终端提示符</td><td><code>--dsh-rs-term-prompt</code></td><td>#666C75</td><td>低对比度提示色，弱化环境符号噪音</td></tr>
+            <tr><td>终端输出行</td><td><code>--dsh-rs-term-output</code></td><td>#444A53</td><td>单色正文墨色，安静呈现执行结果</td></tr>
           </tbody>
         </table></div>
       </div>
@@ -730,6 +940,7 @@ ${sampleTerminals.map(renderTerminalBlock).join("\n")}
   const body = document.body;
   const chromeBtn = document.getElementById('chrome');
   const shellBtn = document.getElementById('shell');
+  const termBtn = document.getElementById('term');
   const shikiBtn = document.getElementById('shiki');
   const shikiStyle = document.getElementById('shipped-shiki');
   shikiStyle.disabled = true;
@@ -744,6 +955,10 @@ ${sampleTerminals.map(renderTerminalBlock).join("\n")}
   });
   shellBtn.addEventListener('click', () => {
     root.toggleAttribute('data-rs-shell');
+    render();
+  });
+  termBtn.addEventListener('click', () => {
+    root.toggleAttribute('data-rs-term');
     render();
   });
   shikiBtn.addEventListener('click', () => {
@@ -763,11 +978,14 @@ ${sampleTerminals.map(renderTerminalBlock).join("\n")}
     const dark = body.hasAttribute('data-ds-dark-theme');
     const chrome = root.hasAttribute('data-rs-chrome');
     const shell = root.hasAttribute('data-rs-shell');
+    const term = root.hasAttribute('data-rs-term');
     const shikiOrig = !shikiStyle.disabled;
     chromeBtn.classList.toggle('on', chrome);
     chromeBtn.textContent = 'Chrome：' + (chrome ? '开' : '关');
     shellBtn.classList.toggle('on', shell);
     shellBtn.textContent = '命令行着色：' + (shell ? '开' : '关');
+    termBtn.classList.toggle('on', term);
+    termBtn.textContent = '终端会话块：' + (term ? '开' : '关');
     shikiBtn.classList.toggle('on', !shikiOrig);
     shikiBtn.textContent = '语法配色：' + (shikiOrig ? '原版' : '新版');
     document.getElementById('status').textContent =
@@ -777,6 +995,7 @@ ${sampleTerminals.map(renderTerminalBlock).join("\n")}
       ' · 行高 ' + ${JSON.stringify(settings.leading)} +
       ' · chrome ' + (chrome ? '开' : '关') +
       ' · 命令行 ' + (shell ? '开' : '关') +
+      ' · 终端会话 ' + (term ? '开' : '关') +
       ' · 语法 ' + (shikiOrig ? '原版' : '新版');
   }
   render();

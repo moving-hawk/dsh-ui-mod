@@ -56,7 +56,7 @@ test("quick row offers the three one-click choices", () => {
 
 test("fine-tune page offers every field in the schema", () => {
   const { html } = renderSlot(boot(), "settings.section");
-  for (const key of ["light", "dark", "ink", "heading", "emphasis", "chrome", "shellColors", "leading", "zebra", "codeBorder"]) {
+  for (const key of ["light", "dark", "ink", "heading", "emphasis", "chrome", "shellColors", "sessionBlocks", "leading", "zebra", "codeBorder"]) {
     assert.ok(html.includes(`>${key}<`), `missing ${key} row`);
   }
   assert.ok(html.includes("rs-preview"), "missing live preview");
@@ -79,6 +79,7 @@ test("default settings publish the paper palette and the emphasis rules", () => 
   assert.equal(runtime.attributes.get("data-rs-heading"), "full");
   assert.ok(runtime.attributes.has("data-rs-chrome"));
   assert.ok(runtime.attributes.has("data-rs-shell"));
+  assert.ok(runtime.attributes.has("data-rs-term"));
   assert.ok(runtime.attributes.has("data-rs-zebra"));
   assert.ok(runtime.attributes.has("data-rs-code-border"));
 });
@@ -147,7 +148,7 @@ test("an unknown value is rejected without a write", async () => {
 test("teardown removes every attribute the plugin set", () => {
   const runtime = boot();
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  for (const name of ["data-rs-emphasis", "data-rs-heading", "data-rs-chrome", "data-rs-shell", "data-rs-zebra", "data-rs-code-border"]) {
+  for (const name of ["data-rs-emphasis", "data-rs-heading", "data-rs-chrome", "data-rs-shell", "data-rs-term", "data-rs-zebra", "data-rs-code-border"]) {
     assert.ok(!runtime.attributes.has(name), `${name} survived teardown`);
   }
 });
@@ -164,6 +165,7 @@ test("host schema defaults match the client fallbacks", async () => {
   assert.equal(unwrap(parsed.leading), "normal");
   assert.equal(unwrap(parsed.chrome), true);
   assert.equal(unwrap(parsed.shellColors), true);
+  assert.equal(unwrap(parsed.sessionBlocks), true);
   assert.equal(unwrap(parsed.zebra), true);
   assert.equal(unwrap(parsed.codeBorder), true);
   assert.throws(() => Config({ light: "chartreuse" }));
@@ -171,7 +173,7 @@ test("host schema defaults match the client fallbacks", async () => {
 
 test("bundle patch config covers every schema field", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
-  for (const key of ["light", "dark", "ink", "heading", "emphasis", "leading", "chrome", "shellColors", "zebra", "codeBorder"]) {
+  for (const key of ["light", "dark", "ink", "heading", "emphasis", "leading", "chrome", "shellColors", "sessionBlocks", "zebra", "codeBorder"]) {
     assert.ok(patch.includes(`${key}:`), `cordis.patch.yml is missing ${key}`);
   }
 });
@@ -735,4 +737,269 @@ test("contrast: shell syntax tokens clear 4.5:1 on dark code block backgrounds",
       );
     }
   }
+});
+
+// ── Terminal session code block formatting ──────────────────────────────────
+
+test("terminal session block tokens are published to the token layer", () => {
+  const tokens = boot().tokenLayers.at(-1).tokens;
+  const termKeys = ["--dsh-rs-term-prompt", "--dsh-rs-term-output"];
+  for (const key of termKeys) {
+    assert.ok(key in tokens, `missing terminal session token ${key}`);
+    assert.ok(tokens[key]?.light, `${key} missing light value`);
+    assert.ok(tokens[key]?.dark, `${key} missing dark value`);
+  }
+  assert.equal(tokens["--dsh-rs-term-prompt"].light, "#666C75");
+  assert.equal(tokens["--dsh-rs-term-prompt"].dark, "#868D96");
+  assert.equal(tokens["--dsh-rs-term-output"].light, "#444A53");
+  assert.equal(tokens["--dsh-rs-term-output"].dark, "#B3B8C0");
+});
+
+test("terminal session styling rules target .md-code-block pre with data-rs-term and cover prompt, output, and shell tokens", () => {
+  const css = boot().styles[0].textContent;
+  const shellRules = [
+    [".rs-sh-cmd", "--dsh-rs-sh-cmd"],
+    [".rs-sh-sub", "--dsh-rs-sh-sub"],
+    [".rs-sh-flag", "--dsh-rs-sh-flag"],
+    [":is(.rs-sh-flag-value, .rs-sh-flagValue)", "--dsh-rs-sh-flag-value"],
+    [".rs-sh-arg", "--dsh-rs-sh-arg"],
+    [".rs-sh-path", "--dsh-rs-sh-path"],
+    [".rs-sh-str", "--dsh-rs-sh-str"],
+    [".rs-sh-var", "--dsh-rs-sh-var"],
+    [".rs-sh-op", "--dsh-rs-sh-op"],
+    [".rs-sh-redirect", "--dsh-rs-sh-redirect"],
+    [".rs-sh-comment", "--dsh-rs-sh-comment"],
+  ];
+
+  for (const [selector, varName] of shellRules) {
+    const expectedRule = `html[data-rs-term] .md-code-block pre ${selector}{\n  color:var(${varName});\n}`;
+    assert.ok(css.includes(expectedRule), `missing rule for ${varName} with selector ${selector}`);
+  }
+
+  const promptRule = `html[data-rs-term] .md-code-block pre .rs-term-prompt{\n  color:var(--dsh-rs-term-prompt);\n}`;
+  const outputRule = `html[data-rs-term] .md-code-block pre .rs-term-output{\n  color:var(--dsh-rs-term-output);\n}`;
+  assert.ok(css.includes(promptRule), "missing .rs-term-prompt rule under html[data-rs-term]");
+  assert.ok(css.includes(outputRule), "missing .rs-term-output rule under html[data-rs-term]");
+
+  // Total 13 rules (11 shell + prompt + output)
+  const matches = [...css.matchAll(/html\[data-rs-term\]\s+\.md-code-block\s+pre\s+([^{]+)\{\s*color:var\(([^)]+)\);?\s*\}/g)];
+  assert.equal(matches.length, 13, "must have exactly 13 rules targeting .md-code-block pre under data-rs-term");
+
+  // Every rule must anchor to .md-code-block pre
+  for (const match of matches) {
+    const fullMatch = match[0];
+    assert.ok(
+      fullMatch.includes(".md-code-block pre"),
+      `rule "${fullMatch}" must contain .md-code-block pre anchor`
+    );
+  }
+});
+
+test("data-rs-term attribute lifecycle and toggle", async () => {
+  const runtime = boot();
+  assert.ok(runtime.attributes.has("data-rs-term"), "data-rs-term must be present by default");
+
+  // Toggle via UI
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("sessionBlocks", false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(runtime.writes.at(-1), ["sessionBlocks", false]);
+  assert.ok(!runtime.attributes.has("data-rs-term"), "data-rs-term must be removed when toggled to false");
+
+  face.choose("sessionBlocks", true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(runtime.writes.at(-1), ["sessionBlocks", true]);
+  assert.ok(runtime.attributes.has("data-rs-term"), "data-rs-term must be restored when toggled to true");
+
+  // Teardown
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.ok(!runtime.attributes.has("data-rs-term"), "data-rs-term survived teardown");
+
+  // Disabled at boot
+  const disabledRuntime = boot({ sessionBlocks: false });
+  assert.ok(!disabledRuntime.attributes.has("data-rs-term"), "data-rs-term must not be present when sessionBlocks is false");
+});
+
+test("sessionBlocks locale keys exist in client dictionary and differ between zh and en", () => {
+  const clientSrc = fs.readFileSync(path.join(BUNDLE, "client.js"), "utf8");
+  const zhMatch = clientSrc.match(/const zh = (\{[\s\S]*?\n\s*\};)/);
+  const enMatch = clientSrc.match(/const en = (\{[\s\S]*?\n\s*\};)/);
+  assert.ok(zhMatch, "could not extract zh dictionary from client.js");
+  assert.ok(enMatch, "could not extract en dictionary from client.js");
+  const zh = new Function(`return ${zhMatch[1]}`)();
+  const en = new Function(`return ${enMatch[1]}`)();
+
+  const requiredKeys = ["sessionBlocks", "sessionBlocks.desc", "sessionBlocks.on", "sessionBlocks.off"];
+  for (const key of requiredKeys) {
+    assert.ok(key in zh, `zh dictionary missing ${key}`);
+    assert.ok(key in en, `en dictionary missing ${key}`);
+    assert.notEqual(zh[key], en[key], `zh and en values must differ for ${key}`);
+    assert.match(zh[key], /[\u4e00-\u9fa5]/, `zh[${key}] must contain Chinese characters`);
+  }
+});
+
+test("host schema and bundle patch include sessionBlocks defaulting to true", async () => {
+  const { Config } = await import(path.join(BUNDLE, "index.js"));
+  const unwrap = (value) => (value && typeof value.get === "function" ? value.get() : value);
+  const parsed = Config({});
+  assert.equal(unwrap(parsed.sessionBlocks), true, "Config schema must default sessionBlocks to true");
+
+  const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
+  assert.match(patch, /sessionBlocks:\s*true/, "cordis.patch.yml must contain sessionBlocks: true");
+});
+
+test("fine-tune page includes sessionBlocks on/off row defaulting to on", () => {
+  const { html } = renderSlot(boot(), "settings.section");
+  assert.ok(html.includes(">sessionBlocks<"), "missing sessionBlocks row in fine-tune page");
+  const sessionSection = html.slice(html.indexOf(">sessionBlocks<"));
+  assert.ok(sessionSection.includes(">sessionBlocks.on<"), "missing sessionBlocks.on option");
+  assert.ok(sessionSection.includes(">sessionBlocks.off<"), "missing sessionBlocks.off option");
+  const match = /class="rs-segBtn rs-segBtnOn"[^>]*>([^<]+)</.exec(sessionSection);
+  assert.equal(match?.[1], "sessionBlocks.on", "sessionBlocks default must be on");
+});
+
+test("contrast: terminal session tokens clear 4.5:1 on light code block backgrounds", () => {
+  const tokens = boot().tokenLayers.at(-1).tokens;
+  const lightBgs = [
+    { name: "paper", hex: "#F2F0E9" },
+    { name: "mist", hex: "#F2F4F7" },
+    { name: "stock", hex: "#F9FAFB" },
+  ];
+  const termTokens = [
+    ["--dsh-rs-term-prompt", tokens["--dsh-rs-term-prompt"]],
+    ["--dsh-rs-term-output", tokens["--dsh-rs-term-output"]],
+  ];
+  for (const [key, value] of termTokens) {
+    for (const bg of lightBgs) {
+      const cr = contrastRatio(value.light, bg.hex);
+      assert.ok(
+        cr >= 4.5,
+        `Token ${key} light (${value.light}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
+      );
+    }
+  }
+});
+
+test("contrast: terminal session tokens clear 4.5:1 on dark code block backgrounds", () => {
+  const tokens = boot().tokenLayers.at(-1).tokens;
+  const darkBgs = [
+    { name: "soft", hex: "#1F2026" },
+    { name: "stock", hex: "#1B1B1C" },
+  ];
+  const termTokens = [
+    ["--dsh-rs-term-prompt", tokens["--dsh-rs-term-prompt"]],
+    ["--dsh-rs-term-output", tokens["--dsh-rs-term-output"]],
+  ];
+  for (const [key, value] of termTokens) {
+    for (const bg of darkBgs) {
+      const cr = contrastRatio(value.dark, bg.hex);
+      assert.ok(
+        cr >= 4.5,
+        `Token ${key} dark (${value.dark}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
+      );
+    }
+  }
+});
+
+test("contrast hierarchy: on paper background, term-output sits between command and comment", () => {
+  const tokens = boot().tokenLayers.at(-1).tokens;
+  const paperBg = "#F2F0E9";
+  const cmdInk = tokens["--dsh-rs-sh-cmd"].light;
+  const outputInk = tokens["--dsh-rs-term-output"].light;
+  const commentInk = tokens["--dsh-rs-sh-comment"].light;
+
+  const crCmd = contrastRatio(cmdInk, paperBg);
+  const crOutput = contrastRatio(outputInk, paperBg);
+  const crComment = contrastRatio(commentInk, paperBg);
+
+  assert.ok(
+    crOutput < crCmd,
+    `term-output contrast (${crOutput.toFixed(2)}) must be lighter than command ink (${crCmd.toFixed(2)})`
+  );
+  assert.ok(
+    crOutput > crComment,
+    `term-output contrast (${crOutput.toFixed(2)}) must be heavier than comment ink (${crComment.toFixed(2)})`
+  );
+});
+
+test("terminal session detector: inlined parseTerminalSession handles key regression cases", () => {
+  assert.equal(typeof client.parseTerminalSession, "function", "client must export parseTerminalSession");
+
+  // 1. User original example: $ bash -c '...' name 'a b' c + 1 line output
+  const userCode = "$ bash -c 'echo \"参数个数=$#; $1 与 $2\"' name 'a b' c\n参数个数=2; a b 与 c";
+  const userParsed = client.parseTerminalSession(userCode, "bash");
+  assert.ok(Array.isArray(userParsed), "user example must be identified as terminal session");
+  assert.equal(userParsed.length, 2);
+  assert.equal(userParsed[0].kind, "command");
+  assert.equal(userParsed[0].prompt, "$ ");
+  assert.equal(userParsed[0].text, "bash -c 'echo \"参数个数=$#; $1 与 $2\"' name 'a b' c");
+  assert.equal(userParsed[1].kind, "output");
+  assert.equal(userParsed[1].prompt, null);
+  assert.equal(userParsed[1].text, "参数个数=2; a b 与 c");
+
+  // 2. Pure bash script without prompt -> must return null (keep shiki as-is)
+  assert.equal(client.parseTerminalSession("echo 'hello'\nsleep 1", "bash"), null);
+  assert.equal(client.parseTerminalSession("#!/usr/bin/env bash\necho 1", "bash"), null);
+
+  // 3. JSON code block -> must return null (untouched)
+  assert.equal(client.parseTerminalSession('{\n  "key": "value"\n}', "json"), null);
+
+  // 4. Multi-command multi-output session
+  const multiParsed = client.parseTerminalSession("$ echo foo\nfoo\n$ echo bar\nbar", "bash");
+  assert.ok(Array.isArray(multiParsed));
+  assert.equal(multiParsed.length, 4);
+  assert.equal(multiParsed[0].kind, "command");
+  assert.equal(multiParsed[1].kind, "output");
+  assert.equal(multiParsed[2].kind, "command");
+  assert.equal(multiParsed[3].kind, "output");
+
+  // 5. Root # session mixed with user prompt ($ sudo -i -> # whoami -> root)
+  const rootParsed = client.parseTerminalSession("$ sudo -i\n# whoami\nroot", "bash");
+  assert.ok(Array.isArray(rootParsed));
+  assert.equal(rootParsed.length, 3);
+  assert.equal(rootParsed[1].kind, "command");
+  assert.equal(rootParsed[1].prompt, "# ");
+  assert.equal(rootParsed[1].text, "whoami");
+
+  // 6. Pure # comments in bash -> returns null
+  assert.equal(client.parseTerminalSession("# update packages\napt update\nDone", "bash"), null);
+
+  // 7. $HOME variable at line start -> returns null (not a prompt)
+  assert.equal(client.parseTerminalSession("$HOME/bin/my-app --start\nApp started successfully", "bash"), null);
+
+  // 8. Continuation prompts (> after command)
+  const contParsed = client.parseTerminalSession("$ cat << 'EOF' > test.txt\n> line 1\n> line 2\n> EOF\nDone writing", "bash");
+  assert.ok(Array.isArray(contParsed));
+  assert.equal(contParsed.length, 5);
+  assert.equal(contParsed[1].kind, "command");
+  assert.equal(contParsed[1].prompt, "> ");
+  assert.equal(contParsed[1].text, "line 1");
+
+  // 9. Email quote > in output -> not treated as command continuation
+  const emailParsed = client.parseTerminalSession("$ cat email.txt\nSubject: Hello\n> Quote from previous email\nThanks!", "bash");
+  assert.ok(Array.isArray(emailParsed));
+  assert.equal(emailParsed[2].kind, "output");
+  assert.equal(emailParsed[2].text, "> Quote from previous email");
+
+  // 10. Console language with pure # root commands
+  const consoleParsed = client.parseTerminalSession("# systemctl restart nginx\nJob done.", "console");
+  assert.ok(Array.isArray(consoleParsed));
+  assert.equal(consoleParsed[0].kind, "command");
+  assert.equal(consoleParsed[0].prompt, "# ");
+
+  // 11. Alternative shell prompts (starship ❯, oh-my-zsh ➜, zsh %)
+  const starship = client.parseTerminalSession("❯ git status\nOn branch main\nnothing to commit", "fish");
+  assert.ok(Array.isArray(starship));
+  assert.equal(starship[0].prompt, "❯ ");
+
+  const ohMyZsh = client.parseTerminalSession("➜ uname -a\nLinux dsh-host 6.6.0 x86_64", "zsh");
+  assert.ok(Array.isArray(ohMyZsh));
+  assert.equal(ohMyZsh[0].prompt, "➜ ");
+
+  const zshClassic = client.parseTerminalSession("% whoami\nalice\n% id\nuid=1001", "zsh");
+  assert.ok(Array.isArray(zshClassic));
+  assert.equal(zshClassic[0].prompt, "% ");
+
+  // 12. Single command without output in bash -> returns null
+  assert.equal(client.parseTerminalSession("$ ls", "bash"), null);
 });

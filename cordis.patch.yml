@@ -19,5 +19,6 @@
         leading: normal
         chrome: true
         shellColors: true
+        sessionBlocks: true
         zebra: true
         codeBorder: true

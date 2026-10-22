@@ -1,12 +1,13 @@
 # dsh-reading-surface
 
-一个 DSH Web 界面的「阅读底色」插件。它做五件事：
+一个 DSH Web 界面的「阅读底色」插件。它做六件事：
 
 1. **把页面从纯白挪到纸感暖白**，并给深色模式一套柔石墨底色。
 2. **重配代码块的高对比度暖调语法高亮**，所有 token 均通过 WCAG AA 对比度验证。
 3. **为非正文、非标题的 Markdown 结构元素（chrome）赋予分层着色**，并提供独立开关。
 4. **为终端 bash 命令行提供 11 类语义词法着色**，命令名、子命令与参数一目了然，并支持独立开关。
-5. **让 Markdown 的 `**粗体**` 在中文里真的看得出来**，并把这些差异做成一页可微调的设置。
+5. **为代码块里的终端会话提供智能识别与输出降噪着色**，命令高亮、输出回归安静单色，并提供独立开关。
+6. **让 Markdown 的 `**粗体**` 在中文里真的看得出来**，并把这些差异做成一页可微调的设置。
 
 ## 为什么需要它
 
@@ -167,11 +168,111 @@ const SH_TOKENS = {
 };
 ```
 
+## 代码块里的终端会话
+
+Markdown 围栏代码块（fenced code block）中经常出现包含「提示符 + 命令 + 执行输出」的终端会话内容。本插件为判定为终端会话的代码块提供提示符淡化、命令行着色与输出单色化，使命令骨架清晰突出，输出回归安静易读。
+
+**与 TerminalBlock 终端块的关系。** 上一节的「bash 命令行着色」作用于宿主界面中的 `TerminalBlock` 组件（由 DSH 的 `bash` 工具调用渲染，命令位于 `<span data-command-text>`，输出由宿主 ANSI 解析器处理）。本节处理的则是 Markdown 正文内的围栏代码块（外层容器为 `.md-code-block`，内部由 `pre.shiki > code` 渲染）。两者在分词机制上共享同一套纯 bash 分词器与相同的 11 类语义 token（`cmd`、`sub`、`flag`、`flag-value`、`arg`、`path`、`str`、`var`、`op`、`redirect`、`comment`），但在 DOM 渲染路径、上下文判定逻辑与样式选择器（`html[data-rs-term] .md-code-block pre`）上各自独立。
+
+**问题：shiki 将终端会话误判为完整 shell 脚本与真实证据。** 在原生界面中，Markdown 围栏代码块通过 shiki（`codeToHtml(code, {lang:'shellscript', theme:'css-variables'})`）静态渲染。shiki 基于静态 shellscript 语法树解析，缺乏终端交互上下文感知，会将整块代码块完全当成一段持续执行的 shell 脚本进行高亮。以真实的终端会话代码块为例：
+
+```bash
+$ bash -c 'echo "参数个数=$#; $1 与 $2"' name 'a b' c
+参数个数=2; a b 与 c
+```
+
+实测 shiki 生成的真实 HTML 节点树如下：
+
+```html
+<span class="line">
+  <span style="color:var(--shiki-token-function)">$</span>
+  <span style="color:var(--shiki-token-string)"> bash</span>
+  <span style="color:var(--shiki-token-string)"> -c</span>
+  <span style="color:var(--shiki-token-string-expression)"> 'echo "参数个数=$#; $1 与 $2"'</span>
+  <span style="color:var(--shiki-token-string)"> name</span>
+  <span style="color:var(--shiki-token-string-expression)"> 'a b'</span>
+  <span style="color:var(--shiki-token-string)"> c</span>
+</span>
+<span class="line">
+  <span style="color:var(--shiki-token-function)">参数个数</span>
+  <span style="color:var(--shiki-token-string)">=2</span>
+  <span style="color:var(--shiki-foreground)">; </span>
+  <span style="color:var(--shiki-token-function)">a</span>
+  <span style="color:var(--shiki-token-string)"> b</span>
+  <span style="color:var(--shiki-token-string)"> 与</span>
+  <span style="color:var(--shiki-token-string)"> c</span>
+</span>
+```
+
+这段真实的 shiki 输出暴露出两处严重失真：
+- 命令行染色完全错位：shiki 把行首提示符 `$` 当作命令名染为釉紫色（`--shiki-token-function`），随后的 `bash`、`-c`、`name`、`c` 被全部判定为字符串染为绿色（`--shiki-token-string`），丢失了真实的 shell 语法结构。
+- 输出行被当成代码强行拆解染色：输出行的 `参数个数=2; a b 与 c` 被切分成 6 个语法 token，其中 `参数个数` 被误判为变量名或函数名染成釉紫（`--shiki-token-function`），`=2` 被误判为字符串染成绿色（`--shiki-token-string`），分号 `;` 被当作控制流分隔符，后续字符继续被染为紫色与绿色。输出行沦为紫绿交织的视觉噪音，而终端输出的真实语义是平实沉静的纯文本。
+
+**判定规则与阈值设计。** 纯函数 `parseTerminalSession(code, lang)` 通过三道逻辑闸门判定一个代码块是否属于终端会话：
+- 语言闸门（Language Gate）：代码块顶部 banner 中的语言标识必须属于指定的白名单集合，包括 `bash`、`sh`、`shell`、`zsh`、`fish`、`shellscript`、`console`、`shell-session`、`sh-session`、`terminal`、`term` 以及 `bash-session`。非白名单语言（如 Python、JavaScript、JSON）直接返回 `null`，保持 shiki 原样，不产生任何介入。
+- 提示符与有效命令识别：代码块中必须至少存在一行以提示符开头的命令，且去除提示符后命令正文非空。强提示符包括 `$`、`❯`、`➜` 以及 `%`。
+- 命令行占比阈值：代码块的非空总行数 `total` 与识别出的命令行数 `cmdLines` 必须同时满足 `cmdLines >= 1`、至少包含一行输出（`total - cmdLines >= 1`），且命令行占比不得超过 80%（`cmdLines / total <= 0.8`）。
+
+这一阈值选取的因果依据在于：第一，单行命令代码块（`total === cmdLines === 1`）通常是文档作者给出的单条命令调用语法示例，此时没有输出行的干扰，保留 shiki 原生的高亮能力更加合适；第二，纯命令列表（例如连续多行以 `$` 开头的安装部署步骤）的命令行占比达到 100%，属于操作清单而非交互式终端会话；第三，真实终端会话中命令通常只有 1 至 2 行，而输出通常包含多行，0.8 的上限既能容纳紧凑的会话（例如 1 行命令加 1 行输出占比 50%、2 行命令加 1 行输出占比 66.7%、4 行命令加 1 行输出占比 80%），又能稳定剔除缺乏输出的命令清单。唯一的例外是 `console` 语言标记：当作者显式声明 `console` 且包含 2 行以上纯命令时（`cmdLines === total && total >= 2`），由于 `console` 的语境本身明确指向终端控制台，解析器予以放行。
+
+**`#` 歧义与 `> ` 续行的上下文处理。** 
+在 shell 语法中，井号 `#` 既是超级用户（root）的终端提示符，又是脚本中的行注释符号。解析器采取互斥的双路径处理：在 `bash`、`sh` 等常规语言下，若代码块中仅包含 `# ` 开头的行，一律视为普通代码注释，不识别为提示符，判定为普通脚本并返回 `null`；只有当代码块内已经出现了强提示符（`$`、`❯`、`➜`、`%`）时，行首的 `# ` 才会被放行识别为 root 提示符，从而支持从普通用户提权为 root 的混合会话；而在 `console` 语言下，由于控制台语境天然包含纯 root 运维操作，纯 `# ` 提示符无条件放行。
+对于次级提示符（PS2，如 `> `、`... `、`.. `），由于大于号 `>` 既是 shell 的重定向符号，又常见于输出文本（如 diff 结果的 `> line` 或文本邮件引文），解析器在单趟扫描中维护 `lastWasCommand` 状态：只有当紧邻前一行是命令行时（`lastWasCommand === true`），`> ` 才被判定为多行命令的续行；若前一行是输出行（`lastWasCommand === false`），以 `> ` 开头的行严格作为普通输出行处理，防止输出内容被误判为命令。
+
+**保留 `.line` 元素数量与行号守恒。** 
+当代码块启用行号功能时（带有 `data-line-numbers` 属性），DSH 宿主界面的行号由 CSS counter 机制实现：
+```css
+._numbered_* :where(pre) code>.line{counter-increment:source-line}
+._numbered_* :where(pre) code>.line:before{content:counter(source-line)}
+```
+该机制要求行号与 `code > span.line` 元素的数量一一对应。如果重写过程销毁重建 `<code>` 的子节点，或者合并、增删了 `.line` 元素，行号计数器就会产生错乱或断号。因此，重写函数严格保留已有的所有 `span.line` 元素，先校验解析得到的行数与 DOM 中的 `.line` 数量完全一致（不一致则立即安全放弃），随后通过 `line.replaceChildren(...)` 仅替换每一行内部的子节点，确保 `.line` 数量守恒与行号正确。
+
+**防死循环的文本守恒依据。** 
+DOM 重写仅改变文本节点的切分方式并为命令部分包裹 span 元素，提示符、命令文本与输出文本逆向拼接后与原始代码完全相等。因此 `pre code` 节点的总体文本内容 `code.textContent` 在重写前后严格守恒。重写完成后，代码块上被赋予 `data-rs-term-source = code.textContent` 属性。当重写操作自身引发 MutationObserver 的后续回调时，函数首部的 `block.dataset.rsTermSource === code.textContent` 条件立即命中为真，处理流程瞬间退出，从根本上杜绝了循环自激。
+
+**流式渲染块的 300ms debounce 防抖。** 
+在对话生成过程中，流式渲染的代码块会被 React 持续高频追加新行与字符。如果每次微小变更都执行全局解析与 DOM 重构，会导致巨大的 CPU 计算浪费并引起界面抖动。插件在 MutationObserver 回调中引入了 300ms 的 debounce 防抖机制：所有检测到变更的代码块暂存在 `Set` 集合中并重置计时器，仅在 DOM 树停止变动 300ms 文本趋于稳定后，才统一批量执行重写。
+
+**三层明度层级与输出色设计依据。** 
+色彩配置遵循清晰的视觉注意力阶梯，在浅色最严苛背景 paper（`#F2F0E9`）与深色最严苛背景 soft（`#1F2026`）上测得的对比度层级如下：
+- 主命令（`cmd`）：浅色对比度 13.17:1（色值 `#23272C`），深色对比度 12.37:1（色值 `#DDE1E7`），享有全块最高的视觉对比度，主导整条命令的视觉重心。
+- 输出行（`output`）：浅色对比度 7.84:1（色值 `#444A53`），深色对比度 8.15:1（色值 `#B3B8C0`），跨越 WCAG AAA 级增强对比度门槛（≥7.0:1）。
+- 提示符（`prompt`）：浅色对比度 4.64:1（色值 `#666C75`），深色对比度 4.85:1（色值 `#868D96`），满足 WCAG AA 级要求（≥4.5:1），充当行首脚手架。
+- 说明注释（`comment`）：浅色对比度 4.82:1（色值 `#70685c`），深色对比度 4.77:1（色值 `#8e8b82`），视觉权重降到最低。
+
+输出色严格落在主命令 `cmd` 与说明注释 `comment` 之间，具有三重原因：
+第一，输出行不能采用主命令的纯正墨色。终端会话中命令通常仅有 1 至 2 行，而输出往往长达数十行。若大面积输出直接采用 13:1 的全墨色，深重的字符块会形成视觉压迫感并反向吞没单行命令中的彩色语法标记；将输出对比度设在 8:1 左右，为命令保留了约 40% 的统治级明度落差，确立了清晰的强弱主次。
+第二，输出行不能降级到注释的浅灰阶。注释是读者在扫视时可以跳过的辅助说明，对比度被压制在 4.8:1 附近；而输出行是用户执行命令的目标产物与数据载荷，是终端会话的核心价值所在。若将输出降为注释灰，长时间审阅会产生眼部疲劳，且会向读者传递内容无关紧要的错误心理暗号。因此输出行对比度必须比注释高出 60% 以上。
+第三，根据韦伯-费希纳定律（Weber-Fechner Law），人眼对对比度的主观感知呈对数分布。在浅色背景上，主命令（13.17:1）与注释（4.82:1）在对数空间的几何平均值为根号下 13.17 乘以 4.82，结果为 7.97:1，与实测选定的输出对比度 7.84:1 高度吻合；深色模式下的几何平均值 7.68:1 与实测选定值 8.15:1 同样紧密契合。这表明该输出色在人眼直觉感受上处于平衡中心。
+
+**为什么输出行不包含任何子 span 标签。** 
+对于判定为输出的行（`row.kind === "output"`），重写逻辑直接构造单一文本节点 `document.createTextNode(row.text)` 挂载至 `span.line`，并在行元素上添加 `rs-term-output` 类名，行内不包含任何嵌套的 `<span>` 元素。输出行的语义是安静的纯文本，不加任何子 span 能保持 DOM 树轻量，同时保证输出呈现为彻底无干扰的单色文本。
+
+**对比度数据验证与设计令牌配置。** 
+终端会话设计令牌在全部 5 种实际运行背景下均通过了严苛的 WCAG 对比度验证：
+- 浅色模式最差工况位于 paper（`#F2F0E9`）背景：提示符 `--dsh-rs-term-prompt` 测得 4.64:1（高于 WCAG AA 的 4.5:1）；输出文本 `--dsh-rs-term-output` 测得 7.84:1（高于 WCAG AAA 的 7.0:1）。在 mist（`#F2F4F7`）背景上分别测得 4.80:1 与 8.11:1；在 stock（`#F9FAFB`）背景上分别测得 5.07:1 与 8.55:1。
+- 深色模式最差工况位于 soft（`#1F2026`）背景：提示符 `--dsh-rs-term-prompt` 测得 4.85:1（高于 WCAG AA 的 4.5:1）；输出文本 `--dsh-rs-term-output` 测得 8.15:1（高于 WCAG AAA 的 7.0:1）。在 stock（`#1B1B1C`）背景上分别测得 5.13:1 与 8.63:1。
+
+终端会话的两项语义设计令牌配置如下：
+
+```javascript
+const TERM_TOKENS = {
+  light: {
+    "--dsh-rs-term-prompt": "#666C75",
+    "--dsh-rs-term-output": "#444A53",
+  },
+  dark: {
+    "--dsh-rs-term-prompt": "#868D96",
+    "--dsh-rs-term-output": "#B3B8C0",
+  },
+};
+```
+
 ## 两种机制，各用在该用的地方
 
-**颜色走 token 层。** 所有背景底色、正文墨色、语法高亮 `--shiki-*` 变量、上述 `--dsh-rs-*` 设计令牌以及终端命令行 `--dsh-rs-sh-*` 令牌，统一通过 `ctx.theme.overrideTokens(source, {token: {light, dark}})` 注入主题层。这样能自动与其它插件（例如 `dsh-theme-tuner`）组合，卸载插件时立即还原，并且完全由框架的 presenter 挂载到 `<body>`，插件自身不直接操作宿主 DOM。切换浅色或深色表面预设时，各组件会自动重绘而无需重新构建样式表。
+**颜色走 token 层。** 所有背景底色、正文墨色、语法高亮 `--shiki-*` 变量、上述 `--dsh-rs-*` 设计令牌、终端命令行 `--dsh-rs-sh-*` 令牌以及终端会话 `--dsh-rs-term-*` 令牌，统一通过 `ctx.theme.overrideTokens(source, {token: {light, dark}})` 注入主题层。这样能自动与其它插件（例如 `dsh-theme-tuner`）组合，卸载插件时立即还原，并且完全由框架的 presenter 挂载到 `<body>`，插件自身不直接操作宿主 DOM。切换浅色或深色表面预设时，各组件会自动重绘而无需重新构建样式表。
 
-**规则与开关走样式表。** 未被设计令牌化的排版属性由插件维护的单一内部样式表接管：`strong` 是 Markdown 模块 hashed CSS 里写死的 `font-weight: 600`；标题墨色因继承正文墨色而容易随正文一同变淡；此外还有表格斑马纹、代码块发丝描边、受 `html[data-rs-chrome]` 属性开关控制的 8 条非正文元素规则，以及受 `html[data-rs-shell]` 属性开关控制的终端命令行着色规则。样式表借助稳定的 `[class*="_markdown_"]` 选择器匹配 Markdown 容器，或者通过 `[data-command-text]` 匹配终端块，并且内部只消费 `--dsh-rs-*` 与 `--dsh-rs-sh-*` 等 CSS 变量，不硬编码任何十六进制颜色值。
+**规则与开关走样式表。** 未被设计令牌化的排版属性由插件维护的单一内部样式表接管：`strong` 是 Markdown 模块 hashed CSS 里写死的 `font-weight: 600`；标题墨色因继承正文墨色而容易随正文一同变淡；此外还有表格斑马纹、代码块发丝描边、受 `html[data-rs-chrome]` 属性开关控制的 8 条非正文元素规则、受 `html[data-rs-shell]` 属性开关控制的终端命令行着色规则，以及受 `html[data-rs-term]` 属性开关控制的终端会话代码块着色规则。样式表借助稳定的 `[class*="_markdown_"]` 选择器匹配 Markdown 容器、通过 `[data-command-text]` 匹配终端块，或者通过 `html[data-rs-term] .md-code-block pre` 匹配终端会话，并且内部只消费 `--dsh-rs-*`、`--dsh-rs-sh-*` 与 `--dsh-rs-term-*` 等 CSS 变量，不硬编码任何十六进制颜色值。
 
 ## 标题为什么单独一个选项
 
@@ -190,6 +291,7 @@ const SH_TOKENS = {
 - **粗体强调**：加粗 + 加深 / 只加粗 / 原样
 - **非正文着色**：开 / 关（控制行内代码、引用线、列表符号、分隔线、表格线与代码块标题条上色。正文与标题不受影响。默认开启，因为为页面建立清晰的色彩层级是插件的核心目标；提供开关是为了满足偏好纯净单色界面的读者，允许其在保留底色、墨色与粗体增强的同时关闭彩色 chrome，交互模式与斑马纹、代码块描边一致）
 - **命令行着色**：开 / 关（给终端块里的命令、子命令、选项、路径与参数分别上色，输出内容保持原样。默认开启；关闭时移除根节点的 `data-rs-shell` 属性，选择器失效后颜色自然回落至正文墨色，DOM 结构保持守恒）
+- **终端会话块**：开 / 关（控制 Markdown 围栏代码块中终端交互会话的智能识别、提示符淡化、命令行着色与输出单色化。默认开启；关闭时移除根节点的 `data-rs-term` 属性，选择器失效后代码块自然恢复为 shiki 原生渲染风格，DOM 结构保持守恒）
 - **行高**：紧凑 21px / 标准 24px / 宽松 28px（随字号设置等比缩放）
 - **表格斑马纹**：开 / 关
 - **代码块描边**：开 / 关
@@ -239,6 +341,9 @@ npm test        # node --test test/plugin.test.mjs
 - **bash 命令行 token 最差对比度**：
   - 浅色模式最差值为注释 token（`--dsh-rs-sh-comment` 为 `#70685c`），在 paper 代码块底 `#F2F0E9` 上测得 4.82:1；选项取值（`--dsh-rs-sh-flag-value` 为 `#3a7268`）测得 4.86:1。
   - 深色模式最差值为注释 token（`--dsh-rs-sh-comment` 为 `#8e8b82`），在 soft 代码块底 `#1F2026` 上测得 4.77:1；选项取值（`--dsh-rs-sh-flag-value` 为 `#5a998c`）测得 4.93:1。所有 token 均高于 WCAG AA 文本要求的 4.5:1。
+- **终端会话 token 最差对比度**：
+  - 浅色模式最差工况位于 paper 代码块底 `#F2F0E9`：提示符 token（`--dsh-rs-term-prompt` 为 `#666C75`）测得 4.64:1，高于 WCAG AA 的 4.5:1；输出内容 token（`--dsh-rs-term-output` 为 `#444A53`）测得 7.84:1，超越 WCAG AAA 的 7.0:1。
+  - 深色模式最差工况位于 soft 代码块底 `#1F2026`：提示符 token（`--dsh-rs-term-prompt` 为 `#868D96`）测得 4.85:1，高于 WCAG AA 的 4.5:1；输出内容 token（`--dsh-rs-term-output` 为 `#B3B8C0`）测得 8.15:1，超越 WCAG AAA 的 7.0:1。所有 token 均稳定达到无障碍标准。
 
 **视觉预览**加载真实 bundle，抓出它注入的样式表与交给 token 层的映射，再渲染真实的设置组件，输出自包含 HTML：
 

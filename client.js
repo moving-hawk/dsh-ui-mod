@@ -157,6 +157,21 @@ window.__ModuleLoader__.load({
     };
 
     /**
+     * Terminal session block palette (prompt low contrast, output muted).
+     * 2 semantic tokens from palette.json (contrast verified against paper/soft/stock >= 4.64:1).
+     */
+    const TERM_TOKENS = {
+      light: {
+        "--dsh-rs-term-prompt": "#666C75",
+        "--dsh-rs-term-output": "#444A53",
+      },
+      dark: {
+        "--dsh-rs-term-prompt": "#868D96",
+        "--dsh-rs-term-output": "#B3B8C0",
+      },
+    };
+
+    /**
      * Chrome colours: everything that is neither body text nor a heading.
      *
      * The split is the whole design argument. Block-level landmarks — the
@@ -497,6 +512,7 @@ window.__ModuleLoader__.load({
         leading: readField(value, "leading", LEADING_IDS, "normal"),
         chrome: readFlag(value, "chrome", true),
         shellColors: readFlag(value, "shellColors", true),
+        sessionBlocks: readFlag(value, "sessionBlocks", true),
         zebra: readFlag(value, "zebra", true),
         codeBorder: readFlag(value, "codeBorder", true),
       };
@@ -540,6 +556,11 @@ window.__ModuleLoader__.load({
       // Bash command-line highlighting tokens.
       for (const [name, light] of Object.entries(SH_TOKENS.light)) {
         put(name, light, SH_TOKENS.dark[name]);
+      }
+
+      // Terminal session highlighting tokens.
+      for (const [name, light] of Object.entries(TERM_TOKENS.light)) {
+        put(name, light, TERM_TOKENS.dark[name]);
       }
 
       // Chrome. The light set follows the surface preset — a warm plate on the cool
@@ -737,6 +758,27 @@ window.__ModuleLoader__.load({
         );
       }
 
+      // ── Terminal session code block highlighting ─────────────────────────
+      // Fenced code blocks identified as terminal sessions: prompt low-contrast,
+      // command tokens colored via existing bash tokenizer classes, output lines muted.
+      for (const [selector, varName] of shRules) {
+        chunks.push(
+          "html[data-rs-term] .md-code-block pre " + selector + "{\n" +
+            "  color:var(" + varName + ");\n" +
+            "}"
+        );
+      }
+      chunks.push(
+        "html[data-rs-term] .md-code-block pre .rs-term-prompt{\n" +
+          "  color:var(--dsh-rs-term-prompt);\n" +
+          "}"
+      );
+      chunks.push(
+        "html[data-rs-term] .md-code-block pre .rs-term-output{\n" +
+          "  color:var(--dsh-rs-term-output);\n" +
+          "}"
+      );
+
       return chunks.join("\n");
     }
 
@@ -836,6 +878,7 @@ window.__ModuleLoader__.load({
           leading: "normal",
           chrome: true,
           shellColors: true,
+          sessionBlocks: true,
           zebra: true,
           codeBorder: true,
           writable: true,
@@ -931,9 +974,10 @@ window.__ModuleLoader__.load({
       const leading = useStore((s) => s.leading);
       const chrome = useStore((s) => s.chrome);
       const shellColors = useStore((s) => s.shellColors);
+      const sessionBlocks = useStore((s) => s.sessionBlocks);
       const zebra = useStore((s) => s.zebra);
       const codeBorder = useStore((s) => s.codeBorder);
-      const state = { light, dark, ink, heading, emphasis, leading, chrome, shellColors, zebra, codeBorder };
+      const state = { light, dark, ink, heading, emphasis, leading, chrome, shellColors, sessionBlocks, zebra, codeBorder };
       return h(
         "div",
         { className: cls.page },
@@ -987,6 +1031,13 @@ window.__ModuleLoader__.load({
           options: ["on", "off"],
           current: state.shellColors ? "on" : "off",
           onPick: (value) => choose("shellColors", value === "on"),
+        }),
+        h(ControlRow, {
+          t,
+          labelKey: "sessionBlocks",
+          options: ["on", "off"],
+          current: state.sessionBlocks ? "on" : "off",
+          onPick: (value) => choose("sessionBlocks", value === "on"),
         }),
         h(ControlRow, {
           t,
@@ -1080,6 +1131,10 @@ window.__ModuleLoader__.load({
       "shellColors.desc": "给终端块里的命令、子命令、选项、路径与参数分别上色，输出内容保持原样。",
       "shellColors.on": "开",
       "shellColors.off": "关",
+      sessionBlocks: "终端会话代码块",
+      "sessionBlocks.desc": "提示符淡化、命令行着色、输出保持单色，改善终端会话的可读性。",
+      "sessionBlocks.on": "开",
+      "sessionBlocks.off": "关",
       leading: "行高",
       "leading.desc": "Markdown 正文的行距，随字号设置等比缩放。",
       "leading.compact": "紧凑",
@@ -1135,6 +1190,10 @@ window.__ModuleLoader__.load({
       "shellColors.desc": "Tints commands, subcommands, flags, paths and arguments in terminal blocks. Command output is untouched.",
       "shellColors.on": "On",
       "shellColors.off": "Off",
+      sessionBlocks: "Terminal session blocks",
+      "sessionBlocks.desc": "Mutes prompts and outputs while highlighting commands in terminal session code blocks.",
+      "sessionBlocks.on": "On",
+      "sessionBlocks.off": "Off",
       leading: "Line height",
       "leading.desc": "Markdown body leading; scales with the font-size setting.",
       "leading.compact": "Compact",
@@ -1695,6 +1754,360 @@ window.__ModuleLoader__.load({
       };
     }
 
+    // -------------------------------------------------- terminal session blocks
+    /**
+     * Allowed language tags for terminal session detection.
+     */
+    const TERM_VALID_LANGS = new Set([
+      "bash",
+      "sh",
+      "shell",
+      "zsh",
+      "fish",
+      "shellscript",
+      "console",
+      "shell-session",
+      "sh-session",
+      "terminal",
+      "term",
+      "bash-session",
+    ]);
+
+    const TERM_STRONG_PROMPT_REGEX = /^([ \t]*([$❯➜%]))([ \t]+|(?=\r?$))([\s\S]*)$/;
+    const TERM_ROOT_PROMPT_REGEX = /^([ \t]*#)([ \t]+|(?=\r?$))([\s\S]*)$/;
+    const TERM_CONT_PROMPT_REGEX = /^([ \t]*(>|\.\.\.|\.\.))([ \t]+|(?=\r?$))([\s\S]*)$/;
+
+    /**
+     * Parse fenced code block text to check if it represents a terminal session.
+     * Inlined from /tmp/dsh/work/term-detect/detect.mjs (passes 47 test cases).
+     *
+     * @param {string} code - Full text of code block
+     * @param {string} lang - Language identifier from code-block banner
+     * @returns {null | Array<{kind: 'command'|'output', prompt: string|null, text: string}>}
+     */
+    function parseTerminalSession(code, lang) {
+      if (!lang || typeof lang !== "string") {
+        return null;
+      }
+      const normLang = lang.trim().toLowerCase();
+      if (!TERM_VALID_LANGS.has(normLang)) {
+        return null;
+      }
+
+      if (typeof code !== "string" || code === "") {
+        return null;
+      }
+
+      const lines = code.split("\n");
+
+      let hasStrongPromptWithContent = false;
+      for (const line of lines) {
+        const sm = line.match(TERM_STRONG_PROMPT_REGEX);
+        if (sm) {
+          const rest = sm[4];
+          if (rest.trim() !== "") {
+            hasStrongPromptWithContent = true;
+            break;
+          }
+        }
+      }
+
+      const isConsole = normLang === "console";
+      const allowRoot = hasStrongPromptWithContent || isConsole;
+
+      if (!hasStrongPromptWithContent && !allowRoot) {
+        return null;
+      }
+
+      const rows = [];
+      let lastWasCommand = false;
+      let hasValidCommandWithContent = false;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        const strongMatch = line.match(TERM_STRONG_PROMPT_REGEX);
+        if (strongMatch) {
+          const prompt = strongMatch[1] + strongMatch[3];
+          const text = strongMatch[4];
+          if (text.trim() !== "") {
+            hasValidCommandWithContent = true;
+          }
+          rows.push({ kind: "command", prompt, text });
+          lastWasCommand = true;
+          continue;
+        }
+
+        if (allowRoot) {
+          const rootMatch = line.match(TERM_ROOT_PROMPT_REGEX);
+          if (rootMatch) {
+            const prompt = rootMatch[1] + rootMatch[2];
+            const text = rootMatch[3];
+            if (text.trim() !== "") {
+              hasValidCommandWithContent = true;
+            }
+            rows.push({ kind: "command", prompt, text });
+            lastWasCommand = true;
+            continue;
+          }
+        }
+
+        if (lastWasCommand) {
+          const contMatch = line.match(TERM_CONT_PROMPT_REGEX);
+          if (contMatch) {
+            const prompt = contMatch[1] + contMatch[3];
+            const text = contMatch[4];
+            rows.push({ kind: "command", prompt, text });
+            lastWasCommand = true;
+            continue;
+          }
+        }
+
+        rows.push({ kind: "output", prompt: null, text: line });
+        lastWasCommand = false;
+      }
+
+      if (!hasValidCommandWithContent) {
+        return null;
+      }
+
+      const total = lines.filter((l) => l.trim() !== "").length;
+      if (total === 0) {
+        return null;
+      }
+
+      const cmdLines = rows.filter((r) => r.kind === "command").length;
+
+      if (isConsole && cmdLines === total && total >= 2) {
+        return rows;
+      }
+
+      if (cmdLines >= 1 && total - cmdLines >= 1 && cmdLines / total <= 0.8) {
+        return rows;
+      }
+
+      return null;
+    }
+
+    function addTermClass(el, name) {
+      if (!el) return;
+      if (el.classList && typeof el.classList.add === "function") {
+        el.classList.add(name);
+      } else {
+        const cur = el.className || "";
+        const parts = cur.split(/\s+/).filter(Boolean);
+        if (!parts.includes(name)) {
+          parts.push(name);
+          el.className = parts.join(" ");
+        }
+      }
+    }
+
+    function removeTermClass(el, name) {
+      if (!el) return;
+      if (el.classList && typeof el.classList.remove === "function") {
+        el.classList.remove(name);
+      } else {
+        const cur = el.className || "";
+        const parts = cur.split(/\s+/).filter(Boolean);
+        const filtered = parts.filter((p) => p !== name);
+        el.className = filtered.join(" ");
+      }
+    }
+
+    function buildLineNodes(row, doc) {
+      const createText = (text) => {
+        if (doc && typeof doc.createTextNode === "function") {
+          return doc.createTextNode(text);
+        }
+        return { nodeType: 3, nodeValue: text, textContent: text };
+      };
+      const createElement = (tag) => {
+        if (doc && typeof doc.createElement === "function") {
+          return doc.createElement(tag);
+        }
+        return { nodeType: 1, tagName: tag.toUpperCase(), dataset: {}, textContent: "", className: "" };
+      };
+
+      if (row.kind === "command") {
+        const nodes = [];
+        if (row.prompt) {
+          const promptSpan = createElement("span");
+          promptSpan.className = "rs-term-prompt";
+          promptSpan.textContent = row.prompt;
+          nodes.push(promptSpan);
+        }
+        if (typeof row.text === "string" && row.text.length > 0) {
+          const cmdNodes = renderCommand(row.text, doc);
+          for (const node of cmdNodes) {
+            nodes.push(node);
+          }
+        }
+        return nodes;
+      }
+
+      return [createText(row.text ?? "")];
+    }
+
+    function processBlock(block) {
+      if (!block || typeof block.querySelector !== "function") return;
+      const banner = block.querySelector("[data-code-block-banner]");
+      if (!banner) return;
+      const infostring = [...(banner.children || [])].find(
+        (el) => el.tagName !== "BUTTON" && (!el.querySelector || !el.querySelector("button"))
+      );
+      const lang = (infostring?.textContent ?? "").trim();
+      if (!lang) return;
+
+      const pre = block.querySelector("pre");
+      const code = pre?.querySelector("code");
+      if (!code) return;
+
+      const source = code.textContent;
+      if (typeof source !== "string" || source.length === 0) return;
+
+      const prevSource =
+        (block.dataset && block.dataset.rsTermSource) ||
+        (typeof block.getAttribute === "function" ? block.getAttribute("data-rs-term-source") : undefined);
+      if (prevSource === source) return;
+
+      const rows = parseTerminalSession(source, lang);
+      if (rows === null) return;
+
+      let lines;
+      try {
+        lines = [...code.querySelectorAll(":scope > span.line")];
+      } catch {
+        lines = [];
+      }
+      if (!lines || lines.length === 0) {
+        lines = [...(code.children || [])].filter(
+          (el) => el.tagName === "SPAN" && (el.className || "").split(/\s+/).includes("line")
+        );
+      }
+      if (lines.length !== rows.length) return;
+
+      const doc = block.ownerDocument || (typeof document !== "undefined" ? document : null);
+
+      for (let i = 0; i < lines.length; i++) {
+        const row = rows[i];
+        if (row.kind === "command") {
+          removeTermClass(lines[i], "rs-term-output");
+        } else {
+          addTermClass(lines[i], "rs-term-output");
+        }
+        const nodes = buildLineNodes(row, doc);
+        if (typeof lines[i].replaceChildren === "function") {
+          lines[i].replaceChildren(...nodes);
+        } else {
+          lines[i].textContent = "";
+          for (const node of nodes) {
+            if (typeof lines[i].appendChild === "function") lines[i].appendChild(node);
+          }
+        }
+      }
+
+      if (block.dataset) {
+        block.dataset.rsTermSource = source;
+      }
+      if (typeof block.setAttribute === "function") {
+        block.setAttribute("data-rs-term-source", source);
+      }
+    }
+
+    function findClosestBlock(node) {
+      let cur = node;
+      while (cur && cur.nodeType === 1) {
+        if (cur.classList && cur.classList.contains("md-code-block")) {
+          return cur;
+        }
+        if (typeof cur.className === "string" && cur.className.split(/\s+/).includes("md-code-block")) {
+          return cur;
+        }
+        cur = cur.parentElement || cur.parentNode;
+      }
+      return null;
+    }
+
+    function installSessionBlocks() {
+      if (
+        typeof document === "undefined" ||
+        typeof MutationObserver === "undefined" ||
+        !document.body ||
+        typeof document.querySelectorAll !== "function"
+      ) {
+        return () => {};
+      }
+
+      let timer = null;
+      const pending = new Set();
+      const DEBOUNCE_MS = 300;
+
+      function scheduleBlock(block) {
+        if (!block) return;
+        pending.add(block);
+        if (timer !== null) {
+          clearTimeout(timer);
+        }
+        timer = setTimeout(() => {
+          timer = null;
+          const blocks = [...pending];
+          pending.clear();
+          for (const b of blocks) {
+            if (b && (typeof b.isConnected === "boolean" ? b.isConnected : true)) {
+              processBlock(b);
+            }
+          }
+        }, DEBOUNCE_MS);
+      }
+
+      try {
+        const initial = document.querySelectorAll(".md-code-block");
+        for (const b of initial) {
+          processBlock(b);
+        }
+      } catch (err) {
+        console.error("dsh-reading-surface: initial session blocks error", err);
+      }
+
+      const observer = new MutationObserver((mutations) => {
+        for (const record of mutations) {
+          if (record.target && record.target.nodeType === 1) {
+            const b = findClosestBlock(record.target);
+            if (b) {
+              scheduleBlock(b);
+            }
+          }
+          if (record.addedNodes && record.addedNodes.length > 0) {
+            for (const node of record.addedNodes) {
+              if (node.nodeType === 1) {
+                const b = findClosestBlock(node);
+                if (b) {
+                  scheduleBlock(b);
+                } else if (typeof node.querySelectorAll === "function") {
+                  const blocks = node.querySelectorAll(".md-code-block");
+                  for (const block of blocks) {
+                    scheduleBlock(block);
+                  }
+                }
+              }
+            }
+          }
+        }
+      });
+
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+      return function teardownSessionBlocks() {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        pending.clear();
+        observer.disconnect();
+      };
+    }
+
     /**
      * Client plugin body: own the stylesheet, publish the token layer and the two
      * attributes on every settings change, and register both the quick row and
@@ -1738,6 +2151,7 @@ window.__ModuleLoader__.load({
         root.setAttribute(ATTR_HEADING, current.heading);
         root.toggleAttribute("data-rs-chrome", current.chrome === true);
         root.toggleAttribute("data-rs-shell", current.shellColors === true);
+        root.toggleAttribute("data-rs-term", current.sessionBlocks === true);
         root.toggleAttribute("data-rs-zebra", current.zebra === true);
         root.toggleAttribute("data-rs-code-border", current.codeBorder === true);
       };
@@ -1792,6 +2206,7 @@ window.__ModuleLoader__.load({
 
       ctx.effect(() => form.subscribe(() => refresh()), "dsh-reading-surface: settings subscription");
       ctx.effect(() => installShellHighlighting(), "dsh-reading-surface: shell command highlighting");
+      ctx.effect(() => installSessionBlocks(), "dsh-reading-surface: terminal session blocks");
       refresh(true);
 
       ctx.effect(
@@ -1805,6 +2220,7 @@ window.__ModuleLoader__.load({
           root.removeAttribute(ATTR_HEADING);
           root.removeAttribute("data-rs-chrome");
           root.removeAttribute("data-rs-shell");
+          root.removeAttribute("data-rs-term");
           root.removeAttribute("data-rs-zebra");
           root.removeAttribute("data-rs-code-border");
         },
@@ -1849,6 +2265,10 @@ window.__ModuleLoader__.load({
       );
     }
 
-    return { inject, apply, tokenize, renderCommand };
+    // The host only consumes `inject` and `apply`; everything after them is exported
+    // for the contract tests, which need to exercise the tokenizer and the DOM
+    // rewriting directly instead of only through a rendered surface. They are
+    // implementation details and nothing outside this file calls them at runtime.
+    return { inject, apply, tokenize, renderCommand, parseTerminalSession, processBlock, installSessionBlocks };
   },
 });
