@@ -1,24 +1,17 @@
-# dsh-reading-surface bundle patch.
+# dsh-ui-mod bundle patch.
 #
-# The row id `reading-surface` is the settings namespace the two halves share:
-# the Host half exports the `Config` schema, and the Client half reads the
-# persisted values through `ctx.configForms.get('reading-surface')`. Renaming
-# one without the other silently loses the settings, so keep them in step.
-#
-# Every field is `.volatile()`, which is what lets a value changed in Settings
-# apply without remounting the entry.
+# The row id `reading-surface` is the settings namespace both halves share.
+# Every field is `.volatile()`, so a Settings change applies without remounting.
+# These defaults must match `src/schema.ts`; the tests compare them.
 - insert:
     - id: reading-surface
-      name: 'dsh-reading-surface'
+      name: 'dsh-ui-mod'
       config:
-        light: paper
+        light: mist
         dark: soft
+        accent: blue
         ink: soft
-        heading: full
-        emphasis: deep
         leading: normal
-        chrome: true
-        shellColors: true
-        sessionBlocks: true
-        zebra: true
-        codeBorder: true
+        reasoningScroll: medium
+        composerHeight: default
+        subagentModel: true

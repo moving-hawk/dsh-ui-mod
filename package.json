@@ -1,9 +1,9 @@
 {
-  "name": "dsh-reading-surface",
-  "version": "0.2.0",
+  "name": "dsh-ui-mod",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "Paper-toned reading surface for the DSH web GUI: warm off-white and softened dark palettes, a Markdown emphasis treatment that stays visible in CJK text, and a settings page with fine-tuning controls.",
+  "description": "Native reading surface for the DSH web GUI: eight surfaces, five accents plus a colourless neutral mode, official-token depth for input and message bubbles, adjustable reasoning-chain scroll, and read-only subagent model display.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -14,11 +14,15 @@
     "index.js",
     "client.js",
     "cordis.patch.yml",
+    "src/*.ts",
+    "tsconfig.json",
+    "tools/build.mjs",
+    "tools/build-preview.mjs",
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "tools/build-preview.mjs",
-    "test/*.mjs"
+    "test/*.mjs",
+    "eslint.config.mjs"
   ],
   "dsh": {
     "bundle": {
@@ -38,7 +42,21 @@
     "@deepseek-ai/schemastery": "~3.18.5"
   },
   "scripts": {
+    "build": "node tools/build.mjs",
+    "check": "node tools/build.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "node --test test/plugin.test.mjs",
-    "preview": "node tools/build-preview.mjs"
+    "preview": "node tools/build-preview.mjs",
+    "verify": "npm run typecheck && npm run lint && npm run check && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

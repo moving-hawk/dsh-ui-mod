@@ -1,1005 +1,1179 @@
 /**
- * Contract tests for dsh-reading-surface.
+ * Contract, settings, palette and DOM tests for dsh-ui-mod v0.6.
  *
- * These run the shipped `client.js` and `index.js` — not a copy — against the
- * fake runtime in ./harness.mjs, so a change that breaks the slot contract, the
- * token map or the settings round-trip fails here rather than in the browser.
- *
- *   node --test test/
+ * The plugin keeps only official-token theming plus one read-only HoverCard
+ * enhancement, so the suite focuses on schema consistency, the four slots,
+ * WCAG across all 288 surface/accent/ink combinations, and the HoverCard guard.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
-import { loadClient, materialize, createRuntime, renderSlot } from "./harness.mjs";
+import {
+  createHookRuntime,
+  createRuntime,
+  findElement,
+  installHoverCardDom,
+  loadClient,
+  materialize,
+  renderSlot,
+} from "./harness.mjs";
+import { installSubagentHoverModels } from "../src/hover-models.ts";
+import { createComponents } from "../src/ui.ts";
+import {
+  ACCENT_SWATCHES,
+  buildTokenMap,
+  DARK_SWATCHES,
+  INK_TOKENS,
+  LIGHT_SWATCHES,
+  SHIPPED,
+  SYNTAX,
+} from "../src/palettes.ts";
+import {
+  ACCENT_IDS,
+  DARK_IDS,
+  DEFAULTS,
+  FIELD_NAMES,
+  FIELD_OPTIONS,
+  INK_IDS,
+  LIGHT_IDS,
+  readSettings,
+} from "../src/schema.ts";
+import { buildClient, buildIndex } from "../tools/build.mjs";
 
 const BUNDLE = new URL("..", import.meta.url).pathname;
 const registered = loadClient();
 const client = materialize(registered);
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const zhSettings = JSON.parse(fs.readFileSync(path.join(BUNDLE, "locale/zh.json"), "utf8")).settings;
+const translate = (key) => zhSettings[key] ?? key;
 
-/** Boot the plugin and return the runtime it populated. */
-function boot(overrides) {
-  const runtime = createRuntime(overrides);
+function boot(overrides, options) {
+  const runtime = createRuntime(overrides, options);
   client.apply(runtime.ctx);
   return runtime;
 }
+const lastTokens = (runtime) => runtime.tokenLayers.at(-1).tokens;
 
-test("module shape", () => {
-  assert.equal(registered.id, "dsh-reading-surface");
+// ── Contract ────────────────────────────────────────────────────────────────
+test("module shape: id, services and the reduced API", () => {
+  assert.equal(registered.id, "dsh-ui-mod");
   assert.deepEqual(client.inject, ["slots", "locale", "theme", "configForms"]);
   assert.equal(typeof client.apply, "function");
+  assert.ok(client.dictionaries.zh.settings.title);
+  for (const removed of ["tokenize", "renderCommand", "parseTerminalSession", "processBlock", "installSessionBlocks"]) {
+    assert.equal(removed in client, false, `${removed} must be removed in 0.6.0`);
+  }
 });
 
-test("requires nothing outside the documented seeds", () => {
-  // materialize() throws on any other require, so reaching this line is the test.
+test("requires nothing outside the two documented seeds", () => {
   assert.ok(materialize(registered).apply);
 });
 
-test("registers the quick row and the fine-tune page", () => {
+test("registers four slots without sharing a store across scopes", () => {
   const runtime = boot();
-  assert.deepEqual(Object.keys(runtime.slots).sort(), ["settings.general.item", "settings.section"]);
-  const row = runtime.slots["settings.general.item"].options;
-  const section = runtime.slots["settings.section"].options;
-  assert.equal(row.id, "dsh-reading-surface");
-  assert.equal(row.order, 10.8);
-  assert.equal(section.order, 17);
-  assert.equal(typeof section.label, "function");
-  assert.equal(section.label(), "settings.readingSurface:title");
+  assert.deepEqual(Object.keys(runtime.slots).sort(), [
+    "conversation.input.right",
+    "conversation.session.panel.section",
+    "settings.general.item",
+    "settings.section",
+  ]);
+  const input = runtime.slots["conversation.input.right"].options;
+  const panel = runtime.slots["conversation.session.panel.section"].options;
+  assert.equal(input.order, 100);
+  assert.equal(panel.order, 205);
+  assert.equal(input.store, undefined);
+  assert.equal(panel.store, undefined);
+  assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
 });
 
-test("quick row offers the three one-click choices", () => {
+test("harness rejects one store handle under two scopes", () => {
+  const runtime = boot();
+  const rootStore = runtime.slots["settings.section"].options.store;
+  assert.throws(
+    () =>
+      runtime.ctx.slots.register(
+        { name: "conversation.input.right", id: "conflict", order: 1, locale: "x", store: rootStore, inject: () => ({}) },
+        () => null,
+      ),
+    /one handle, one scope/,
+  );
+});
+
+// ── Settings UI ─────────────────────────────────────────────────────────────
+test("quick row keeps the three surface/accent choices with dots", () => {
   const { html } = renderSlot(boot(), "settings.general.item");
-  assert.equal((html.match(/rs-group"/g) ?? []).length, 3);
-  for (const key of ["light", "dark", "emphasis"]) assert.ok(html.includes(`>${key}<`), `missing ${key} row`);
+  assert.equal((html.match(/class="rs-group"/g) ?? []).length, 3);
+  for (const key of ["light", "dark", "accent"]) assert.ok(html.includes(`>${key}<`));
+  assert.ok(html.includes("rs-dot-light-mist"));
+  assert.ok(html.includes("rs-dot-dark-soft"));
+  for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page offers every field in the schema", () => {
+test("fine-tune page has eight fields, three groups, reset and preview", () => {
   const { html } = renderSlot(boot(), "settings.section");
-  for (const key of ["light", "dark", "ink", "heading", "emphasis", "chrome", "shellColors", "sessionBlocks", "leading", "zebra", "codeBorder"]) {
-    assert.ok(html.includes(`>${key}<`), `missing ${key} row`);
+  for (const field of FIELD_NAMES) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
+  const appearance = html.indexOf(">group.appearance<");
+  const reading = html.indexOf(">group.reading<");
+  const enhancement = html.indexOf(">group.enhancement<");
+  assert.ok(appearance >= 0 && reading > appearance && enhancement > reading);
+  assert.ok(!html.includes("<details"), "no leftover advanced section");
+  assert.ok(html.includes("rs-reset") && html.includes("rs-preview"));
+});
+
+test("selected accent chip and surface labels reflect the settings", () => {
+  const { html } = renderSlot(boot({ accent: "emerald", light: "sage" }), "settings.section");
+  const accentStart = html.indexOf(">accent<");
+  const accent = html.slice(accentStart, accentStart + 900);
+  assert.match(accent, /accent\.emerald/);
+  assert.match(accent, /rs-segMark/);
+  assert.ok(html.includes("light.sage"));
+});
+
+test("live preview still shows heading, body, bold, link, code, quote and table", () => {
+  const { html } = renderSlot(boot(), "settings.section");
+  const preview = html.slice(html.indexOf('class="rs-preview"'));
+  for (const marker of ["<h3", "<strong", "rs-previewLink", "<blockquote", "<code", "<pre", "<table", "<th"]) {
+    assert.ok(preview.includes(marker), `missing ${marker}`);
   }
-  assert.ok(html.includes("rs-preview"), "missing live preview");
 });
 
-test("selected chip reflects the persisted value", () => {
-  const { html } = renderSlot(boot({ ink: "deep" }), "settings.section");
-  const match = /class="rs-segBtn rs-segBtnOn"[^>]*>([^<]+)</.exec(html.slice(html.indexOf(">ink<")));
-  assert.equal(match?.[1], "ink.deep");
-});
-
-test("default settings publish the paper palette and the emphasis rules", () => {
+// ── Token map ───────────────────────────────────────────────────────────────
+test("defaults publish mist/soft, bubbles, input depth and reasoning", () => {
   const runtime = boot();
-  const layer = runtime.tokenLayers.at(-1);
-  assert.equal(layer.source, "dsh-reading-surface");
-  assert.equal(layer.tokens["--dsw-alias-bg-base"].light, "#FAF9F5");
-  assert.equal(layer.tokens["--dsw-alias-bg-base"].dark, "#1A1B1F");
-  assert.equal(layer.tokens["--dsw-alias-label-primary"].light, "#23272C");
-  assert.equal(runtime.attributes.get("data-rs-emphasis"), "deep");
-  assert.equal(runtime.attributes.get("data-rs-heading"), "full");
-  assert.ok(runtime.attributes.has("data-rs-chrome"));
-  assert.ok(runtime.attributes.has("data-rs-shell"));
-  assert.ok(runtime.attributes.has("data-rs-term"));
-  assert.ok(runtime.attributes.has("data-rs-zebra"));
-  assert.ok(runtime.attributes.has("data-rs-code-border"));
+  const tokens = lastTokens(runtime);
+  assert.equal(tokens["--dsw-alias-bg-base"].light, "#F4F6FA");
+  assert.equal(tokens["--dsw-alias-bg-base"].dark, "#1A1D23");
+  assert.equal(tokens["--dsw-specific-input-major"].light, "#FFFFFF");
+  assert.equal(tokens["--dsw-specific-input-major"].dark, "#23262D");
+  assert.equal(tokens["--dsw-specific-bubble"].light, "#F0F4FD");
+  assert.equal(tokens["--dsw-specific-bubble"].dark, "#1E2635");
+  assert.equal(tokens["--dsh-rs-accent-wash"].light, "#F0F4FD");
+  assert.equal(runtime.attributes.get("data-rs-reasoning-scroll"), "medium");
+  assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
 });
 
-test("heading ink is independent of body ink", () => {
-  // The whole point of the option: body drops, headings do not.
-  const soft = boot({ ink: "soft", heading: "full" }).tokenLayers.at(-1).tokens;
-  const deep = boot({ ink: "deep", heading: "full" }).tokenLayers.at(-1).tokens;
-  assert.notEqual(soft["--dsw-alias-label-primary"].light, deep["--dsw-alias-label-primary"].light);
-  const css = fs.readFileSync(path.join(BUNDLE, "client.js"), "utf8");
-  // The heading rule uses a dedicated variable, never the body label token.
-  assert.match(css, /--dsh-rs-heading-ink/);
-  assert.ok(!/h1,h2,h3,h4,h5,h6\)\{\\n" \+\s*"  color:var\(--dsw-alias-label-primary\)/.test(css));
+test("neutral accent turns structure grey and drops the blue", () => {
+  const neutral = lastTokens(boot({ accent: "neutral" }));
+  assert.equal(neutral["--dsh-rs-accent"].light, "#6B7280");
+  assert.equal(neutral["--dsw-specific-bubble"].light, "#F2F3F5");
+  assert.notEqual(neutral["--dsh-rs-accent"].light, lastTokens(boot({ accent: "blue" }))["--dsh-rs-accent"].light);
 });
 
-test("both surfaces stock emits no palette tokens at all", () => {
-  const tokens = boot({ light: "stock", dark: "stock" }).tokenLayers.at(-1).tokens;
-  assert.ok(!("--dsw-alias-bg-base" in tokens), "stock must not pin bg-base");
-  // Ink and leading are still published — they are independent of the surface.
-  assert.ok("--dsw-alias-label-primary" in tokens);
-  assert.ok("--dsw-font-markdown-base" in tokens);
+test("input surfaces sit one step above the page base", () => {
+  for (const light of LIGHT_IDS.filter((id) => id !== "stock")) {
+    const tokens = lastTokens(boot({ light }));
+    const base = tokens["--dsw-alias-bg-base"].light;
+    const input = tokens["--dsw-specific-input-major"].light;
+    assert.ok(luminance(input) > luminance(base), `${light}: input must float above base`);
+  }
+  for (const dark of DARK_IDS.filter((id) => id !== "stock")) {
+    const tokens = lastTokens(boot({ dark }));
+    const base = tokens["--dsw-alias-bg-base"].dark;
+    const input = tokens["--dsw-specific-input-major"].dark;
+    assert.ok(luminance(input) > luminance(base), `${dark}: input must be lighter than base`);
+  }
 });
 
-test("leading option rewrites the markdown shorthand", () => {
-  const loose = boot({ leading: "loose" }).tokenLayers.at(-1).tokens["--dsw-font-markdown-base"].light;
-  const compact = boot({ leading: "compact" }).tokenLayers.at(-1).tokens["--dsw-font-markdown-base"].light;
-  assert.match(loose, /28px/);
-  assert.match(compact, /21px/);
-  // The size tracks the user's font-size setting, so the ratio survives a change.
-  assert.match(loose, /--dsh-content-font-size/);
-});
-
-test("choosing a value writes through configForms and republishes", async () => {
-  const runtime = boot();
-  const before = runtime.tokenLayers.length;
-  const { face } = renderSlot(runtime, "settings.section");
-  face.choose("ink", "deep");
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(runtime.writes.at(-1), ["ink", "deep"]);
-  assert.ok(runtime.tokenLayers.length > before, "token layer was not republished");
-  assert.equal(runtime.tokenLayers.at(-1).tokens["--dsw-alias-label-primary"].light, "#0F1115");
-});
-
-test("boolean fields round-trip as booleans", async () => {
+test("choosing settings writes through and republishes tokens", async () => {
   const runtime = boot();
   const { face } = renderSlot(runtime, "settings.section");
-  face.choose("zebra", false);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(runtime.writes.at(-1), ["zebra", false]);
-  assert.ok(!runtime.attributes.has("data-rs-zebra"));
-  face.choose("chrome", false);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(runtime.writes.at(-1), ["chrome", false]);
-  assert.ok(!runtime.attributes.has("data-rs-chrome"));
+  face.choose("accent", "plum");
+  await tick();
+  assert.deepEqual(runtime.writes.at(-1), ["accent", "plum"]);
+  assert.equal(lastTokens(runtime)["--dsh-rs-accent"].light, "#6E4FA8");
+  face.choose("reasoningScroll", "tall");
+  await tick();
+  assert.equal(runtime.attributes.get("data-rs-reasoning-scroll"), "tall");
+  face.choose("composerHeight", "compact");
+  await tick();
+  assert.equal(runtime.attributes.get("data-rs-composer-height"), "compact");
+  face.choose("subagentModel", false);
+  await tick();
+  assert.equal(runtime.settings.subagentModel, false);
 });
 
-test("an unknown value is rejected without a write", async () => {
+test("invalid fields, values and wrong types never reach the form", async () => {
   const runtime = boot();
   const { face } = renderSlot(runtime, "settings.section");
+  face.choose("bogus", true);
+  face.choose("accent", "neon");
   face.choose("light", "chartreuse");
-  face.choose("zebra", "maybe");
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  face.choose("subagentModel", "maybe");
+  await tick();
   assert.equal(runtime.writes.length, 0);
 });
 
-test("teardown removes every attribute the plugin set", () => {
+test("read-only and loading states reject writes", async () => {
+  for (const [options, notice] of [
+    [{ writable: false }, "status.readOnly"],
+    [{ status: "loading" }, "status.loading"],
+  ]) {
+    const runtime = boot({}, options);
+    const { html, face } = renderSlot(runtime, "settings.section");
+    assert.ok(html.includes(notice));
+    face.choose("accent", "teal");
+    await face.resetAll();
+    await tick();
+    assert.equal(runtime.writes.length, 0);
+  }
+});
+
+test("pick updates atDefaults synchronously before async form.set settles", async () => {
+  const resolvers = [];
+  const runtime = boot(
+    {},
+    {
+      setImpl: (field, value, settings) =>
+        new Promise((resolve) => {
+          resolvers.push(() => {
+            settings[field] = value;
+            resolve(true);
+          });
+        }),
+    },
+  );
+  const { face, state } = renderSlot(runtime, "settings.section");
+  assert.equal(state.atDefaults, true);
+
+  face.choose("accent", "plum");
+  assert.equal(state.accent, "plum");
+  assert.equal(state.atDefaults, false);
+
+  face.choose("accent", DEFAULTS.accent);
+  assert.equal(state.accent, DEFAULTS.accent);
+  assert.equal(state.atDefaults, true);
+
+  await tick();
+  while (resolvers.length > 0) resolvers.shift()();
+  await tick();
+});
+
+test("reset writes only differing fields and returns to defaults", async () => {
+  const runtime = boot({ accent: "amber", ink: "deep" });
+  const { face, state } = renderSlot(runtime, "settings.section");
+  assert.equal(state.atDefaults, false);
+  await face.resetAll();
+  await tick();
+  assert.deepEqual(runtime.writes.map(([field]) => field).sort(), ["accent", "ink"]);
+  for (const [field, value] of runtime.writes) assert.equal(value, DEFAULTS[field]);
+  assert.equal(lastTokens(runtime)["--dsh-rs-accent"].light, "#4176E6");
+  assert.equal(state.atDefaults, true);
+});
+
+test("refused and failed writes revert to the accepted state", async () => {
+  for (const setImpl of [() => false, () => { throw new Error("offline"); }]) {
+    const runtime = boot({}, { setImpl });
+    const page = renderSlot(runtime, "settings.section");
+    page.face.choose("accent", "amber");
+    await tick();
+    await tick();
+    assert.equal(lastTokens(runtime)["--dsh-rs-accent"].light, "#4176E6");
+    assert.match(renderSlot(runtime, "settings.section").html, /role="alert"/);
+  }
+});
+
+test("teardown removes stylesheet, scroll attributes and listeners", () => {
   const runtime = boot();
+  assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  for (const name of ["data-rs-emphasis", "data-rs-heading", "data-rs-chrome", "data-rs-shell", "data-rs-term", "data-rs-zebra", "data-rs-code-border"]) {
-    assert.ok(!runtime.attributes.has(name), `${name} survived teardown`);
-  }
+  assert.equal(runtime.styles.length, 0);
+  assert.ok(!runtime.attributes.has("data-rs-reasoning-scroll"));
+  assert.ok(!runtime.attributes.has("data-rs-composer-height"));
 });
 
-test("host schema defaults match the client fallbacks", async () => {
+// ── Compatibility and metadata ──────────────────────────────────────────────
+test("legacy chrome/tint settings map to accent neutral; explicit accent wins", () => {
+  assert.equal(readSettings({ chrome: false }).accent, "neutral");
+  assert.equal(readSettings({ tint: "off" }).accent, "neutral");
+  assert.equal(readSettings({ chrome: true }).accent, "blue");
+  assert.equal(readSettings({ chrome: false, accent: "teal" }).accent, "teal");
+  assert.equal(readSettings({ chrome: false, tint: "vivid" }).accent, "neutral");
+  assert.equal(readSettings({ heading: "body", zebra: false, shellColors: false }).accent, "blue");
+});
+
+test("host schema defaults match shared defaults and all fields are volatile", async () => {
   const { Config } = await import(path.join(BUNDLE, "index.js"));
-  const unwrap = (value) => (value && typeof value.get === "function" ? value.get() : value);
   const parsed = Config({});
-  assert.equal(unwrap(parsed.light), "paper");
-  assert.equal(unwrap(parsed.dark), "soft");
-  assert.equal(unwrap(parsed.ink), "soft");
-  assert.equal(unwrap(parsed.heading), "full");
-  assert.equal(unwrap(parsed.emphasis), "deep");
-  assert.equal(unwrap(parsed.leading), "normal");
-  assert.equal(unwrap(parsed.chrome), true);
-  assert.equal(unwrap(parsed.shellColors), true);
-  assert.equal(unwrap(parsed.sessionBlocks), true);
-  assert.equal(unwrap(parsed.zebra), true);
-  assert.equal(unwrap(parsed.codeBorder), true);
-  assert.throws(() => Config({ light: "chartreuse" }));
-});
-
-test("bundle patch config covers every schema field", () => {
-  const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
-  for (const key of ["light", "dark", "ink", "heading", "emphasis", "leading", "chrome", "shellColors", "sessionBlocks", "zebra", "codeBorder"]) {
-    assert.ok(patch.includes(`${key}:`), `cordis.patch.yml is missing ${key}`);
+  for (const field of FIELD_NAMES) {
+    assert.equal(typeof parsed[field]?.get, "function", `${field} must be volatile`);
+    assert.equal(parsed[field].get(), DEFAULTS[field]);
   }
+  assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("locale files carry the same keys as the client dictionary", () => {
+test("bundle patch lists all eight fields with the shared defaults", () => {
+  const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
+  const values = {};
+  for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
+    const match = line.match(/^\s+([a-zA-Z]+):\s*(.+?)\s*$/);
+    if (!match || !FIELD_NAMES.includes(match[1])) continue;
+    values[match[1]] = match[2] === "true" ? true : match[2] === "false" ? false : match[2];
+  }
+  assert.deepEqual(values, DEFAULTS);
+});
+
+test("locale files are complete, consistent and free of removed options", () => {
   const zh = JSON.parse(fs.readFileSync(path.join(BUNDLE, "locale/zh.json"), "utf8"));
   const en = JSON.parse(fs.readFileSync(path.join(BUNDLE, "locale/en.json"), "utf8"));
   assert.deepEqual(Object.keys(zh.settings).sort(), Object.keys(en.settings).sort());
-  for (const key of ["title", "light", "light.desc", "light.paper", "ink", "heading", "leading", "zebra", "codeBorder"]) {
-    assert.ok(key in zh.settings, `zh missing ${key}`);
+  for (const locale of [zh.settings, en.settings]) {
+    for (const field of FIELD_NAMES) {
+      assert.ok(`${field}.desc` in locale, `missing ${field}.desc`);
+      const allowed = FIELD_OPTIONS[field];
+      if (allowed === null) {
+        assert.ok(`${field}.on` in locale && `${field}.off` in locale);
+      } else {
+        for (const option of allowed) assert.ok(`${field}.${option}` in locale, `missing ${field}.${option}`);
+      }
+    }
+    for (const removed of [
+      "chrome",
+      "tint",
+      "heading",
+      "emphasis",
+      "zebra",
+      "codeBorder",
+      "shellColors",
+    ]) {
+      assert.ok(!(`${removed}.desc` in locale), `${removed} copy must be removed`);
+    }
+    for (const deadKey of ["advanced.desc", "advanced.summary", "subagentModel.unknown"]) {
+      assert.ok(!(deadKey in locale), `${deadKey} must be removed`);
+    }
   }
+  assert.equal(zh.settings["accent.neutral"], "素雅无色");
+  assert.equal(en.settings["group.enhancement"], "Enhancements");
 });
 
-// ── Syntax highlighting and chrome palette ───────────────────────────────────
+test("bundle embeds locales; artifacts match the build", () => {
+  const zh = JSON.parse(fs.readFileSync(path.join(BUNDLE, "locale/zh.json"), "utf8"));
+  assert.deepEqual(client.dictionaries.zh, zh);
+  assert.equal(fs.readFileSync(path.join(BUNDLE, "client.js"), "utf8"), buildClient());
+  assert.equal(fs.readFileSync(path.join(BUNDLE, "index.js"), "utf8"), buildIndex());
+  assert.ok(fs.readFileSync(path.join(BUNDLE, "index.js"), "utf8").includes('from "@deepseek-ai/schemastery"'));
+});
 
-test("syntax palette tokens are published to the token layer", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const shikiKeys = [
-    "--shiki-foreground",
-    "--shiki-background",
-    "--shiki-token-constant",
-    "--shiki-token-string",
-    "--shiki-token-string-expression",
-    "--shiki-token-comment",
-    "--shiki-token-keyword",
-    "--shiki-token-parameter",
-    "--shiki-token-function",
-    "--shiki-token-punctuation",
-    "--shiki-token-link",
-  ];
-  const presentShikiKeys = Object.keys(tokens).filter((k) => k.startsWith("--shiki-"));
-  assert.equal(presentShikiKeys.length, 11, "must have exactly 11 --shiki-* tokens");
-  for (const key of shikiKeys) {
-    assert.ok(key in tokens, `missing syntax token ${key}`);
-    assert.ok(tokens[key]?.light, `${key} missing light value`);
-    assert.ok(tokens[key]?.dark, `${key} missing dark value`);
+test("package metadata is 0.6.0 and ships the slimmed files", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(BUNDLE, "package.json"), "utf8"));
+  assert.equal(pkg.version, "0.6.0");
+  for (const entry of ["src/*.ts", "eslint.config.mjs", "tsconfig.json", "tools/build.mjs"]) {
+    assert.ok(pkg.files.includes(entry), `files missing ${entry}`);
   }
-  // Spot-check specific values
-  assert.equal(tokens["--shiki-token-keyword"].light, "#a03f31");
-  assert.equal(tokens["--shiki-token-keyword"].dark, "#dc8372");
-  assert.equal(tokens["--shiki-token-comment"].light, "#6e6659");
-  assert.equal(tokens["--shiki-token-comment"].dark, "#949188");
-  assert.equal(tokens["--shiki-foreground"].light, "#23272C");
-  assert.equal(tokens["--shiki-foreground"].dark, "#DDE1E7");
-  assert.equal(tokens["--shiki-token-constant"].light, "#1b696c");
-  assert.equal(tokens["--shiki-token-constant"].dark, "#5ebcc0");
+  assert.equal(pkg.scripts.test, "node --test test/plugin.test.mjs");
+  assert.equal(pkg.scripts.lint, "eslint .");
 });
 
-test("shiki background is a variable reference rather than literal hex", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const bg = tokens["--shiki-background"];
-  // Pinning literal hex causes a 1.04:1 seam against the container on mist and stock
-  assert.ok(
-    bg.light.includes("var(--dsw-alias-markdown-code-block)"),
-    `light --shiki-background (${bg.light}) must reference var(--dsw-alias-markdown-code-block)`
+test("icon.svg is well-formed XML", () => {
+  const result = spawnSync(
+    "python3",
+    ["-c", "import sys, xml.etree.ElementTree as ET; print(ET.parse(sys.argv[1]).getroot().tag)", path.join(BUNDLE, "icon.svg")],
+    { encoding: "utf8" },
   );
-  assert.ok(
-    bg.dark.includes("var(--dsw-alias-markdown-code-block)"),
-    `dark --shiki-background (${bg.dark}) must reference var(--dsw-alias-markdown-code-block)`
-  );
-  assert.ok(!bg.light.startsWith("#"), "light --shiki-background must not be hardcoded hex");
-  assert.ok(!bg.dark.startsWith("#"), "dark --shiki-background must not be hardcoded hex");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /svg/);
 });
 
-test("shiki link token references global link token", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const link = tokens["--shiki-token-link"];
-  assert.ok(
-    link.light.includes("var(--dsw-alias-link)"),
-    `light --shiki-token-link (${link.light}) must reference var(--dsw-alias-link)`
-  );
-  assert.ok(
-    link.dark.includes("var(--dsw-alias-link)"),
-    `dark --shiki-token-link (${link.dark}) must reference var(--dsw-alias-link)`
-  );
+// ── CSS ─────────────────────────────────────────────────────────────────────
+test("surface CSS keeps the strong reading defaults without switches", () => {
+  const css = boot().styles[0].textContent;
+  assert.match(css, /--dsh-rs-heading-ink/);
+  assert.match(css, /--dsh-rs-strong-ink/);
+  assert.match(css, /font-weight: 700/);
+  assert.match(css, /scroll-margin-top: 20px/);
+  assert.match(css, /nth-child\(even\)/);
+  assert.match(css, /\.md-code-block \{/);
+  assert.match(css, /--dsh-rs-accent-wash/);
+  assert.match(css, /\.rs-group \{[\s\S]{0,200}flex-wrap: wrap/);
+  assert.match(css, /\.rs-groupText \{[\s\S]{0,200}flex: 1 1 200px/);
+  assert.match(css, /\.rs-dot \{[\s\S]{0,200}box-shadow: 0 0 0 1px var\(--dsw-alias-border-l4\)/);
+  assert.ok(!css.includes("data-rs-chrome"));
+  assert.ok(!css.includes("data-rs-shell"));
+  assert.ok(!css.includes("data-rs-tint"));
 });
 
-test("chrome palette switches with light surface preset", () => {
-  const paper = boot({ light: "paper" }).tokenLayers.at(-1).tokens;
-  const mist = boot({ light: "mist" }).tokenLayers.at(-1).tokens;
-  const stock = boot({ light: "stock" }).tokenLayers.at(-1).tokens;
-
-  const paperInline = paper["--dsw-alias-markdown-inline-code"].light;
-  const mistInline = mist["--dsw-alias-markdown-inline-code"].light;
-  const stockInline = stock["--dsw-alias-markdown-inline-code"].light;
-
-  assert.equal(paperInline, "#EFEAE1");
-  assert.equal(mistInline, "#E9EDF2");
-  assert.equal(stockInline, "#F2F0EB");
-
-  assert.notEqual(paperInline, mistInline);
-  assert.notEqual(mistInline, stockInline);
-  assert.notEqual(paperInline, stockInline);
-
-  const paperAccent = paper["--dsh-rs-accent"].light;
-  const mistAccent = mist["--dsh-rs-accent"].light;
-  assert.equal(paperAccent, "#9C5838");
-  assert.equal(mistAccent, "#456A9E");
-  assert.notEqual(paperAccent, mistAccent, "paper (warm terracotta) and mist (cool blue) accents must differ");
+test("surface CSS caps reasoning at 240/360/520 and off emits nothing", () => {
+  const css = boot().styles[0].textContent;
+  assert.match(css, /html\[data-rs-reasoning-scroll="compact"\][\s\S]{0,180}max-height: 240px/);
+  assert.match(css, /html\[data-rs-reasoning-scroll="medium"\][\s\S]{0,180}max-height: 360px/);
+  assert.match(css, /html\[data-rs-reasoning-scroll="tall"\][\s\S]{0,180}max-height: 520px/);
+  assert.ok(css.includes("overscroll-behavior-y: auto"), "inner scroll must chain to the outer step group");
+  assert.ok(!css.includes("overscroll-behavior: contain"), "contain would lock the scroll chain");
+  assert.ok(!css.includes('data-rs-reasoning-scroll="off"'));
 });
 
-test("dark chrome palette is invariant across light presets", () => {
-  for (const light of ["paper", "mist", "stock"]) {
-    const tokens = boot({ light, dark: "soft" }).tokenLayers.at(-1).tokens;
-    assert.equal(
-      tokens["--dsh-rs-accent"].dark,
-      "#CCA376",
-      `--dsh-rs-accent dark must be #CCA376 when light is ${light}`
-    );
-    assert.equal(
-      tokens["--dsh-rs-inline-ink"].dark,
-      "#EAB595",
-      `--dsh-rs-inline-ink dark must be #EAB595 when light is ${light}`
-    );
-  }
-});
-
-test("chrome disabled suppresses data-rs-chrome attribute while preserving tokens", () => {
-  const runtime = boot({ chrome: false });
-  assert.ok(!runtime.attributes.has("data-rs-chrome"), "data-rs-chrome attribute must not be set when chrome is false");
-  const tokens = runtime.tokenLayers.at(-1).tokens;
-  for (const token of [
-    "--dsh-rs-inline-ink",
-    "--dsh-rs-accent",
-    "--dsh-rs-rule",
-    "--dsh-rs-quote-ink",
-    "--dsh-rs-inline-border",
-    "--dsh-rs-banner-ink",
-    "--dsh-rs-stripe",
+test("composer height overrides the official seat only for non-default levels", () => {
+  const css = boot().styles[0].textContent;
+  for (const [level, height] of [
+    ["compact", 144],
+    ["medium", 240],
+    ["tall", 480],
   ]) {
-    assert.ok(token in tokens, `token ${token} must still be published when chrome is false`);
+    assert.match(
+      css,
+      new RegExp(
+        `html\\[data-rs-composer-height="${level}"\\] \\[data-composer-seat\\] \\{\\s*--dsh-composer-text-max-height: ${height}px;`,
+      ),
+      `missing ${level} composer rule`,
+    );
+  }
+  assert.ok(!css.includes('data-rs-composer-height="default"'), "default must keep the official 336px");
+});
+
+test("scrollbars use the official custom-property protocol, never native overrides", () => {
+  const css = boot().styles[0].textContent;
+  // Native declarations would make Chromium drop the official WebKit skin.
+  assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
+  assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
+
+  const inner = css.slice(css.indexOf("html:is([data-rs-reasoning-scroll"));
+  assert.match(inner, /--dsh-scrollbar-width: 4px/);
+  assert.match(inner, /--dsh-scrollbar-thumb-border: 0px/);
+  assert.match(inner, /--dsh-scrollbar-track-margin: 4px/);
+  assert.match(
+    inner,
+    /--dsh-scrollbar-thumb: color-mix\(in srgb, var\(--dsh-rs-accent\) 28%, var\(--dsw-alias-scrollbar-bg-l2\)\)/,
+  );
+  assert.match(
+    inner,
+    /--dsh-scrollbar-thumb-hover: color-mix\(in srgb, var\(--dsh-rs-accent\) 55%, var\(--dsw-alias-scrollbar-hover-l2\)\)/,
+  );
+  assert.match(inner, /padding-right: 8px/);
+
+  const outer = css.slice(css.indexOf("[data-step-process-body] {"));
+  assert.match(outer, /--dsh-scrollbar-width: 6px/);
+  assert.match(outer, /--dsh-scrollbar-thumb-border: 1px/);
+  assert.match(outer, /--dsh-scrollbar-track-margin: 6px/);
+  assert.match(outer, /--dsh-scrollbar-thumb: var\(--dsw-alias-scrollbar-bg-l2\)/);
+  assert.match(outer, /--dsh-scrollbar-thumb-hover: var\(--dsw-alias-scrollbar-hover-l2\)/);
+  assert.match(outer, /padding-right: 4px/);
+});
+
+test("component CSS includes namespaced surface dots, input badge and hover row", () => {
+  const css = boot().styles[0].textContent;
+  for (const name of ["mist", "paper", "sage"]) assert.ok(css.includes(`.rs-dot-light-${name}`));
+  for (const name of ["soft", "midnight", "dusk"]) assert.ok(css.includes(`.rs-dot-dark-${name}`));
+  for (const [name] of Object.entries(ACCENT_SWATCHES)) assert.ok(css.includes(`.rs-dot-${name}`));
+  assert.match(css, /\.rs-subagentBadge \{[\s\S]{0,500}height: 28px/);
+  assert.match(css, /\.rs-hoverModel \{[\s\S]{0,200}--dsw-alias-hovercard-label-secondary/);
+  assert.ok(css.includes(":focus-visible"));
+  assert.ok(css.includes("@media (max-width: 560px)"));
+});
+
+// ── Subagent badge, bridge and HoverCard ────────────────────────────────────
+const SUBAGENT_SLOT = "conversation.input.right";
+const PANEL_SLOT = "conversation.session.panel.section";
+const SUBAGENT_SESSION = { subagent: { id: "sa-1" } };
+const SUBAGENT_ROUTE = { provider: "openai", model: "gpt-6.1-sol", reasoningEffort: "high" };
+
+function renderBadge(runtime, session, modelSelection) {
+  return renderSlot(runtime, SUBAGENT_SLOT, { session, projections: { modelSelection }, t: translate });
+}
+
+const HOVER_SESSIONS = {
+  projectionsBySession: {
+    "sess-1": {
+      values: {
+        subagentCatalog: [
+          { id: "sa-a", label: "代码审查", name: "reviewer-a", mode: "continuable" },
+          { id: "sa-b", label: "代码审查", name: "reviewer-b", mode: "continuable" },
+          { id: "sa-c", name: "no-model", mode: "continuable" },
+          null,
+          "bad",
+        ],
+      },
+    },
+    "sa-a": {
+      values: {
+        subagentCatalog: [{ id: "sa-a-child", label: "Nested", name: "nested-child", mode: "continuable" }],
+        modelSelection: { next: { provider: "opencode-go", model: "deepseek-v4.1-flash", reasoningEffort: "high" } },
+      },
+    },
+    "sa-a-child": { values: { modelSelection: { next: { provider: "google", model: "gemini-3.8-flash" } } } },
+    "sa-b": {
+      values: { modelSelection: { next: null, lastUsed: { provider: "anthropic", model: "opus-5.5", reasoningEffort: "medium" } } },
+    },
+  },
+  byId: { "sa-a": { title: "ignored" }, "sa-b": { title: "ignored" }, "sa-c": { title: "no-model" } },
+};
+
+const HOVER_ROUTES = [
+  {
+    id: "sa-a",
+    primaryLabel: "代码审查",
+    secondaryLabel: "reviewer-a",
+    provider: "opencode-go",
+    model: "deepseek-v4.1-flash",
+    text: "opencode-go/deepseek-v4.1-flash · high",
+  },
+  {
+    id: "sa-b",
+    primaryLabel: "代码审查",
+    secondaryLabel: "reviewer-b",
+    provider: "anthropic",
+    model: "opus-5.5",
+    text: "anthropic/opus-5.5 · medium",
+  },
+];
+
+function renderBridge(runtime, sessions = HOVER_SESSIONS, sessionId = "sess-1") {
+  let routes = null;
+  const result = renderSlot(runtime, PANEL_SLOT, {
+    sessions,
+    sessionId,
+    t: translate,
+    decorateFace: (face) => {
+      const original = face.setSubagentRoutes;
+      face.setSubagentRoutes = (sid, entries) => {
+        routes = entries;
+        original(sid, entries);
+      };
+    },
+  });
+  return { ...result, routes };
+}
+
+test("badge renders provider/model and effort in the official input position", () => {
+  const { html } = renderBadge(boot(), SUBAGENT_SESSION, { next: SUBAGENT_ROUTE });
+  assert.ok(html.includes("openai/gpt-6.1-sol"));
+  assert.ok(html.includes(">high<"));
+  assert.match(html, /class="rs-subagentBadge"/);
+  assert.ok(html.includes('title="openai/gpt-6.1-sol · high"'));
+  assert.ok(!html.includes("<button"));
+});
+
+test("badge hides for root sessions and incomplete routes", () => {
+  for (const [session, selection] of [
+    [{ subagent: null }, { next: SUBAGENT_ROUTE }],
+    [SUBAGENT_SESSION, {}],
+    [SUBAGENT_SESSION, { next: { provider: "", model: "gpt" } }],
+    [SUBAGENT_SESSION, { next: null, lastUsed: { provider: "openai" } }],
+  ]) {
+    assert.equal(renderBadge(boot(), session, selection).html, "");
   }
 });
 
-test("data-rs-chrome attribute is enabled by default and removed on teardown", () => {
-  const runtime = boot();
-  assert.ok(runtime.attributes.has("data-rs-chrome"), "data-rs-chrome must be set on default boot");
+test("bridge renders nothing but publishes recursive routes", () => {
+  const { html, routes } = renderBridge(boot());
+  assert.equal(html, "");
+  assert.equal(routes.length, 3);
+  const byId = Object.fromEntries(routes.map((route) => [route.id, route]));
+  assert.equal(byId["sa-a"].text, "opencode-go/deepseek-v4.1-flash · high");
+  assert.equal(byId["sa-b"].text, "anthropic/opus-5.5 · medium");
+  assert.equal(byId["sa-a-child"].text, "google/gemini-3.8-flash");
+  assert.ok(!("sa-c" in byId));
+});
+
+test("bridge clears its routes when the effect is cleaned up", () => {
+  const effects = [];
+  const components = createComponents(
+    () => null,
+    {
+      useState: (init) => [init(), () => {}],
+      useEffect: (effect) => {
+        effects.push(effect);
+      },
+    },
+  );
+  let routes = [];
+  let seenSessionId = null;
+  components.SubagentModelBridge({
+    t: translate,
+    getEnabled: () => true,
+    subscribeEnabled: () => () => {},
+    setSubagentRoutes: (sid, entries) => {
+      seenSessionId = sid;
+      routes = entries;
+    },
+    useSessions: (selector) => selector(HOVER_SESSIONS),
+    sessionId: "sess-1",
+  });
+  const cleanups = effects.map((effect) => effect());
+  assert.equal(seenSessionId, "sess-1");
+  assert.equal(routes.length, 3);
+  for (const cleanup of cleanups.reverse()) if (typeof cleanup === "function") cleanup();
+  assert.deepEqual(routes, [], "unmount must clear stale session routes");
+});
+
+test("multi-session bridges isolate routes so unmounting session B keeps session A", () => {
+  const runtime = createRuntime();
+  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
+  client.apply(runtime.ctx);
+  const panelEntry = runtime.slots[PANEL_SLOT];
+
+  const mountBridge = (sessionId, sessions) => {
+    const effects = [];
+    const components = createComponents(
+      () => null,
+      {
+        useState: (init) => [init(), () => {}],
+        useEffect: (effect) => {
+          effects.push(effect);
+        },
+      },
+    );
+    const face = panelEntry.options.inject();
+    components.SubagentModelBridge({
+      t: translate,
+      ...face,
+      useSessions: (selector) => selector(sessions),
+      sessionId,
+    });
+    const cleanups = effects.map((effect) => effect());
+    return () => {
+      for (const cleanup of cleanups.reverse()) if (typeof cleanup === "function") cleanup();
+    };
+  };
+
+  const sessionsA = {
+    projectionsBySession: {
+      "sess-a": {
+        values: {
+          subagentCatalog: [{ id: "sa-a", label: "代码审查", name: "reviewer-a", mode: "continuable" }],
+        },
+      },
+      "sa-a": {
+        values: {
+          modelSelection: { next: { provider: "opencode-go", model: "deepseek-v4.1-flash", reasoningEffort: "high" } },
+        },
+      },
+    },
+    byId: {},
+  };
+  const sessionsB = {
+    projectionsBySession: {
+      "sess-b": {
+        values: {
+          subagentCatalog: [{ id: "sa-b", label: "其他任务", name: "worker-b", mode: "continuable" }],
+        },
+      },
+      "sa-b": {
+        values: {
+          modelSelection: { next: { provider: "anthropic", model: "opus-5.5", reasoningEffort: "medium" } },
+        },
+      },
+    },
+    byId: {},
+  };
+
+  const unmountA = mountBridge("sess-a", sessionsA);
+  const unmountB = mountBridge("sess-b", sessionsB);
+  assert.match(dom.card.querySelector("[data-rs-hover-model]").textContent, /deepseek-v4\.1-flash/);
+
+  unmountB();
+  assert.ok(
+    dom.card.querySelector("[data-rs-hover-model]"),
+    "unmounting session B must not clear session A routes",
+  );
+  assert.match(dom.card.querySelector("[data-rs-hover-model]").textContent, /deepseek-v4\.1-flash/);
+
+  unmountA();
+  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
+});
+
+test("hover models inject, disambiguate, respect native text and clean up", async () => {
+  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
+  const dispose = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
+  assert.equal(dom.card.querySelector("[data-rs-hover-model]").textContent, "模型：opencode-go/deepseek-v4.1-flash · high");
+  dispose();
+  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
+
+  const sibling = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-b" });
+  const disposeSibling = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
+  assert.match(sibling.card.querySelector("[data-rs-hover-model]").textContent, /anthropic\/opus-5\.5/);
+  disposeSibling();
+
+  const native = installHoverCardDom({
+    title: "代码审查",
+    line: "负责人：reviewer-a",
+    status: "运行中 · opencode-go/deepseek-v4.1-flash",
+  });
+  const disposeNative = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
+  assert.equal(native.card.querySelector("[data-rs-hover-model]"), null);
+  disposeNative();
+});
+
+test("hover models update rendered prefix when dynamic label getter changes", () => {
+  let currentLabel = "模型：";
+  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
+  const dispose = installSubagentHoverModels({
+    getRoutes: () => HOVER_ROUTES,
+    label: () => currentLabel,
+  });
+  assert.equal(
+    dom.card.querySelector("[data-rs-hover-model]").textContent,
+    "模型：opencode-go/deepseek-v4.1-flash · high",
+  );
+  currentLabel = "Model: ";
+  dispose.refresh();
+  assert.equal(
+    dom.card.querySelector("[data-rs-hover-model]").textContent,
+    "Model: opencode-go/deepseek-v4.1-flash · high",
+  );
+  dispose();
+});
+
+test("hover observer skips unrelated characterData, batches via microtask and cancels on dispose", async () => {
+  let routeReads = 0;
+  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
+  const dispose = installSubagentHoverModels({
+    getRoutes: () => {
+      routeReads += 1;
+      return HOVER_ROUTES;
+    },
+    label: "模型：",
+  });
+  assert.equal(routeReads, 1);
+
+  // Unrelated text mutation outside any HoverCard must not schedule a scan.
+  const unrelatedText = document.createTextNode("streaming chunk");
+  document.body.appendChild(unrelatedText);
+  dom.notify([{ type: "characterData", target: unrelatedText, addedNodes: [] }]);
+  await Promise.resolve();
+  assert.equal(routeReads, 1);
+
+  // Multiple mutations inside the HoverCard in the same turn batch into one scan.
+  dom.notify([{ type: "characterData", target: dom.titleEl.childNodes[0], addedNodes: [] }]);
+  dom.notify([{ type: "characterData", target: dom.titleEl.childNodes[0], addedNodes: [] }]);
+  assert.equal(routeReads, 1, "observer scan must defer to microtask");
+  await Promise.resolve();
+  assert.equal(routeReads, 2, "two mutations in one turn must batch into one scan");
+
+  // Disposing before the microtask runs cancels the pending scan.
+  dom.notify([{ type: "characterData", target: dom.titleEl.childNodes[0], addedNodes: [] }]);
+  dispose();
+  await Promise.resolve();
+  assert.equal(routeReads, 2);
+});
+
+test("hover row follows the toggle and teardown", async () => {
+  const runtime = createRuntime();
+  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
+  client.apply(runtime.ctx);
+  renderBridge(runtime);
+  assert.ok(dom.card.querySelector("[data-rs-hover-model]"));
+
+  const settingsPage = renderSlot(runtime, "settings.section");
+  settingsPage.face.choose("subagentModel", false);
+  await tick();
+  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
+
+  settingsPage.face.choose("subagentModel", true);
+  await tick();
+  renderBridge(runtime);
+  assert.ok(dom.card.querySelector("[data-rs-hover-model]"));
+
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.ok(!runtime.attributes.has("data-rs-chrome"), "data-rs-chrome survived teardown");
+  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
 });
 
-test("fine-tune page includes chrome on/off row defaulting to on", () => {
-  const { html } = renderSlot(boot(), "settings.section");
-  assert.ok(html.includes(">chrome<"), "missing chrome row in fine-tune page");
-  const chromeSection = html.slice(html.indexOf(">chrome<"));
-  assert.ok(chromeSection.includes(">chrome.on<"), "missing chrome.on option");
-  assert.ok(chromeSection.includes(">chrome.off<"), "missing chrome.off option");
-  const match = /class="rs-segBtn rs-segBtnOn"[^>]*>([^<]+)</.exec(chromeSection);
-  assert.equal(match?.[1], "chrome.on", "chrome default must be on");
-});
-
-test("chrome locale keys exist in client dictionary and differ between zh and en", () => {
-  const clientSrc = fs.readFileSync(path.join(BUNDLE, "client.js"), "utf8");
-  const zhMatch = clientSrc.match(/const zh = (\{[\s\S]*?\n\s*\};)/);
-  const enMatch = clientSrc.match(/const en = (\{[\s\S]*?\n\s*\};)/);
-  assert.ok(zhMatch, "could not extract zh dictionary from client.js");
-  assert.ok(enMatch, "could not extract en dictionary from client.js");
-  const zh = new Function(`return ${zhMatch[1]}`)();
-  const en = new Function(`return ${enMatch[1]}`)();
-
-  const requiredKeys = ["chrome", "chrome.desc", "chrome.on", "chrome.off"];
-  for (const key of requiredKeys) {
-    assert.ok(key in zh, `zh dictionary missing ${key}`);
-    assert.ok(key in en, `en dictionary missing ${key}`);
-    assert.notEqual(zh[key], en[key], `zh and en values must differ for ${key}`);
-    assert.match(zh[key], /[\u4e00-\u9fa5]/, `zh[${key}] must contain Chinese characters`);
-  }
-});
-
-// ── Contrast assertions (WCAG 2.1 relative luminance) ────────────────────────
-
+// ── WCAG ────────────────────────────────────────────────────────────────────
 function hexToRgb(hex) {
-  const c = hex.replace(/^#/, "").slice(0, 6);
-  return [
-    parseInt(c.slice(0, 2), 16),
-    parseInt(c.slice(2, 4), 16),
-    parseInt(c.slice(4, 6), 16),
-  ];
+  const value = hex.replace(/^#/, "");
+  assert.match(value, /^[0-9a-f]{6}$/i, `invalid hex ${hex}`);
+  return [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16));
 }
-
-function linearize(v) {
-  const channel = v / 255;
-  return channel <= 0.04045
-    ? channel / 12.92
-    : Math.pow((channel + 0.055) / 1.055, 2.4);
+function linearize(channel) {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
 }
-
 function luminance(hex) {
   const [r, g, b] = hexToRgb(hex);
   return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
 }
-
 function contrastRatio(a, b) {
-  const la = luminance(a);
-  const lb = luminance(b);
-  const hi = Math.max(la, lb);
-  const lo = Math.min(la, lb);
-  return (hi + 0.05) / (lo + 0.05);
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+function concrete(tokens, name, scheme) {
+  const value = tokens[name]?.[scheme];
+  return value !== undefined && !value.startsWith("var(") ? value : null;
+}
+function pageBase(tokens, preset, scheme) {
+  const value = concrete(tokens, "--dsw-alias-bg-base", scheme);
+  if (value) return value;
+  assert.equal(preset, "stock");
+  return SHIPPED[scheme].page;
+}
+function codeBase(tokens, preset, scheme) {
+  const value = concrete(tokens, "--dsw-alias-markdown-code-block", scheme);
+  if (value) return value;
+  assert.equal(preset, "stock");
+  return SHIPPED[scheme].codeBlock;
+}
+function* surfaces(includeInk) {
+  for (const light of LIGHT_IDS) {
+    for (const dark of DARK_IDS) {
+      if (!includeInk) {
+        yield { light, dark, accent: "blue", ink: "soft" };
+        continue;
+      }
+      for (const accent of ACCENT_IDS) for (const ink of INK_IDS) yield { light, dark, accent, ink };
+    }
+  }
 }
 
-/**
- * The page colour a preset actually paints.
- *
- * `stock` means "no override", so its entry in the token map is either absent or the
- * symbolic `var(--dsw-static-neutral-bluish-00)` fallback rather than a hex literal.
- * Every contrast assertion that measures against the page background has to resolve
- * that, or it silently skips the stock surface (or measures `NaN`).
- */
-const PAGE_BG = { paper: "#FAF9F5", mist: "#F6F7F9", stock: "#FFFFFF" };
-const PAGE_BG_DARK = { soft: "#1A1B1F", stock: "#151517" };
-
-function pageBase(tokens, schemeName, dark = false) {
-  const raw = tokens["--dsw-alias-bg-base"]?.[dark ? "dark" : "light"];
-  if (raw === undefined || raw.startsWith("var(")) {
-    return (dark ? PAGE_BG_DARK : PAGE_BG)[schemeName];
+test("contrast: 288 combinations clear body, bubble and plate floors", () => {
+  for (const combo of surfaces(true)) {
+    const tokens = buildTokenMap({ ...DEFAULTS, ...combo });
+    for (const [scheme, preset] of [
+      ["light", combo.light],
+      ["dark", combo.dark],
+    ]) {
+      const background = pageBase(tokens, preset, scheme);
+      for (const name of [...INK_TOKENS, "--dsw-alias-link", "--dsh-rs-quote-ink"]) {
+        const ink = concrete(tokens, name, scheme);
+        const ratio = contrastRatio(ink, background);
+        assert.ok(ratio >= 4.5, `${name} on page (${JSON.stringify(combo)}/${scheme}) is ${ratio.toFixed(2)}`);
+      }
+      for (const plate of ["--dsw-specific-bubble", "--dsw-specific-bubble-highlight", "--dsh-rs-accent-wash"]) {
+        const bg = concrete(tokens, plate, scheme);
+        const primary = concrete(tokens, "--dsw-alias-label-primary", scheme);
+        const ratio = contrastRatio(primary, bg);
+        assert.ok(ratio >= 4.5, `primary on ${plate} (${JSON.stringify(combo)}/${scheme}) is ${ratio.toFixed(2)}`);
+      }
+      const inlineInk = concrete(tokens, "--dsh-rs-inline-ink", scheme);
+      const inlinePlate = concrete(tokens, "--dsw-alias-markdown-inline-code", scheme);
+      assert.ok(contrastRatio(inlineInk, inlinePlate) >= 4.5, `inline code (${JSON.stringify(combo)})`);
+      const bannerInk = concrete(tokens, "--dsh-rs-banner-ink", scheme);
+      const bannerPlate = concrete(tokens, "--dsw-alias-markdown-code-block-banner", scheme);
+      assert.ok(contrastRatio(bannerInk, bannerPlate) >= 4.5, `banner (${JSON.stringify(combo)})`);
+    }
   }
-  return raw;
+});
+
+test("contrast: syntax colours clear 4.5:1 on every code surface", () => {
+  for (const combo of surfaces(false)) {
+    const tokens = buildTokenMap({ ...DEFAULTS, ...combo });
+    for (const [scheme, preset] of [
+      ["light", combo.light],
+      ["dark", combo.dark],
+    ]) {
+      const background = codeBase(tokens, preset, scheme);
+      for (const [name, value] of Object.entries(SYNTAX[scheme])) {
+        if (value.startsWith("var(")) continue;
+        const ratio = contrastRatio(value, background);
+        assert.ok(ratio >= 4.5, `syntax ${name} on ${background} (${preset}/${scheme}) is ${ratio.toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test("contrast: structural lines clear 3:1 and dividers stay subordinate", () => {
+  for (const combo of surfaces(false)) {
+    for (const accent of ACCENT_IDS) {
+      const tokens = buildTokenMap({ ...DEFAULTS, ...combo, accent });
+      for (const [scheme, preset] of [
+        ["light", combo.light],
+        ["dark", combo.dark],
+      ]) {
+        const background = pageBase(tokens, preset, scheme);
+        const accentRatio = contrastRatio(concrete(tokens, "--dsh-rs-accent", scheme), background);
+        const ruleRatio = contrastRatio(concrete(tokens, "--dsh-rs-rule", scheme), background);
+        const dividerRatio = contrastRatio(concrete(tokens, "--dsh-rs-divider", scheme), background);
+        assert.ok(accentRatio >= 3, `accent (${accent}/${preset}/${scheme}) is ${accentRatio.toFixed(2)}`);
+        assert.ok(ruleRatio >= 3, `rule (${preset}/${scheme}) is ${ruleRatio.toFixed(2)}`);
+        assert.ok(dividerRatio >= 1.5 && dividerRatio < ruleRatio && dividerRatio < accentRatio);
+      }
+    }
+  }
+});
+
+test("palette: swatches cover every option and accents are distinct", () => {
+  assert.deepEqual(Object.keys(LIGHT_SWATCHES).sort(), [...LIGHT_IDS].sort());
+  assert.deepEqual(Object.keys(DARK_SWATCHES).sort(), [...DARK_IDS].sort());
+  assert.deepEqual(Object.keys(ACCENT_SWATCHES).sort(), [...ACCENT_IDS].sort());
+  assert.equal(new Set(Object.values(ACCENT_SWATCHES)).size, ACCENT_IDS.length);
+});
+
+// ── Right-sidebar Settings & Plugins tabs ───────────────────────────────────
+function createMockPluginRemote(initialState = {}) {
+  const bundles = initialState.bundles ?? [
+    {
+      name: "dsh-ui-mod",
+      version: "0.6.0",
+      official: false,
+      installed: true,
+      enabled: true,
+      removable: true,
+      meta: { displayName: { zh: "阅读底色", en: "Reading surface" }, description: { zh: "柔和阅读底色", en: "Soft surface" } },
+      rows: [
+        { rowId: "row-rs", moduleName: "dsh-ui-mod", entryId: "entry-rs" },
+      ],
+    },
+    {
+      name: "@deepseek-ai/dsh-official-tool",
+      version: "1.0.0",
+      official: true,
+      installed: false,
+      enabled: false,
+      removable: false,
+      meta: { name: "Official Tool" },
+      rows: [
+        { rowId: "row-off", moduleName: "@deepseek-ai/dsh-official-tool", entryId: "entry-off" },
+      ],
+    },
+  ];
+  const plugins = initialState.plugins ?? [
+    { entryId: "entry-rs", moduleName: "dsh-ui-mod", enabled: true, fiberPhase: "active" },
+    { entryId: "entry-off", moduleName: "@deepseek-ai/dsh-official-tool", enabled: false, fiberPhase: null, readOnlyReason: "management-required" },
+  ];
+  const calls = {
+    setBundleEnabled: [],
+    setPluginEnabled: [],
+    removeBundle: [],
+  };
+
+  return {
+    calls,
+    remote: {
+      pluginInventory: {
+        list: async () => ({
+          ok: true,
+          value: { managementAvailable: initialState.managementAvailable ?? true, entries: plugins },
+        }),
+      },
+      pluginManager: {
+        listBundles: async () => ({ ok: true, value: bundles.map((b) => ({ ...b })) }),
+        listPlugins: async () => ({ ok: true, value: plugins.map((p) => ({ ...p })) }),
+        setBundleEnabled: async (name, enabled) => {
+          calls.setBundleEnabled.push([name, enabled]);
+          const target = bundles.find((b) => b.name === name);
+          if (target) target.enabled = enabled;
+          return { ok: true, value: { changed: true, application: initialState.application ?? "applied" } };
+        },
+        setPluginEnabled: async (entryId, enabled) => {
+          calls.setPluginEnabled.push([entryId, enabled]);
+          const target = plugins.find((p) => p.entryId === entryId);
+          if (target) target.enabled = enabled;
+          return { ok: true, value: { changed: true, application: "applied" } };
+        },
+        removeBundle: async (name) => {
+          calls.removeBundle.push(name);
+          const idx = bundles.findIndex((b) => b.name === name);
+          if (idx >= 0) bundles.splice(idx, 1);
+          return { ok: true, value: { changed: true, application: "applied" } };
+        },
+      },
+    },
+  };
 }
 
-test("contrast: shiki syntax tokens clear 4.5:1 on light code block backgrounds", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const lightBgs = [
-    { name: "paper", hex: "#F2F0E9" },
-    { name: "mist", hex: "#F2F4F7" },
-    { name: "stock", hex: "#F9FAFB" },
-  ];
-  for (const [key, value] of Object.entries(tokens)) {
-    if (!key.startsWith("--shiki-token-")) continue;
-    // --shiki-token-link is var(--dsw-alias-link); dynamic theme token, skipped here
-    if (value.light.startsWith("var(")) continue;
-    // Note: --shiki-background is a var(...) reference and --shiki-foreground is body ink; both are skipped here
-    for (const bg of lightBgs) {
-      const cr = contrastRatio(value.light, bg.hex);
-      assert.ok(
-        cr >= 4.5,
-        `Token ${key} light (${value.light}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
-      );
-    }
-  }
-});
-
-test("contrast: shiki syntax tokens clear 4.5:1 on dark code block backgrounds", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const darkBgs = [
-    { name: "soft", hex: "#1F2026" },
-    { name: "stock", hex: "#1B1B1C" },
-  ];
-  for (const [key, value] of Object.entries(tokens)) {
-    if (!key.startsWith("--shiki-token-")) continue;
-    // --shiki-token-link is var(--dsw-alias-link); dynamic theme token, skipped here
-    if (value.dark.startsWith("var(")) continue;
-    for (const bg of darkBgs) {
-      const cr = contrastRatio(value.dark, bg.hex);
-      assert.ok(
-        cr >= 4.5,
-        `Token ${key} dark (${value.dark}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
-      );
-    }
-  }
-});
-
-test("contrast: inline code ink clears 4.5:1 on inline code backgrounds", () => {
-  // Light surfaces
-  for (const light of ["paper", "mist", "stock"]) {
-    const tokens = boot({ light }).tokenLayers.at(-1).tokens;
-    const ink = tokens["--dsh-rs-inline-ink"].light;
-    const bg = tokens["--dsw-alias-markdown-inline-code"].light;
-    const cr = contrastRatio(ink, bg);
-    assert.ok(
-      cr >= 4.5,
-      `Inline code ink (${ink}) on inline code plate (${bg}) under light=${light} has contrast ${cr.toFixed(2)} < 4.5`
-    );
-  }
-  // Dark surface
-  const darkTokens = boot({ dark: "soft" }).tokenLayers.at(-1).tokens;
-  const darkInk = darkTokens["--dsh-rs-inline-ink"].dark;
-  const darkBg = darkTokens["--dsw-alias-markdown-inline-code"].dark;
-  const darkCr = contrastRatio(darkInk, darkBg);
-  assert.ok(
-    darkCr >= 4.5,
-    `Inline code ink (${darkInk}) on inline code plate (${darkBg}) under dark=soft has contrast ${darkCr.toFixed(2)} < 4.5`
-  );
-});
-
-test("contrast: banner ink clears 4.5:1 on code block banner backgrounds", () => {
-  for (const light of ["paper", "mist", "stock"]) {
-    const tokens = boot({ light }).tokenLayers.at(-1).tokens;
-    const ink = tokens["--dsh-rs-banner-ink"].light;
-    const bg = tokens["--dsw-alias-markdown-code-block-banner"].light;
-    const cr = contrastRatio(ink, bg);
-    assert.ok(
-      cr >= 4.5,
-      `Banner ink (${ink}) on banner bg (${bg}) under light=${light} has contrast ${cr.toFixed(2)} < 4.5`
-    );
-  }
-  const darkTokens = boot({ dark: "soft" }).tokenLayers.at(-1).tokens;
-  const darkInk = darkTokens["--dsh-rs-banner-ink"].dark;
-  const darkBg = darkTokens["--dsw-alias-markdown-code-block-banner"].dark;
-  const darkCr = contrastRatio(darkInk, darkBg);
-  assert.ok(
-    darkCr >= 4.5,
-    `Banner ink (${darkInk}) on banner bg (${darkBg}) under dark=soft has contrast ${darkCr.toFixed(2)} < 4.5`
-  );
-});
-
-test("contrast: quote ink clears 4.5:1 on page base surfaces", () => {
-  for (const light of ["paper", "mist", "stock"]) {
-    const tokens = boot({ light }).tokenLayers.at(-1).tokens;
-    const ink = tokens["--dsh-rs-quote-ink"].light;
-    const bg = pageBase(tokens, light);
-    const cr = contrastRatio(ink, bg);
-    assert.ok(
-      cr >= 4.5,
-      `Quote ink (${ink}) on base bg (${bg}) under light=${light} has contrast ${cr.toFixed(2)} < 4.5`
-    );
-  }
-  const darkTokens = boot({ dark: "soft" }).tokenLayers.at(-1).tokens;
-  const darkInk = darkTokens["--dsh-rs-quote-ink"].dark;
-  const darkBg = pageBase(darkTokens, "soft", true);
-  const darkCr = contrastRatio(darkInk, darkBg);
-  assert.ok(
-    darkCr >= 4.5,
-    `Quote ink (${darkInk}) on base bg (${darkBg}) under dark=soft has contrast ${darkCr.toFixed(2)} < 4.5`
-  );
-});
-
-test("banner rule targets the label itself, not only the container", () => {
-  // The language label carries its own colour rule in the shipped sheet
-  // (`._infostring_*` sets the primary ink, the toolbar variant `._language_*` sets
-  // the tertiary). A rule on the banner container only sets an inherited value, which
-  // the element's own rule always beats — so the selector has to reach the label.
-  const css = boot().styles[0].textContent;
-  assert.match(
-    css,
-    /\[data-code-block-banner\] :is\(span,div\)/,
-    "the banner rule must reach the label element, not just the container"
-  );
-});
-
-test("divider sits below the container border and above invisibility", () => {
-  // The two are deliberately different: `--dsh-rs-rule` is a container edge and must
-  // clear 3:1, while `--dsh-rs-divider` is punctuation between blocks and must stay
-  // lighter than the blockquote accent — otherwise every table row line competes with
-  // the structural landmarks and the hierarchy inverts.
-  for (const light of ["paper", "mist", "stock"]) {
-    const tokens = boot({ light }).tokenLayers.at(-1).tokens;
-    const bg = pageBase(tokens, light);
-    const rule = contrastRatio(tokens["--dsh-rs-rule"].light, bg);
-    const divider = contrastRatio(tokens["--dsh-rs-divider"].light, bg);
-    const accent = contrastRatio(tokens["--dsh-rs-accent"].light, bg);
-    assert.ok(divider < rule, `divider (${divider.toFixed(2)}) must be lighter than rule (${rule.toFixed(2)}) under light=${light}`);
-    assert.ok(divider < accent, `divider (${divider.toFixed(2)}) must be lighter than accent (${accent.toFixed(2)}) under light=${light}`);
-    // Visible at all: below about 1.5:1 a hairline is indistinguishable from the page.
-    assert.ok(divider >= 1.5, `divider (${divider.toFixed(2)}) is too faint to see under light=${light}`);
-  }
-  const darkTokens = boot({ dark: "soft" }).tokenLayers.at(-1).tokens;
-  const darkBg = pageBase(darkTokens, "soft", true);
-  const darkRule = contrastRatio(darkTokens["--dsh-rs-rule"].dark, darkBg);
-  const darkDivider = contrastRatio(darkTokens["--dsh-rs-divider"].dark, darkBg);
-  assert.ok(darkDivider < darkRule, `dark divider (${darkDivider.toFixed(2)}) must be lighter than dark rule (${darkRule.toFixed(2)})`);
-  assert.ok(darkDivider >= 1.5, `dark divider (${darkDivider.toFixed(2)}) is too faint to see`);
-});
-
-test("contrast: structural accents and rules clear 3.0:1 non-text contrast on page base", () => {
-  for (const light of ["paper", "mist", "stock"]) {
-    const tokens = boot({ light }).tokenLayers.at(-1).tokens;
-    const bg = pageBase(tokens, light);
-    const accent = tokens["--dsh-rs-accent"].light;
-    const rule = tokens["--dsh-rs-rule"].light;
-    const accentCr = contrastRatio(accent, bg);
-    const ruleCr = contrastRatio(rule, bg);
-    assert.ok(
-      accentCr >= 3.0,
-      `Accent (${accent}) on base bg (${bg}) under light=${light} has non-text contrast ${accentCr.toFixed(2)} < 3.0`
-    );
-    assert.ok(
-      ruleCr >= 3.0,
-      `Rule (${rule}) on base bg (${bg}) under light=${light} has non-text contrast ${ruleCr.toFixed(2)} < 3.0`
-    );
-  }
-  const darkTokens = boot({ dark: "soft" }).tokenLayers.at(-1).tokens;
-  const darkBg = pageBase(darkTokens, "soft", true);
-  const darkAccent = darkTokens["--dsh-rs-accent"].dark;
-  const darkRule = darkTokens["--dsh-rs-rule"].dark;
-  const darkAccentCr = contrastRatio(darkAccent, darkBg);
-  const darkRuleCr = contrastRatio(darkRule, darkBg);
-  assert.ok(
-    darkAccentCr >= 3.0,
-    `Dark accent (${darkAccent}) on base bg (${darkBg}) has non-text contrast ${darkAccentCr.toFixed(2)} < 3.0`
-  );
-  assert.ok(
-    darkRuleCr >= 3.0,
-    `Dark rule (${darkRule}) on base bg (${darkBg}) has non-text contrast ${darkRuleCr.toFixed(2)} < 3.0`
-  );
-});
-
-// ── Bash command line syntax highlighting ───────────────────────────────────
-
-test("shell syntax tokens are published to the token layer", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const shellKeys = [
-    "--dsh-rs-sh-cmd",
-    "--dsh-rs-sh-sub",
-    "--dsh-rs-sh-flag",
-    "--dsh-rs-sh-flag-value",
-    "--dsh-rs-sh-arg",
-    "--dsh-rs-sh-path",
-    "--dsh-rs-sh-str",
-    "--dsh-rs-sh-var",
-    "--dsh-rs-sh-op",
-    "--dsh-rs-sh-redirect",
-    "--dsh-rs-sh-comment",
-  ];
-  const presentShellKeys = Object.keys(tokens).filter((k) => k.startsWith("--dsh-rs-sh-"));
-  assert.equal(presentShellKeys.length, 11, "must have exactly 11 --dsh-rs-sh-* tokens");
-  for (const key of shellKeys) {
-    assert.ok(key in tokens, `missing shell token ${key}`);
-    assert.ok(tokens[key]?.light, `${key} missing light value`);
-    assert.ok(tokens[key]?.dark, `${key} missing dark value`);
-  }
-  // Spot-check cmd and sub specific values (both light and dark)
-  assert.equal(tokens["--dsh-rs-sh-cmd"].light, "#23272C");
-  assert.equal(tokens["--dsh-rs-sh-cmd"].dark, "#DDE1E7");
-  assert.equal(tokens["--dsh-rs-sh-sub"].light, "#2c406c");
-  assert.equal(tokens["--dsh-rs-sh-sub"].dark, "#9cb5ed");
-});
-
-test("shell styling rules target data-command-text with data-rs-shell and are not scoped under markdown", () => {
-  const css = boot().styles[0].textContent;
-  const shellRules = [
-    [".rs-sh-cmd", "--dsh-rs-sh-cmd"],
-    [".rs-sh-sub", "--dsh-rs-sh-sub"],
-    [".rs-sh-flag", "--dsh-rs-sh-flag"],
-    [":is(.rs-sh-flag-value, .rs-sh-flagValue)", "--dsh-rs-sh-flag-value"],
-    [".rs-sh-arg", "--dsh-rs-sh-arg"],
-    [".rs-sh-path", "--dsh-rs-sh-path"],
-    [".rs-sh-str", "--dsh-rs-sh-str"],
-    [".rs-sh-var", "--dsh-rs-sh-var"],
-    [".rs-sh-op", "--dsh-rs-sh-op"],
-    [".rs-sh-redirect", "--dsh-rs-sh-redirect"],
-    [".rs-sh-comment", "--dsh-rs-sh-comment"],
-  ];
-  assert.equal(shellRules.length, 11, "expected 11 shell rules definitions");
-
-  for (const [selector, varName] of shellRules) {
-    const expectedRule = `html[data-rs-shell] [data-command-text] ${selector}{\n  color:var(${varName});\n}`;
-    assert.ok(css.includes(expectedRule), `missing shell rule for ${varName} with selector ${selector}`);
-  }
-
-  // Count matches in stylesheet
-  const matches = [...css.matchAll(/html\[data-rs-shell\]\s+\[data-command-text\]\s+([^{]+)\{\s*color:var\((--dsh-rs-sh-[^)]+)\);?\s*\}/g)];
-  assert.equal(matches.length, 11, "must have exactly 11 shell rules in stylesheet");
-
-  // Crucial assertion: none of the shell rules contain _markdown_
-  for (const match of matches) {
-    const fullMatch = match[0];
-    assert.ok(
-      !fullMatch.includes("_markdown_"),
-      `shell rule "${fullMatch}" must not be scoped under _markdown_ container`
-    );
-  }
-});
-
-test("data-rs-shell attribute lifecycle and toggle", async () => {
+test("sidebar tabs: boots cleanly without sidebarRightTabs (regression guard)", () => {
   const runtime = boot();
-  assert.ok(runtime.attributes.has("data-rs-shell"), "data-rs-shell must be present by default");
+  assert.equal(runtime.sidebarTabs.size, 0);
+  assert.equal(runtime.keyedSlots.size, 0);
+  assert.deepEqual(Object.keys(runtime.slots).sort(), [
+    "conversation.input.right",
+    "conversation.session.panel.section",
+    "settings.general.item",
+    "settings.section",
+  ]);
+});
 
-  // Toggle via UI
-  const { face } = renderSlot(runtime, "settings.section");
-  face.choose("shellColors", false);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(runtime.writes.at(-1), ["shellColors", false]);
-  assert.ok(!runtime.attributes.has("data-rs-shell"), "data-rs-shell must be removed when toggled to false");
+test("sidebar tabs: registers both tabs, guides and cleans up on teardown without sharing root store", () => {
+  const { remote } = createMockPluginRemote();
+  const runtime = boot({}, { sidebarRightTabs: true, remote });
 
-  face.choose("shellColors", true);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(runtime.writes.at(-1), ["shellColors", true]);
-  assert.ok(runtime.attributes.has("data-rs-shell"), "data-rs-shell must be restored when toggled to true");
+  assert.deepEqual([...runtime.sidebarTabs.keys()].sort(), [
+    "dsh-ui-mod:plugins",
+    "dsh-ui-mod:settings",
+  ]);
+  const settingsTab = runtime.sidebarTabs.get("dsh-ui-mod:settings");
+  const pluginsTab = runtime.sidebarTabs.get("dsh-ui-mod:plugins");
+  assert.equal(settingsTab.kind, "reading-surface-settings");
+  assert.equal(settingsTab.priority, "extension");
+  assert.equal(settingsTab.guide[0].order, 80);
+  assert.equal(pluginsTab.kind, "reading-surface-plugins");
+  assert.equal(pluginsTab.priority, "extension");
+  assert.equal(pluginsTab.guide[0].order, 81);
 
-  // Teardown
+  const settingsSlot = runtime.keyedSlots.get("sidebar.right.pane.tab:dsh-ui-mod:settings");
+  const pluginsSlot = runtime.keyedSlots.get("sidebar.right.pane.tab:dsh-ui-mod:plugins");
+  assert.ok(settingsSlot && pluginsSlot);
+  assert.equal(settingsSlot.options.store, undefined, "session-scope sidebar tab must never share root store");
+  assert.equal(pluginsSlot.options.store, undefined, "session-scope sidebar tab must never share root store");
+  assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
+
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.ok(!runtime.attributes.has("data-rs-shell"), "data-rs-shell survived teardown");
-
-  // Disabled at boot
-  const disabledRuntime = boot({ shellColors: false });
-  assert.ok(!disabledRuntime.attributes.has("data-rs-shell"), "data-rs-shell must not be present when shellColors is false");
+  assert.equal(runtime.sidebarTabs.size, 0);
+  assert.equal(runtime.keyedSlots.size, 0);
 });
 
-test("shellColors locale keys exist in client dictionary and differ between zh and en", () => {
-  const clientSrc = fs.readFileSync(path.join(BUNDLE, "client.js"), "utf8");
-  const zhMatch = clientSrc.match(/const zh = (\{[\s\S]*?\n\s*\};)/);
-  const enMatch = clientSrc.match(/const en = (\{[\s\S]*?\n\s*\};)/);
-  assert.ok(zhMatch, "could not extract zh dictionary from client.js");
-  assert.ok(enMatch, "could not extract en dictionary from client.js");
-  const zh = new Function(`return ${zhMatch[1]}`)();
-  const en = new Function(`return ${enMatch[1]}`)();
-
-  const requiredKeys = ["shellColors", "shellColors.desc", "shellColors.on", "shellColors.off"];
-  for (const key of requiredKeys) {
-    assert.ok(key in zh, `zh dictionary missing ${key}`);
-    assert.ok(key in en, `en dictionary missing ${key}`);
-    assert.notEqual(zh[key], en[key], `zh and en values must differ for ${key}`);
-    assert.match(zh[key], /[\u4e00-\u9fa5]/, `zh[${key}] must contain Chinese characters`);
-  }
-});
-
-test("host schema and bundle patch include shellColors defaulting to true", async () => {
-  const { Config } = await import(path.join(BUNDLE, "index.js"));
-  const unwrap = (value) => (value && typeof value.get === "function" ? value.get() : value);
-  const parsed = Config({});
-  assert.equal(unwrap(parsed.shellColors), true, "Config schema must default shellColors to true");
-
-  const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
-  assert.match(patch, /shellColors:\s*true/, "cordis.patch.yml must contain shellColors: true");
-});
-
-test("fine-tune page includes shellColors on/off row defaulting to on", () => {
-  const { html } = renderSlot(boot(), "settings.section");
-  assert.ok(html.includes(">shellColors<"), "missing shellColors row in fine-tune page");
-  const shellSection = html.slice(html.indexOf(">shellColors<"));
-  assert.ok(shellSection.includes(">shellColors.on<"), "missing shellColors.on option");
-  assert.ok(shellSection.includes(">shellColors.off<"), "missing shellColors.off option");
-  const match = /class="rs-segBtn rs-segBtnOn"[^>]*>([^<]+)</.exec(shellSection);
-  assert.equal(match?.[1], "shellColors.on", "shellColors default must be on");
-});
-
-test("contrast: shell syntax tokens clear 4.5:1 on light code block backgrounds", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const lightBgs = [
-    { name: "paper", hex: "#F2F0E9" },
-    { name: "mist", hex: "#F2F4F7" },
-    { name: "stock", hex: "#F9FAFB" },
-  ];
-  const shellTokens = Object.entries(tokens).filter(([k]) => k.startsWith("--dsh-rs-sh-"));
-  assert.equal(shellTokens.length, 11, "must test all 11 shell tokens");
-  for (const [key, value] of shellTokens) {
-    for (const bg of lightBgs) {
-      const cr = contrastRatio(value.light, bg.hex);
-      assert.ok(
-        cr >= 4.5,
-        `Token ${key} light (${value.light}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
-      );
-    }
-  }
-});
-
-test("contrast: shell syntax tokens clear 4.5:1 on dark code block backgrounds", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const darkBgs = [
-    { name: "soft", hex: "#1F2026" },
-    { name: "stock", hex: "#1B1B1C" },
-  ];
-  const shellTokens = Object.entries(tokens).filter(([k]) => k.startsWith("--dsh-rs-sh-"));
-  assert.equal(shellTokens.length, 11, "must test all 11 shell tokens");
-  for (const [key, value] of shellTokens) {
-    for (const bg of darkBgs) {
-      const cr = contrastRatio(value.dark, bg.hex);
-      assert.ok(
-        cr >= 4.5,
-        `Token ${key} dark (${value.dark}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
-      );
-    }
-  }
-});
-
-// ── Terminal session code block formatting ──────────────────────────────────
-
-test("terminal session block tokens are published to the token layer", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const termKeys = ["--dsh-rs-term-prompt", "--dsh-rs-term-output"];
-  for (const key of termKeys) {
-    assert.ok(key in tokens, `missing terminal session token ${key}`);
-    assert.ok(tokens[key]?.light, `${key} missing light value`);
-    assert.ok(tokens[key]?.dark, `${key} missing dark value`);
-  }
-  assert.equal(tokens["--dsh-rs-term-prompt"].light, "#666C75");
-  assert.equal(tokens["--dsh-rs-term-prompt"].dark, "#868D96");
-  assert.equal(tokens["--dsh-rs-term-output"].light, "#444A53");
-  assert.equal(tokens["--dsh-rs-term-output"].dark, "#B3B8C0");
-});
-
-test("terminal session styling rules target .md-code-block pre with data-rs-term and cover prompt, output, and shell tokens", () => {
-  const css = boot().styles[0].textContent;
-  const shellRules = [
-    [".rs-sh-cmd", "--dsh-rs-sh-cmd"],
-    [".rs-sh-sub", "--dsh-rs-sh-sub"],
-    [".rs-sh-flag", "--dsh-rs-sh-flag"],
-    [":is(.rs-sh-flag-value, .rs-sh-flagValue)", "--dsh-rs-sh-flag-value"],
-    [".rs-sh-arg", "--dsh-rs-sh-arg"],
-    [".rs-sh-path", "--dsh-rs-sh-path"],
-    [".rs-sh-str", "--dsh-rs-sh-str"],
-    [".rs-sh-var", "--dsh-rs-sh-var"],
-    [".rs-sh-op", "--dsh-rs-sh-op"],
-    [".rs-sh-redirect", "--dsh-rs-sh-redirect"],
-    [".rs-sh-comment", "--dsh-rs-sh-comment"],
-  ];
-
-  for (const [selector, varName] of shellRules) {
-    const expectedRule = `html[data-rs-term] .md-code-block pre ${selector}{\n  color:var(${varName});\n}`;
-    assert.ok(css.includes(expectedRule), `missing rule for ${varName} with selector ${selector}`);
-  }
-
-  const promptRule = `html[data-rs-term] .md-code-block pre .rs-term-prompt{\n  color:var(--dsh-rs-term-prompt);\n}`;
-  const outputRule = `html[data-rs-term] .md-code-block pre .rs-term-output{\n  color:var(--dsh-rs-term-output);\n}`;
-  assert.ok(css.includes(promptRule), "missing .rs-term-prompt rule under html[data-rs-term]");
-  assert.ok(css.includes(outputRule), "missing .rs-term-output rule under html[data-rs-term]");
-
-  // Total 13 rules (11 shell + prompt + output)
-  const matches = [...css.matchAll(/html\[data-rs-term\]\s+\.md-code-block\s+pre\s+([^{]+)\{\s*color:var\(([^)]+)\);?\s*\}/g)];
-  assert.equal(matches.length, 13, "must have exactly 13 rules targeting .md-code-block pre under data-rs-term");
-
-  // Every rule must anchor to .md-code-block pre
-  for (const match of matches) {
-    const fullMatch = match[0];
-    assert.ok(
-      fullMatch.includes(".md-code-block pre"),
-      `rule "${fullMatch}" must contain .md-code-block pre anchor`
-    );
-  }
-});
-
-test("data-rs-term attribute lifecycle and toggle", async () => {
-  const runtime = boot();
-  assert.ok(runtime.attributes.has("data-rs-term"), "data-rs-term must be present by default");
-
-  // Toggle via UI
-  const { face } = renderSlot(runtime, "settings.section");
-  face.choose("sessionBlocks", false);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(runtime.writes.at(-1), ["sessionBlocks", false]);
-  assert.ok(!runtime.attributes.has("data-rs-term"), "data-rs-term must be removed when toggled to false");
-
-  face.choose("sessionBlocks", true);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(runtime.writes.at(-1), ["sessionBlocks", true]);
-  assert.ok(runtime.attributes.has("data-rs-term"), "data-rs-term must be restored when toggled to true");
-
-  // Teardown
-  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.ok(!runtime.attributes.has("data-rs-term"), "data-rs-term survived teardown");
-
-  // Disabled at boot
-  const disabledRuntime = boot({ sessionBlocks: false });
-  assert.ok(!disabledRuntime.attributes.has("data-rs-term"), "data-rs-term must not be present when sessionBlocks is false");
-});
-
-test("sessionBlocks locale keys exist in client dictionary and differ between zh and en", () => {
-  const clientSrc = fs.readFileSync(path.join(BUNDLE, "client.js"), "utf8");
-  const zhMatch = clientSrc.match(/const zh = (\{[\s\S]*?\n\s*\};)/);
-  const enMatch = clientSrc.match(/const en = (\{[\s\S]*?\n\s*\};)/);
-  assert.ok(zhMatch, "could not extract zh dictionary from client.js");
-  assert.ok(enMatch, "could not extract en dictionary from client.js");
-  const zh = new Function(`return ${zhMatch[1]}`)();
-  const en = new Function(`return ${enMatch[1]}`)();
-
-  const requiredKeys = ["sessionBlocks", "sessionBlocks.desc", "sessionBlocks.on", "sessionBlocks.off"];
-  for (const key of requiredKeys) {
-    assert.ok(key in zh, `zh dictionary missing ${key}`);
-    assert.ok(key in en, `en dictionary missing ${key}`);
-    assert.notEqual(zh[key], en[key], `zh and en values must differ for ${key}`);
-    assert.match(zh[key], /[\u4e00-\u9fa5]/, `zh[${key}] must contain Chinese characters`);
-  }
-});
-
-test("host schema and bundle patch include sessionBlocks defaulting to true", async () => {
-  const { Config } = await import(path.join(BUNDLE, "index.js"));
-  const unwrap = (value) => (value && typeof value.get === "function" ? value.get() : value);
-  const parsed = Config({});
-  assert.equal(unwrap(parsed.sessionBlocks), true, "Config schema must default sessionBlocks to true");
-
-  const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
-  assert.match(patch, /sessionBlocks:\s*true/, "cordis.patch.yml must contain sessionBlocks: true");
-});
-
-test("fine-tune page includes sessionBlocks on/off row defaulting to on", () => {
-  const { html } = renderSlot(boot(), "settings.section");
-  assert.ok(html.includes(">sessionBlocks<"), "missing sessionBlocks row in fine-tune page");
-  const sessionSection = html.slice(html.indexOf(">sessionBlocks<"));
-  assert.ok(sessionSection.includes(">sessionBlocks.on<"), "missing sessionBlocks.on option");
-  assert.ok(sessionSection.includes(">sessionBlocks.off<"), "missing sessionBlocks.off option");
-  const match = /class="rs-segBtn rs-segBtnOn"[^>]*>([^<]+)</.exec(sessionSection);
-  assert.equal(match?.[1], "sessionBlocks.on", "sessionBlocks default must be on");
-});
-
-test("contrast: terminal session tokens clear 4.5:1 on light code block backgrounds", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const lightBgs = [
-    { name: "paper", hex: "#F2F0E9" },
-    { name: "mist", hex: "#F2F4F7" },
-    { name: "stock", hex: "#F9FAFB" },
-  ];
-  const termTokens = [
-    ["--dsh-rs-term-prompt", tokens["--dsh-rs-term-prompt"]],
-    ["--dsh-rs-term-output", tokens["--dsh-rs-term-output"]],
-  ];
-  for (const [key, value] of termTokens) {
-    for (const bg of lightBgs) {
-      const cr = contrastRatio(value.light, bg.hex);
-      assert.ok(
-        cr >= 4.5,
-        `Token ${key} light (${value.light}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
-      );
-    }
-  }
-});
-
-test("contrast: terminal session tokens clear 4.5:1 on dark code block backgrounds", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const darkBgs = [
-    { name: "soft", hex: "#1F2026" },
-    { name: "stock", hex: "#1B1B1C" },
-  ];
-  const termTokens = [
-    ["--dsh-rs-term-prompt", tokens["--dsh-rs-term-prompt"]],
-    ["--dsh-rs-term-output", tokens["--dsh-rs-term-output"]],
-  ];
-  for (const [key, value] of termTokens) {
-    for (const bg of darkBgs) {
-      const cr = contrastRatio(value.dark, bg.hex);
-      assert.ok(
-        cr >= 4.5,
-        `Token ${key} dark (${value.dark}) on ${bg.name} code block bg (${bg.hex}) has contrast ${cr.toFixed(2)} < 4.5`
-      );
-    }
-  }
-});
-
-test("contrast hierarchy: on paper background, term-output sits between command and comment", () => {
-  const tokens = boot().tokenLayers.at(-1).tokens;
-  const paperBg = "#F2F0E9";
-  const cmdInk = tokens["--dsh-rs-sh-cmd"].light;
-  const outputInk = tokens["--dsh-rs-term-output"].light;
-  const commentInk = tokens["--dsh-rs-sh-comment"].light;
-
-  const crCmd = contrastRatio(cmdInk, paperBg);
-  const crOutput = contrastRatio(outputInk, paperBg);
-  const crComment = contrastRatio(commentInk, paperBg);
-
-  assert.ok(
-    crOutput < crCmd,
-    `term-output contrast (${crOutput.toFixed(2)}) must be lighter than command ink (${crCmd.toFixed(2)})`
+test("sidebar settings tab: orders sections, switches active section and forwards close to renderFactorySlot", () => {
+  const hookRuntime = createHookRuntime();
+  const hookedClient = materialize(registered, hookRuntime.reactHooks);
+  const runtime = createRuntime(
+    {},
+    {
+      sidebarRightTabs: true,
+      settingsSections: [
+        { options: { id: "dsh-ui-mod", order: 17, label: () => "阅读底色" }, module: "dsh-ui-mod" },
+        { options: { id: "general", order: 1, label: "常规" } },
+        { options: { id: "models", order: 10, label: () => "模型" } },
+      ],
+    },
   );
-  assert.ok(
-    crOutput > crComment,
-    `term-output contrast (${crOutput.toFixed(2)}) must be heavier than comment ink (${crComment.toFixed(2)})`
-  );
+  hookedClient.apply(runtime.ctx);
+
+  const entry = runtime.keyedSlots.get("sidebar.right.pane.tab:dsh-ui-mod:settings");
+  const face = entry.options.inject();
+  const factoryCalls = [];
+  let closedCount = 0;
+
+  const mounted = hookRuntime.mount(entry.Component, () => ({
+    t: translate,
+    ...face,
+    tabActions: { close: () => { closedCount += 1; } },
+    renderFactorySlot: (name, props) => {
+      factoryCalls.push({ name, props });
+      return { type: "div", props: { "data-factory-view": props.id }, children: [`view:${props.id}`] };
+    },
+  }));
+
+  const html1 = mounted.html;
+  const idxGeneral = html1.indexOf('data-rs-section-id="general"');
+  const idxModels = html1.indexOf('data-rs-section-id="models"');
+  const idxReading = html1.indexOf('data-rs-section-id="dsh-ui-mod"');
+  assert.ok(idxGeneral >= 0 && idxModels > idxGeneral && idxReading > idxModels, "sections must sort ascending by order");
+  assert.equal(factoryCalls.at(-1).name, "settings.section.view");
+  assert.equal(factoryCalls.at(-1).props.id, "general");
+
+  // Switch to the models section.
+  const modelsBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-section-id"] === "models");
+  assert.ok(modelsBtn);
+  modelsBtn.props.onClick();
+  assert.equal(factoryCalls.at(-1).props.id, "models");
+  assert.ok(mounted.html.includes("view:models"));
+
+  // Invoke close callback passed into settings.section.view.
+  factoryCalls.at(-1).props.close();
+  assert.equal(closedCount, 1);
+  mounted.unmount();
 });
 
-test("terminal session detector: inlined parseTerminalSession handles key regression cases", () => {
-  assert.equal(typeof client.parseTerminalSession, "function", "client must export parseTerminalSession");
+test("sidebar plugins tab: loads, filters, toggles bundle/row, confirms removal and opens inline settings", async () => {
+  const hookRuntime = createHookRuntime();
+  const hookedClient = materialize(registered, hookRuntime.reactHooks);
+  const mock = createMockPluginRemote({ application: "restart-required" });
+  let fullListOpened = 0;
 
-  // 1. User original example: $ bash -c '...' name 'a b' c + 1 line output
-  const userCode = "$ bash -c 'echo \"参数个数=$#; $1 与 $2\"' name 'a b' c\n参数个数=2; a b 与 c";
-  const userParsed = client.parseTerminalSession(userCode, "bash");
-  assert.ok(Array.isArray(userParsed), "user example must be identified as terminal session");
-  assert.equal(userParsed.length, 2);
-  assert.equal(userParsed[0].kind, "command");
-  assert.equal(userParsed[0].prompt, "$ ");
-  assert.equal(userParsed[0].text, "bash -c 'echo \"参数个数=$#; $1 与 $2\"' name 'a b' c");
-  assert.equal(userParsed[1].kind, "output");
-  assert.equal(userParsed[1].prompt, null);
-  assert.equal(userParsed[1].text, "参数个数=2; a b 与 c");
+  const runtime = createRuntime(
+    {},
+    {
+      sidebarRightTabs: true,
+      remote: mock.remote,
+      pluginNavigation: { openList: () => { fullListOpened += 1; } },
+      settingsSections: [
+        { options: { id: "dsh-ui-mod", order: 17, label: () => "阅读底色" }, module: "dsh-ui-mod" },
+      ],
+    },
+  );
+  hookedClient.apply(runtime.ctx);
 
-  // 2. Pure bash script without prompt -> must return null (keep shiki as-is)
-  assert.equal(client.parseTerminalSession("echo 'hello'\nsleep 1", "bash"), null);
-  assert.equal(client.parseTerminalSession("#!/usr/bin/env bash\necho 1", "bash"), null);
+  const entry = runtime.keyedSlots.get("sidebar.right.pane.tab:dsh-ui-mod:plugins");
+  const face = entry.options.inject();
+  const factoryCalls = [];
 
-  // 3. JSON code block -> must return null (untouched)
-  assert.equal(client.parseTerminalSession('{\n  "key": "value"\n}', "json"), null);
+  const mounted = hookRuntime.mount(entry.Component, () => ({
+    t: translate,
+    ...face,
+    renderFactorySlot: (name, props) => {
+      factoryCalls.push({ name, props });
+      return { type: "div", props: { "data-inline-settings": props.id }, children: [`inline:${props.id}`] };
+    },
+  }));
 
-  // 4. Multi-command multi-output session
-  const multiParsed = client.parseTerminalSession("$ echo foo\nfoo\n$ echo bar\nbar", "bash");
-  assert.ok(Array.isArray(multiParsed));
-  assert.equal(multiParsed.length, 4);
-  assert.equal(multiParsed[0].kind, "command");
-  assert.equal(multiParsed[1].kind, "output");
-  assert.equal(multiParsed[2].kind, "command");
-  assert.equal(multiParsed[3].kind, "output");
+  await tick();
+  await tick();
 
-  // 5. Root # session mixed with user prompt ($ sudo -i -> # whoami -> root)
-  const rootParsed = client.parseTerminalSession("$ sudo -i\n# whoami\nroot", "bash");
-  assert.ok(Array.isArray(rootParsed));
-  assert.equal(rootParsed.length, 3);
-  assert.equal(rootParsed[1].kind, "command");
-  assert.equal(rootParsed[1].prompt, "# ");
-  assert.equal(rootParsed[1].text, "whoami");
+  // Default filter is "installed": third-party installed bundle visible, uninstalled official hidden.
+  assert.ok(mounted.html.includes("阅读底色"));
+  assert.ok(!mounted.html.includes("Official Tool"));
 
-  // 6. Pure # comments in bash -> returns null
-  assert.equal(client.parseTerminalSession("# update packages\napt update\nDone", "bash"), null);
+  // Switch to "all" filter: both bundles visible.
+  const allFilterBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-filter"] === "all");
+  assert.ok(allFilterBtn);
+  allFilterBtn.props.onClick();
+  assert.ok(mounted.html.includes("Official Tool"));
 
-  // 7. $HOME variable at line start -> returns null (not a prompt)
-  assert.equal(client.parseTerminalSession("$HOME/bin/my-app --start\nApp started successfully", "bash"), null);
+  // Search narrows list.
+  const searchInput = findElement(mounted.tree, (node) => node.type === "input");
+  assert.ok(searchInput);
+  searchInput.props.onChange({ target: { value: "ui-mod" } });
+  assert.ok(mounted.html.includes("阅读底色"));
+  assert.ok(!mounted.html.includes("Official Tool"));
+  searchInput.props.onChange({ target: { value: "" } });
 
-  // 8. Continuation prompts (> after command)
-  const contParsed = client.parseTerminalSession("$ cat << 'EOF' > test.txt\n> line 1\n> line 2\n> EOF\nDone writing", "bash");
-  assert.ok(Array.isArray(contParsed));
-  assert.equal(contParsed.length, 5);
-  assert.equal(contParsed[1].kind, "command");
-  assert.equal(contParsed[1].prompt, "> ");
-  assert.equal(contParsed[1].text, "line 1");
+  // Open full management page button calls pluginNavigation.openList.
+  const openFullBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-action"] === "open-full");
+  assert.ok(openFullBtn);
+  openFullBtn.props.onClick();
+  assert.equal(fullListOpened, 1);
 
-  // 9. Email quote > in output -> not treated as command continuation
-  const emailParsed = client.parseTerminalSession("$ cat email.txt\nSubject: Hello\n> Quote from previous email\nThanks!", "bash");
-  assert.ok(Array.isArray(emailParsed));
-  assert.equal(emailParsed[2].kind, "output");
-  assert.equal(emailParsed[2].text, "> Quote from previous email");
+  // Toggle bundle switch -> calls setBundleEnabled and shows restart banner.
+  const toggleBundleBtn = findElement(
+    mounted.tree,
+    (node) => node.props?.["data-rs-toggle-bundle"] === "dsh-ui-mod",
+  );
+  assert.ok(toggleBundleBtn);
+  toggleBundleBtn.props.onClick();
+  await tick();
+  await tick();
+  assert.deepEqual(mock.calls.setBundleEnabled, [["dsh-ui-mod", false]]);
+  assert.ok(mounted.html.includes(zhSettings["sidebar.plugins.restartRequired"]));
 
-  // 10. Console language with pure # root commands
-  const consoleParsed = client.parseTerminalSession("# systemctl restart nginx\nJob done.", "console");
-  assert.ok(Array.isArray(consoleParsed));
-  assert.equal(consoleParsed[0].kind, "command");
-  assert.equal(consoleParsed[0].prompt, "# ");
+  // Expand details, toggle row switch -> calls setPluginEnabled.
+  const expandBtn = findElement(
+    mounted.tree,
+    (node) => node.props?.["data-rs-expand-bundle"] === "dsh-ui-mod",
+  );
+  assert.ok(expandBtn);
+  expandBtn.props.onClick();
 
-  // 11. Alternative shell prompts (starship ❯, oh-my-zsh ➜, zsh %)
-  const starship = client.parseTerminalSession("❯ git status\nOn branch main\nnothing to commit", "fish");
-  assert.ok(Array.isArray(starship));
-  assert.equal(starship[0].prompt, "❯ ");
+  const toggleRowBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-toggle-row"] === "entry-rs");
+  assert.ok(toggleRowBtn);
+  toggleRowBtn.props.onClick();
+  await tick();
+  await tick();
+  assert.deepEqual(mock.calls.setPluginEnabled, [["entry-rs", false]]);
 
-  const ohMyZsh = client.parseTerminalSession("➜ uname -a\nLinux dsh-host 6.6.0 x86_64", "zsh");
-  assert.ok(Array.isArray(ohMyZsh));
-  assert.equal(ohMyZsh[0].prompt, "➜ ");
+  // Open inline settings -> renders settings.section.view and closes back to list.
+  const openSettingsBtn = findElement(
+    mounted.tree,
+    (node) => node.props?.["data-rs-open-settings"] === "dsh-ui-mod",
+  );
+  assert.ok(openSettingsBtn);
+  openSettingsBtn.props.onClick();
+  assert.equal(factoryCalls.at(-1).name, "settings.section.view");
+  assert.equal(factoryCalls.at(-1).props.id, "dsh-ui-mod");
+  assert.ok(mounted.html.includes("inline:dsh-ui-mod"));
 
-  const zshClassic = client.parseTerminalSession("% whoami\nalice\n% id\nuid=1001", "zsh");
-  assert.ok(Array.isArray(zshClassic));
-  assert.equal(zshClassic[0].prompt, "% ");
+  const backBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-action"] === "back-to-plugins");
+  assert.ok(backBtn);
+  backBtn.props.onClick();
+  assert.ok(mounted.html.includes('data-rs-sidebar-tab="plugins"'));
 
-  // 12. Single command without output in bash -> returns null
-  assert.equal(client.parseTerminalSession("$ ls", "bash"), null);
+  // Two-step uninstall confirmation -> calls removeBundle only after confirming.
+  const removeBtn = findElement(
+    mounted.tree,
+    (node) => node.props?.["data-rs-remove-bundle"] === "dsh-ui-mod",
+  );
+  assert.ok(removeBtn);
+  removeBtn.props.onClick();
+  assert.equal(mock.calls.removeBundle.length, 0);
+
+  const confirmBtn = findElement(
+    mounted.tree,
+    (node) => node.props?.["data-rs-confirm-remove"] === "dsh-ui-mod",
+  );
+  assert.ok(confirmBtn);
+  confirmBtn.props.onClick();
+  await tick();
+  await tick();
+  assert.deepEqual(mock.calls.removeBundle, ["dsh-ui-mod"]);
+
+  mounted.unmount();
 });

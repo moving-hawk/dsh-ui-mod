@@ -1,0 +1,128 @@
+/**
+ * The single source of truth for the plugin's eight settings.
+ *
+ * `src/host.ts` builds the Host schema from `createConfig`; `tools/build.mjs`
+ * inlines it into `client.js`; the tests compare schema, bundle patch and both
+ * locale files against it. Keep this module dependency-free: `createConfig`
+ * receives Schemastery as an argument so it also runs in the browser bundle.
+ */
+import type {
+  AccentId,
+  ComposerHeightLevel,
+  DarkPreset,
+  FieldOptions,
+  InkLevel,
+  LeadingLevel,
+  LightPreset,
+  ReasoningScrollLevel,
+  SchemaNode,
+  SchemasteryLike,
+  Settings,
+  SettingsField,
+} from "./types.ts";
+
+export const LIGHT_IDS: readonly LightPreset[] = ["mist", "paper", "sage", "stock"];
+export const DARK_IDS: readonly DarkPreset[] = ["soft", "midnight", "dusk", "stock"];
+/** `neutral` is the colourless option: it replaces the old chrome/tint switches. */
+export const ACCENT_IDS: readonly AccentId[] = ["blue", "teal", "emerald", "amber", "plum", "neutral"];
+export const INK_IDS: readonly InkLevel[] = ["soft", "medium", "deep"];
+export const LEADING_IDS: readonly LeadingLevel[] = ["compact", "normal", "loose"];
+export const REASONING_SCROLL_IDS: readonly ReasoningScrollLevel[] = ["off", "compact", "medium", "tall"];
+export const COMPOSER_HEIGHT_IDS: readonly ComposerHeightLevel[] = ["compact", "medium", "default", "tall"];
+
+/** Every field, its accepted values in display order, or `null` for boolean. */
+export const FIELD_OPTIONS: FieldOptions = Object.freeze({
+  light: LIGHT_IDS,
+  dark: DARK_IDS,
+  accent: ACCENT_IDS,
+  ink: INK_IDS,
+  leading: LEADING_IDS,
+  reasoningScroll: REASONING_SCROLL_IDS,
+  composerHeight: COMPOSER_HEIGHT_IDS,
+  subagentModel: null,
+});
+
+export const DEFAULTS: Settings = Object.freeze({
+  light: "mist",
+  dark: "soft",
+  accent: "blue",
+  ink: "soft",
+  leading: "normal",
+  reasoningScroll: "medium",
+  composerHeight: "default",
+  subagentModel: true,
+});
+
+/** Field names in schema order; reset and tests walk this list. */
+export const FIELD_NAMES: readonly SettingsField[] = Object.freeze(Object.keys(DEFAULTS) as SettingsField[]);
+
+/** Unwrap a Schemastery `.volatile()` value; plain config values pass through. */
+function unwrap(value: unknown): unknown {
+  if (value !== null && typeof value === "object" && "get" in value) {
+    const getter = (value as { get?: unknown }).get;
+    if (typeof getter === "function") return (getter as () => unknown)();
+  }
+  return value;
+}
+
+/**
+ * Map the pre-0.6 colour switches onto `accent: "neutral"`.
+ *
+ * `chrome: false` and `tint: "off"` both meant "no colour in the structure".
+ * The mapping only applies when `accent` is absent, so an explicit choice is
+ * never overridden. All other removed fields are ignored silently by
+ * `readSettings` because they are no longer read.
+ */
+function readLegacyAccent(raw: unknown): Settings["accent"] | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  if (unwrap(record.accent) !== undefined) return null;
+  return unwrap(record.chrome) === false || unwrap(record.tint) === "off" ? "neutral" : null;
+}
+
+/** Read one field from a config snapshot, falling back to its default. */
+export function readField<K extends SettingsField>(raw: unknown, field: K): Settings[K] {
+  const source = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>)[field] : undefined;
+  const value = unwrap(source);
+  const allowed = FIELD_OPTIONS[field] as readonly Settings[K][] | null;
+  if (allowed === null) {
+    return (typeof value === "boolean" ? value : DEFAULTS[field]) as Settings[K];
+  }
+  return (allowed.includes(value as Settings[K]) ? value : DEFAULTS[field]) as Settings[K];
+}
+
+/** Resolve a complete, validated settings object from a config snapshot. */
+export function readSettings(raw: unknown): Settings {
+  return {
+    light: readField(raw, "light"),
+    dark: readField(raw, "dark"),
+    accent: readLegacyAccent(raw) ?? readField(raw, "accent"),
+    ink: readField(raw, "ink"),
+    leading: readField(raw, "leading"),
+    reasoningScroll: readField(raw, "reasoningScroll"),
+    composerHeight: readField(raw, "composerHeight"),
+    subagentModel: readField(raw, "subagentModel"),
+  };
+}
+
+/** True when every field still equals its default. */
+export function isDefaultSettings(settings: Settings): boolean {
+  return FIELD_NAMES.every((field) => settings[field] === DEFAULTS[field]);
+}
+
+/** The fields whose current value differs from the default, in schema order. */
+export function changedFields(settings: Settings): SettingsField[] {
+  return FIELD_NAMES.filter((field) => settings[field] !== DEFAULTS[field]);
+}
+
+/** Build the Host-side Schemastery schema; every field is `.volatile()`. */
+export function createConfig(z: SchemasteryLike): unknown {
+  const oneOf = (values: readonly unknown[]): SchemaNode => z.union(values.map((value) => z.const(value)));
+  const shape: Record<string, SchemaNode> = {};
+  for (const field of FIELD_NAMES) {
+    const allowed = FIELD_OPTIONS[field] as readonly unknown[] | null;
+    const base = allowed === null ? z.boolean() : oneOf(allowed);
+    shape[field] = base.default(DEFAULTS[field]).volatile();
+  }
+  return z.object(shape);
+}

@@ -1,0 +1,433 @@
+/**
+ * Client entry: publish the token layer, keep the reasoning-scroll attribute in
+ * sync, and register the Settings entries plus the two read-only session
+ * contributions.
+ *
+ * The build script provides `React`, `storeModule`, `h` and `LOCALE` around this
+ * file, and appends `return api;`.
+ */
+import { DEFAULTS, FIELD_OPTIONS, readSettings, isDefaultSettings, changedFields } from "./schema.ts";
+import { buildTokenMap } from "./palettes.ts";
+import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
+import { installSubagentHoverModels } from "./hover-models.ts";
+import { createComponents } from "./ui.ts";
+import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
+import type {
+  ClientContext,
+  ConfigForm,
+  ConfigSnapshot,
+  CreateElement,
+  FieldValue,
+  LocaleDictionaries,
+  ReactUseEffect,
+  ReactUseState,
+  Settings,
+  SettingsField,
+  StoreState,
+  SubagentInjection,
+  SubagentRoute,
+} from "./types.ts";
+
+// Provided by the generated factory prelude; erased at build time.
+declare const h: CreateElement;
+declare const React: { createElement: CreateElement; useState?: ReactUseState; useEffect?: ReactUseEffect };
+declare const storeModule: { defineStore(spec: unknown): unknown };
+declare const LOCALE: LocaleDictionaries;
+
+const NAMESPACE = "reading-surface";
+const SOURCE = "dsh-ui-mod";
+const LOCALE_NS = "settings.readingSurface";
+const ROW_ORDER = 10.8;
+const SECTION_ORDER = 17;
+
+const ui = createComponents(h, { useState: React.useState, useEffect: React.useEffect });
+const sidebarPanels = createSidebarPanels(h, { useState: React.useState, useEffect: React.useEffect });
+
+type Disposer = () => void;
+
+interface FaceActions {
+  sync(next: StoreState): void;
+  pick(field: string, value: unknown): void;
+}
+
+function createStore(): unknown {
+  return storeModule.defineStore({
+    init: (): StoreState => ({
+      ...DEFAULTS,
+      status: "loading",
+      writable: false,
+      atDefaults: true,
+      revision: -1,
+      notice: null,
+    }),
+    actions: {
+      sync(state: StoreState, next: StoreState): void {
+        Object.assign(state, next);
+      },
+      pick(state: StoreState, field: string, value: unknown): void {
+        if (Object.prototype.hasOwnProperty.call(FIELD_OPTIONS, field)) {
+          (state as unknown as Record<string, unknown>)[field] = value;
+          state.atDefaults = isDefaultSettings(state);
+        }
+      },
+    },
+  });
+}
+
+export const inject = ["slots", "locale", "theme", "configForms"];
+
+export function apply(ctx: ClientContext): void {
+  ctx.effect(() => {
+    const tag = document.createElement("style");
+    tag.dataset.plugin = SOURCE;
+    tag.dataset.pluginCss = `${SOURCE}/surface`;
+    tag.textContent = `${buildSurfaceCss()}\n\n${buildUiCss()}`;
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, "dsh-ui-mod: stylesheet");
+
+  ctx.effect(
+    () => ctx.locale.register(LOCALE_NS, { zh: LOCALE.zh.settings, en: LOCALE.en.settings }),
+    "dsh-ui-mod: dictionaries",
+  );
+  const t = ctx.locale.bind(LOCALE_NS);
+
+  const form: ConfigForm = ctx.configForms.get(NAMESPACE);
+  const store = createStore();
+
+  let current: Settings = readSettings(form.getSnapshot().value);
+  const subagentRoutesBySession = new Map<string, SubagentRoute[]>();
+  const subagentListeners = new Set<() => void>();
+  let lastSubagentEnabled = current.subagentModel === true;
+  let pendingWrites = 0;
+  let layer: Disposer | null = null;
+  let destroyed = false;
+  let notice: string | null = null;
+  let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
+  const faces = new Map<string, FaceActions>();
+
+  const notifySubagentModel = (): void => {
+    const enabled = current.subagentModel === true;
+    if (enabled === lastSubagentEnabled) return;
+    lastSubagentEnabled = enabled;
+    for (const listener of Array.from(subagentListeners)) {
+      try {
+        listener();
+      } catch (error) {
+        console.error("dsh-ui-mod: subagent-model listener failed", error);
+      }
+    }
+  };
+
+  const getSubagentRoutes = (): SubagentRoute[] => {
+    const merged: SubagentRoute[] = [];
+    for (const routes of subagentRoutesBySession.values()) merged.push(...routes);
+    return merged;
+  };
+
+  const setSubagentRoutes = (sessionId: string, entries: SubagentRoute[]): void => {
+    const key = typeof sessionId === "string" && sessionId.length > 0 ? sessionId : "__default__";
+    const normalized = Array.isArray(entries)
+      ? entries.filter((entry): entry is SubagentRoute => Boolean(entry) && typeof entry === "object")
+      : [];
+    if (normalized.length === 0) {
+      subagentRoutesBySession.delete(key);
+    } else {
+      subagentRoutesBySession.set(key, normalized);
+    }
+    hoverDispose?.refresh();
+  };
+
+  /** Read-only injection for session-scope slots (never a store handle). */
+  const injectSubagentModel = (): SubagentInjection => ({
+    getEnabled: () => current.subagentModel === true,
+    subscribeEnabled: (listener: () => void) => {
+      subagentListeners.add(listener);
+      return () => {
+        subagentListeners.delete(listener);
+      };
+    },
+    setSubagentRoutes,
+  });
+
+  const statusOf = (snapshot: ConfigSnapshot): string => snapshot.status ?? "ready";
+  const writableOf = (snapshot: ConfigSnapshot): boolean =>
+    snapshot.writable !== false && statusOf(snapshot) === "ready";
+
+  const storeState = (snapshot: ConfigSnapshot): StoreState => ({
+    ...current,
+    status: statusOf(snapshot),
+    writable: writableOf(snapshot),
+    atDefaults: isDefaultSettings(current),
+    revision: snapshot.revision ?? -1,
+    notice,
+  });
+
+  const syncStore = (snapshot: ConfigSnapshot): void => {
+    if (destroyed) return;
+    notifySubagentModel();
+    const next = storeState(snapshot);
+    for (const face of faces.values()) {
+      try {
+        face.sync(next);
+      } catch (error) {
+        console.error("dsh-ui-mod: store sync failed", error);
+      }
+    }
+  };
+
+  /** The only DOM feature left: read-only model rows in official HoverCards. */
+  const syncHoverModels = (): void => {
+    if (destroyed) return;
+    if (current.subagentModel === true) {
+      if (hoverDispose === null) {
+        hoverDispose = installSubagentHoverModels({
+          getRoutes: getSubagentRoutes,
+          label: () => t("subagentModel.hoverLabel"),
+        });
+      }
+    } else if (hoverDispose !== null) {
+      hoverDispose();
+      hoverDispose = null;
+      subagentRoutesBySession.clear();
+    }
+  };
+
+  const applySurface = (): void => {
+    if (destroyed) return;
+    layer = ctx.theme.overrideTokens(SOURCE, buildTokenMap(current));
+    document.documentElement.setAttribute(ATTR.reasoningScroll, current.reasoningScroll);
+    document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
+    syncHoverModels();
+  };
+
+  const refresh = (force?: boolean): void => {
+    if (destroyed) return;
+    const snapshot = form.getSnapshot();
+    if (force === true || pendingWrites === 0) current = readSettings(snapshot.value);
+    notifySubagentModel();
+    syncStore(snapshot);
+    if (force === true || pendingWrites === 0) applySurface();
+  };
+
+  const publish = (field: string, value: unknown): void => {
+    for (const face of faces.values()) {
+      try {
+        face.pick(field, value);
+      } catch (error) {
+        console.error("dsh-ui-mod: store pick failed", error);
+      }
+    }
+  };
+
+  const commit = (field: SettingsField, value: FieldValue): Promise<unknown> => {
+    pendingWrites += 1;
+    return Promise.resolve()
+      .then(() => {
+        if (destroyed) return { skipped: true };
+        if (!writableOf(form.getSnapshot())) return { skipped: true, reverted: true };
+        return form.set(field, value);
+      })
+      .then(
+        (accepted) => {
+          if (!destroyed) pendingWrites -= 1;
+          return accepted;
+        },
+        (error: unknown) => {
+          if (!destroyed) pendingWrites -= 1;
+          throw error;
+        },
+      );
+  };
+
+  const settle = (accepted: unknown): void => {
+    if (destroyed) return;
+    if (accepted !== null && typeof accepted === "object" && "skipped" in accepted) {
+      if ((accepted as { reverted?: boolean }).reverted === true) refresh(true);
+      return;
+    }
+    if (accepted === false) {
+      notice = "error.write";
+      refresh(true);
+      return;
+    }
+    notice = null;
+    refresh(false);
+  };
+
+  const fail = (error: unknown): void => {
+    if (destroyed) return;
+    notice = "error.write";
+    console.error("dsh-ui-mod: settings write failed; keeping the last accepted value", error);
+    refresh(true);
+  };
+
+  const choose = (field: string, value: unknown): void => {
+    if (destroyed) return;
+    if (!Object.prototype.hasOwnProperty.call(FIELD_OPTIONS, field)) return;
+    const allowed = (FIELD_OPTIONS as Record<string, readonly unknown[] | null>)[field];
+    if (Array.isArray(allowed)) {
+      if (!allowed.includes(value)) return;
+    } else if (typeof value !== "boolean") {
+      return;
+    }
+
+    const snapshot = form.getSnapshot();
+    if (!writableOf(snapshot)) return;
+    if ((current as unknown as Record<string, unknown>)[field] === value) return;
+
+    notice = null;
+    current = { ...current, [field]: value } as Settings;
+    notifySubagentModel();
+    publish(field, value);
+    applySurface();
+    commit(field as SettingsField, value as FieldValue).then(settle, fail);
+  };
+
+  const resetAll = async (): Promise<void> => {
+    if (destroyed) return;
+    if (!writableOf(form.getSnapshot())) return;
+    const fields = changedFields(current);
+    if (fields.length === 0) return;
+
+    notice = null;
+    const next = { ...current } as unknown as Record<string, unknown>;
+    for (const field of fields) {
+      next[field] = DEFAULTS[field];
+      publish(field, DEFAULTS[field]);
+    }
+    current = next as unknown as Settings;
+    notifySubagentModel();
+    applySurface();
+
+    for (const field of fields) {
+      let accepted: unknown;
+      try {
+        accepted = await commit(field, DEFAULTS[field]);
+      } catch (error) {
+        fail(error);
+        return;
+      }
+      if (destroyed) return;
+      if (accepted !== null && typeof accepted === "object" && "skipped" in accepted) {
+        if ((accepted as { reverted?: boolean }).reverted === true) refresh(true);
+        return;
+      }
+      if (accepted === false) {
+        notice = "error.write";
+        refresh(true);
+        return;
+      }
+    }
+    if (!destroyed) {
+      notice = null;
+      refresh(false);
+    }
+  };
+
+  ctx.effect(
+    () => form.subscribe(() => refresh()),
+    "dsh-ui-mod: settings subscription",
+  );
+  refresh(true);
+
+  ctx.effect(
+    () => () => {
+      destroyed = true;
+      if (layer !== null) {
+        layer();
+        layer = null;
+      }
+      if (hoverDispose !== null) {
+        hoverDispose();
+        hoverDispose = null;
+      }
+      subagentRoutesBySession.clear();
+      document.documentElement.removeAttribute(ATTR.reasoningScroll);
+      document.documentElement.removeAttribute(ATTR.composerHeight);
+      faces.clear();
+      subagentListeners.clear();
+    },
+    "dsh-ui-mod: surface teardown",
+  );
+
+  const injectFace =
+    (entryKey: string) =>
+    (actions: FaceActions): { choose: typeof choose; resetAll: typeof resetAll } => {
+      if (!destroyed) {
+        faces.set(entryKey, actions);
+        syncStore(form.getSnapshot());
+      }
+      return { choose, resetAll };
+    };
+
+  ctx.slots.inject("settings.general.item", () =>
+    ctx.slots.register(
+      {
+        name: "settings.general.item",
+        id: SOURCE,
+        order: ROW_ORDER,
+        locale: LOCALE_NS,
+        store,
+        inject: injectFace("settings.general.item"),
+      },
+      ui.QuickRow,
+    ),
+  );
+
+  // Read-only model indicator in the official selector's place.
+  ctx.slots.inject("conversation.input.right", () =>
+    ctx.slots.register(
+      {
+        name: "conversation.input.right",
+        id: SOURCE,
+        order: 100,
+        locale: LOCALE_NS,
+        inject: injectSubagentModel,
+      },
+      ui.SubagentModelBadge,
+    ),
+  );
+
+  // Invisible bridge that publishes routes to the HoverCard observer.
+  ctx.slots.inject("conversation.session.panel.section", () =>
+    ctx.slots.register(
+      {
+        name: "conversation.session.panel.section",
+        id: SOURCE,
+        order: 205,
+        label: () => t("subagentModel.panelTitle"),
+        locale: LOCALE_NS,
+        inject: injectSubagentModel,
+      },
+      ui.SubagentModelBridge,
+    ),
+  );
+
+  ctx.slots.inject("settings.section", () =>
+    ctx.slots.register(
+      {
+        name: "settings.section",
+        id: SOURCE,
+        order: SECTION_ORDER,
+        label: () => t("title"),
+        locale: LOCALE_NS,
+        store,
+        inject: injectFace("settings.section"),
+      },
+      ui.FineTuneSection,
+    ),
+  );
+
+  registerSidebarPanels(ctx, LOCALE_NS, t, sidebarPanels);
+}
+
+/** Contract surface consumed by the Host and the tests. */
+const api = {
+  inject,
+  apply,
+  dictionaries: LOCALE,
+};
+
+// The generated factory appends `return api;` after the concatenated modules.
+void api;

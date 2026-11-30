@@ -1,69 +1,131 @@
 /**
- * Host half of `dsh-reading-surface`.
+ * Host half of `dsh-ui-mod` — GENERATED FILE, do not edit.
  *
- * The Host owns exactly one thing here: the persisted settings schema. Every
- * field is `.volatile()`, which is what lets a value changed in the Settings
- * page take effect without remounting the entry — the Settings form writes the
- * new value and the Client half's `configForms` subscription re-publishes the
- * theme layer on the spot.
+ * Source: src/schema.ts + src/host.ts
+ * Build:  npm run build      Check: node tools/build.mjs --check
  *
- * The entry id in `cordis.patch.yml` (`reading-surface`) is the settings
- * namespace both halves share; renaming one without the other silently loses
- * the persisted values.
+ * Version: 0.6.0
+ *
+ * The generated file is self-contained: only the Schemastery import remains at
+ * runtime, so installing the plugin never requires TypeScript.
  */
 import z from "@deepseek-ai/schemastery";
 
-/** Light surfaces: warm paper, neutral mist, or the shipped white. */
-const LIGHT = ["paper", "mist", "stock"];
-/** Dark surfaces: the softened graphite base, or the shipped near-black. */
-const DARK = ["soft", "stock"];
-/** Body ink levels. `soft` is the reading default; `deep` is the shipped ink. */
-const INK = ["soft", "medium", "deep"];
-/** Heading ink: full strength, or follow the body ink. */
-const HEADING = ["full", "body"];
-/** Markdown emphasis treatment. */
-const EMPHASIS = ["deep", "weight", "stock"];
-/** Markdown line height. */
-const LEADING = ["compact", "normal", "loose"];
+// ── src/schema.ts ────────────────────────────────────────────
 
-const oneOf = (values) => z.union(values.map((value) => z.const(value)));
-
-export const Config = z.object({
-  /** Light-mode page surface. */
-  light: oneOf(LIGHT).default("paper").volatile(),
-  /** Dark-mode page surface. */
-  dark: oneOf(DARK).default("soft").volatile(),
-  /** Body text ink, independent of the surface. */
-  ink: oneOf(INK).default("soft").volatile(),
-  /**
-   * Heading ink.
-   *
-   * Defaults to `full`: a palette that softens body text must not soften the
-   * headings with it, or the document loses its skeleton. `body` exists for
-   * people who want one uniform ink and is never the default.
-   */
-  heading: oneOf(HEADING).default("full").volatile(),
-  /** `strong` treatment inside Markdown. */
-  emphasis: oneOf(EMPHASIS).default("deep").volatile(),
-  /** Markdown line height. */
-  leading: oneOf(LEADING).default("normal").volatile(),
-  /**
-   * Coloured chrome for everything that is neither body text nor a heading:
-   * inline code, blockquote rule, list markers, rules, table borders, the code
-   * block's banner. On by default — the point of the plugin is that the page has
-   * some colour — but a reader who wants a strictly monochrome page can turn it
-   * off without losing the surface or the emphasis fixes.
-   */
-  chrome: z.boolean().default(true).volatile(),
-  /** Bash command line syntax highlighting in terminal blocks. */
-  shellColors: z.boolean().default(true).volatile(),
-  /** Terminal session code block formatting (prompt low contrast, commands highlighted, output muted). */
-  sessionBlocks: z.boolean().default(true).volatile(),
-  /** Alternating table row tint. */
-  zebra: z.boolean().default(true).volatile(),
-  /** Hairline around fenced code blocks. */
-  codeBorder: z.boolean().default(true).volatile(),
+const LIGHT_IDS = ["mist", "paper", "sage", "stock"];
+const DARK_IDS = ["soft", "midnight", "dusk", "stock"];
+/** `neutral` is the colourless option: it replaces the old chrome/tint switches. */
+const ACCENT_IDS = ["blue", "teal", "emerald", "amber", "plum", "neutral"];
+const INK_IDS = ["soft", "medium", "deep"];
+const LEADING_IDS = ["compact", "normal", "loose"];
+const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
+const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
+/** Every field, its accepted values in display order, or `null` for boolean. */
+const FIELD_OPTIONS = Object.freeze({
+    light: LIGHT_IDS,
+    dark: DARK_IDS,
+    accent: ACCENT_IDS,
+    ink: INK_IDS,
+    leading: LEADING_IDS,
+    reasoningScroll: REASONING_SCROLL_IDS,
+    composerHeight: COMPOSER_HEIGHT_IDS,
+    subagentModel: null,
 });
+const DEFAULTS = Object.freeze({
+    light: "mist",
+    dark: "soft",
+    accent: "blue",
+    ink: "soft",
+    leading: "normal",
+    reasoningScroll: "medium",
+    composerHeight: "default",
+    subagentModel: true,
+});
+/** Field names in schema order; reset and tests walk this list. */
+const FIELD_NAMES = Object.freeze(Object.keys(DEFAULTS));
+/** Unwrap a Schemastery `.volatile()` value; plain config values pass through. */
+function unwrap(value) {
+    if (value !== null && typeof value === "object" && "get" in value) {
+        const getter = value.get;
+        if (typeof getter === "function")
+            return getter();
+    }
+    return value;
+}
+/**
+ * Map the pre-0.6 colour switches onto `accent: "neutral"`.
+ *
+ * `chrome: false` and `tint: "off"` both meant "no colour in the structure".
+ * The mapping only applies when `accent` is absent, so an explicit choice is
+ * never overridden. All other removed fields are ignored silently by
+ * `readSettings` because they are no longer read.
+ */
+function readLegacyAccent(raw) {
+    if (raw === null || typeof raw !== "object")
+        return null;
+    const record = raw;
+    if (unwrap(record.accent) !== undefined)
+        return null;
+    return unwrap(record.chrome) === false || unwrap(record.tint) === "off" ? "neutral" : null;
+}
+/** Read one field from a config snapshot, falling back to its default. */
+function readField(raw, field) {
+    const source = raw !== null && typeof raw === "object" ? raw[field] : undefined;
+    const value = unwrap(source);
+    const allowed = FIELD_OPTIONS[field];
+    if (allowed === null) {
+        return (typeof value === "boolean" ? value : DEFAULTS[field]);
+    }
+    return (allowed.includes(value) ? value : DEFAULTS[field]);
+}
+/** Resolve a complete, validated settings object from a config snapshot. */
+function readSettings(raw) {
+    return {
+        light: readField(raw, "light"),
+        dark: readField(raw, "dark"),
+        accent: readLegacyAccent(raw) ?? readField(raw, "accent"),
+        ink: readField(raw, "ink"),
+        leading: readField(raw, "leading"),
+        reasoningScroll: readField(raw, "reasoningScroll"),
+        composerHeight: readField(raw, "composerHeight"),
+        subagentModel: readField(raw, "subagentModel"),
+    };
+}
+/** True when every field still equals its default. */
+function isDefaultSettings(settings) {
+    return FIELD_NAMES.every((field) => settings[field] === DEFAULTS[field]);
+}
+/** The fields whose current value differs from the default, in schema order. */
+function changedFields(settings) {
+    return FIELD_NAMES.filter((field) => settings[field] !== DEFAULTS[field]);
+}
+/** Build the Host-side Schemastery schema; every field is `.volatile()`. */
+function createConfig(z) {
+    const oneOf = (values) => z.union(values.map((value) => z.const(value)));
+    const shape = {};
+    for (const field of FIELD_NAMES) {
+        const allowed = FIELD_OPTIONS[field];
+        const base = allowed === null ? z.boolean() : oneOf(allowed);
+        shape[field] = base.default(DEFAULTS[field]).volatile();
+    }
+    return z.object(shape);
+}
 
+// ── src/host.ts ──────────────────────────────────────────────
+
+/**
+ * Host half of `dsh-ui-mod`.
+ *
+ * The Host owns exactly one thing here: the persisted settings schema. Every
+ * field is `.volatile()`, which lets a Settings change take effect without
+ * remounting the entry. The schema itself lives in `src/schema.ts`, shared
+ * verbatim with the Client build, so the Host, the bundle patch and the
+ * Settings page cannot drift.
+ *
+ * `tools/build.mjs` transpiles this file and `schema.ts` into a self-contained
+ * root `index.js`; only the Schemastery import remains at runtime.
+ */
+export const Config = createConfig(z);
 /** No host-side services are needed; the schema is the whole Host half. */
-export function apply() {}
+export function apply() { }
