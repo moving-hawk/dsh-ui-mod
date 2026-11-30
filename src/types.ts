@@ -148,19 +148,10 @@ export interface ConfigForm {
   set(field: SettingsField, value: FieldValue): Promise<unknown>;
 }
 
-export type LocalizedText = string | Readonly<Record<string, string | undefined>>;
-
-export interface LocaleSnapshotLike {
-  active?: string;
-}
-
 export interface LocaleService {
   register(namespace: string, dictionaries: { zh: Record<string, string>; en: Record<string, string> }): () => void;
   bind(namespace: string): (key: string) => string;
   subscribe?(listener: () => void): () => void;
-  getLocale?(): LocaleSnapshotLike;
-  getSnapshot?(): LocaleSnapshotLike;
-  resolveText?(text: LocalizedText): string;
 }
 
 export interface ThemeService {
@@ -174,8 +165,6 @@ export interface StoredSlotEntry {
     order?: number;
     label?: string | (() => string);
   };
-  module?: string;
-  registrant?: string;
 }
 
 export interface SlotOptions {
@@ -238,102 +227,6 @@ export type RenderFactorySlot = (
   options?: Record<string, unknown>,
 ) => unknown;
 
-export interface PluginLocalizedMetaLike {
-  readonly title?: LocalizedText;
-  readonly displayName?: LocalizedText;
-  readonly name?: LocalizedText;
-  readonly description?: LocalizedText;
-  readonly icon?: string;
-  readonly error?: string;
-}
-
-export interface ManagementErrorLike {
-  readonly code: string;
-  readonly diagnostic?: string;
-}
-
-export interface BundleRowInfoLike {
-  readonly rowId: string;
-  readonly moduleName: string;
-  readonly meta?: PluginLocalizedMetaLike;
-  readonly entryId?: string;
-}
-
-export interface BundleInfoLike {
-  readonly name: string;
-  readonly official?: boolean;
-  readonly availability?: string;
-  readonly version?: string;
-  readonly meta?: PluginLocalizedMetaLike;
-  readonly description?: string;
-  readonly listedByDefault?: boolean;
-  readonly enabled: boolean;
-  readonly installed?: boolean;
-  readonly optional?: boolean;
-  readonly removable?: boolean;
-  readonly readOnlyReason?: string;
-  readonly error?: ManagementErrorLike | string;
-  readonly rows?: readonly BundleRowInfoLike[];
-  readonly overrides?: readonly string[];
-}
-
-export interface PluginInfoLike {
-  readonly entryId: string;
-  readonly moduleName: string;
-  readonly meta?: PluginLocalizedMetaLike;
-  readonly enabled: boolean;
-  readonly fiberPhase?: string | null;
-  readonly diagnostic?: string;
-  readonly patchId?: string;
-  readonly readOnlyReason?: string;
-}
-
-export interface PluginInventorySnapshotLike {
-  readonly managementAvailable?: boolean;
-  readonly entries?: readonly PluginInfoLike[];
-}
-
-export interface ChangeResultLike {
-  readonly changed?: boolean;
-  readonly application?: string;
-  readonly restartReason?: string;
-  readonly restartRequired?: boolean;
-  readonly error?: ManagementErrorLike | string;
-}
-
-export interface RemoteFailureLike {
-  readonly message?: string;
-  readonly code?: string;
-}
-
-export type RemoteResultLike<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error?: RemoteFailureLike | string }
-  | T;
-
-export interface RemotePluginManagerService {
-  listBundles(): Promise<RemoteResultLike<readonly BundleInfoLike[]>>;
-  listPlugins(): Promise<RemoteResultLike<readonly PluginInfoLike[]>>;
-  setBundleEnabled(name: string, enabled: boolean): Promise<RemoteResultLike<ChangeResultLike>>;
-  setPluginEnabled(entryId: string, enabled: boolean): Promise<RemoteResultLike<ChangeResultLike>>;
-  removeBundle(name: string): Promise<RemoteResultLike<ChangeResultLike>>;
-}
-
-export interface RemotePluginInventoryService {
-  list(): Promise<RemoteResultLike<PluginInventorySnapshotLike>>;
-}
-
-export interface RemoteService {
-  pluginManager?: RemotePluginManagerService;
-  pluginInventory?: RemotePluginInventoryService;
-  $on?(event: string, listener: () => void): (() => void) | void;
-}
-
-export interface PluginNavigationService {
-  openList?(): void;
-  openBundle?(packageName: string): void;
-}
-
 export interface ClientContext {
   effect(effect: () => unknown, label?: string): unknown;
   locale: LocaleService;
@@ -341,11 +234,7 @@ export interface ClientContext {
   configForms: { get(namespace: string): ConfigForm };
   slots: SlotsService;
   inject?(deps: readonly string[], callback: (subCtx: ClientContext) => void): unknown;
-  on?(event: string, listener: () => void): (() => void) | void;
-  get?<T = unknown>(name: string): T | undefined;
   sidebarRightTabs?: SidebarRightTabsService;
-  remote?: RemoteService;
-  pluginNavigation?: PluginNavigationService;
 }
 
 // ── UI ──────────────────────────────────────────────────────────────────────
@@ -376,9 +265,7 @@ export interface ComponentHooks {
 
 export interface SidebarPanels {
   SettingsTabIcon: ComponentFn;
-  PluginsTabIcon: ComponentFn;
   SidebarSettingsTab: ComponentFn;
-  SidebarPluginsTab: ComponentFn;
 }
 
 /** Read-only subscription handed to session-scope slots instead of a store. */

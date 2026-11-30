@@ -1,6 +1,6 @@
 # dsh-ui-mod
 
-`dsh-ui-mod` 为 DeepSeek Harness（DSH）Web 界面提供一套顺势而为的阅读底色与右侧栏扩展：基于官方 design token 的四层景深、8 种表面、6 种点缀色（含素雅无色）、可调思考链滚轴、输入框滚轴高度、子代理模型只读显示，以及右侧 Sidebar「设置」与「插件」Tab。
+`dsh-ui-mod` 为 DeepSeek Harness（DSH）Web 界面提供一套顺势而为的阅读底色与右侧栏扩展：基于官方 design token 的四层景深、8 种表面、6 种点缀色（含素雅无色）、可调思考链滚轴、输入框滚轴高度、子代理模型只读显示，以及右侧 Sidebar「设置」Tab。
 
 ## 核心特性
 

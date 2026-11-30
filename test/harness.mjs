@@ -199,10 +199,7 @@ export function createRuntime(overrides = {}, options = {}) {
   const effects = [];
   const slotListeners = new Map();
   const localeListeners = new Set();
-  const remoteListeners = new Map();
-  const ctxListeners = new Map();
   const settingsSections = Array.isArray(options.settingsSections) ? [...options.settingsSections] : [];
-  let localeActive = options.localeActive ?? "zh";
   /** Slot scopes mirror DSH `SlotCore`: settings are root, session panels and right-sidebar tabs are session. */
   const slotScope = (name) =>
     name.startsWith("conversation.") || name.startsWith("sidebar.right.") ? "session" : "root";
@@ -263,31 +260,8 @@ export function createRuntime(overrides = {}, options = {}) {
         }
       : options.sidebarRightTabs || undefined;
 
-  const remoteService = options.remote
-    ? {
-        ...options.remote,
-        $on:
-          typeof options.remote.$on === "function"
-            ? options.remote.$on
-            : (event, fn) => {
-                let set = remoteListeners.get(event);
-                if (!set) {
-                  set = new Set();
-                  remoteListeners.set(event, set);
-                }
-                set.add(fn);
-                return () => {
-                  set.delete(fn);
-                };
-              },
-      }
-    : undefined;
-
   const hasService = (dep) => {
     if (dep === "sidebarRightTabs") return sidebarRightTabsService !== undefined;
-    if (dep === "remote") return remoteService !== undefined;
-    if (dep === "remote.pluginManager") return remoteService?.pluginManager !== undefined;
-    if (dep === "remote.pluginInventory") return remoteService?.pluginInventory !== undefined;
     return false;
   };
 
@@ -300,7 +274,6 @@ export function createRuntime(overrides = {}, options = {}) {
     locale: {
       register: () => () => {},
       bind: (ns) => (key) => `${ns}:${key}`,
-      getLocale: () => ({ active: localeActive }),
       subscribe: (fn) => {
         localeListeners.add(fn);
         return () => {
@@ -360,25 +333,9 @@ export function createRuntime(overrides = {}, options = {}) {
         };
       },
     },
-    on: (event, fn) => {
-      let set = ctxListeners.get(event);
-      if (!set) {
-        set = new Set();
-        ctxListeners.set(event, set);
-      }
-      set.add(fn);
-      return () => {
-        set.delete(fn);
-      };
-    },
-    get: (name) => {
-      if (name === "pluginNavigation") return options.pluginNavigation;
-      return undefined;
-    },
-    ...(sidebarRightTabsService !== undefined ? { sidebarRightTabs: sidebarRightTabsService } : {}),
-    ...(remoteService !== undefined ? { remote: remoteService } : {}),
-    ...(options.sidebarRightTabs || options.remote
+    ...(sidebarRightTabsService !== undefined
       ? {
+          sidebarRightTabs: sidebarRightTabsService,
           inject: (deps, callback) => {
             if (deps.every(hasService)) callback(ctx);
           },
@@ -403,18 +360,8 @@ export function createRuntime(overrides = {}, options = {}) {
     status,
     writable,
     notify: () => listener?.(),
-    setLocaleActive: (next) => {
-      localeActive = next;
-      for (const fn of localeListeners) fn();
-    },
     emitSlot: (name) => {
       for (const fn of slotListeners.get(name) ?? []) fn();
-    },
-    emitRemote: (event) => {
-      for (const fn of remoteListeners.get(event) ?? []) fn();
-    },
-    emitCtx: (event) => {
-      for (const fn of ctxListeners.get(event) ?? []) fn();
     },
   };
 }

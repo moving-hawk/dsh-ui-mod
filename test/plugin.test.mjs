@@ -888,80 +888,8 @@ test("palette: swatches cover every option and accents are distinct", () => {
   assert.equal(new Set(Object.values(ACCENT_SWATCHES)).size, ACCENT_IDS.length);
 });
 
-// ── Right-sidebar Settings & Plugins tabs ───────────────────────────────────
-function createMockPluginRemote(initialState = {}) {
-  const bundles = initialState.bundles ?? [
-    {
-      name: "dsh-ui-mod",
-      version: "0.6.0",
-      official: false,
-      installed: true,
-      enabled: true,
-      removable: true,
-      meta: { displayName: { zh: "阅读底色", en: "Reading surface" }, description: { zh: "柔和阅读底色", en: "Soft surface" } },
-      rows: [
-        { rowId: "row-rs", moduleName: "dsh-ui-mod", entryId: "entry-rs" },
-      ],
-    },
-    {
-      name: "@deepseek-ai/dsh-official-tool",
-      version: "1.0.0",
-      official: true,
-      installed: false,
-      enabled: false,
-      removable: false,
-      meta: { name: "Official Tool" },
-      rows: [
-        { rowId: "row-off", moduleName: "@deepseek-ai/dsh-official-tool", entryId: "entry-off" },
-      ],
-    },
-  ];
-  const plugins = initialState.plugins ?? [
-    { entryId: "entry-rs", moduleName: "dsh-ui-mod", enabled: true, fiberPhase: "active" },
-    { entryId: "entry-off", moduleName: "@deepseek-ai/dsh-official-tool", enabled: false, fiberPhase: null, readOnlyReason: "management-required" },
-  ];
-  const calls = {
-    setBundleEnabled: [],
-    setPluginEnabled: [],
-    removeBundle: [],
-  };
-
-  return {
-    calls,
-    remote: {
-      pluginInventory: {
-        list: async () => ({
-          ok: true,
-          value: { managementAvailable: initialState.managementAvailable ?? true, entries: plugins },
-        }),
-      },
-      pluginManager: {
-        listBundles: async () => ({ ok: true, value: bundles.map((b) => ({ ...b })) }),
-        listPlugins: async () => ({ ok: true, value: plugins.map((p) => ({ ...p })) }),
-        setBundleEnabled: async (name, enabled) => {
-          calls.setBundleEnabled.push([name, enabled]);
-          const target = bundles.find((b) => b.name === name);
-          if (target) target.enabled = enabled;
-          return { ok: true, value: { changed: true, application: initialState.application ?? "applied" } };
-        },
-        setPluginEnabled: async (entryId, enabled) => {
-          calls.setPluginEnabled.push([entryId, enabled]);
-          const target = plugins.find((p) => p.entryId === entryId);
-          if (target) target.enabled = enabled;
-          return { ok: true, value: { changed: true, application: "applied" } };
-        },
-        removeBundle: async (name) => {
-          calls.removeBundle.push(name);
-          const idx = bundles.findIndex((b) => b.name === name);
-          if (idx >= 0) bundles.splice(idx, 1);
-          return { ok: true, value: { changed: true, application: "applied" } };
-        },
-      },
-    },
-  };
-}
-
-test("sidebar tabs: boots cleanly without sidebarRightTabs (regression guard)", () => {
+// ── Right-sidebar Settings tab ──────────────────────────────────────────────
+test("sidebar tab: boots cleanly without sidebarRightTabs (regression guard)", () => {
   const runtime = boot();
   assert.equal(runtime.sidebarTabs.size, 0);
   assert.equal(runtime.keyedSlots.size, 0);
@@ -973,28 +901,18 @@ test("sidebar tabs: boots cleanly without sidebarRightTabs (regression guard)", 
   ]);
 });
 
-test("sidebar tabs: registers both tabs, guides and cleans up on teardown without sharing root store", () => {
-  const { remote } = createMockPluginRemote();
-  const runtime = boot({}, { sidebarRightTabs: true, remote });
+test("sidebar tab: registers settings tab and guide, cleans up on teardown without sharing root store", () => {
+  const runtime = boot({}, { sidebarRightTabs: true });
 
-  assert.deepEqual([...runtime.sidebarTabs.keys()].sort(), [
-    "dsh-ui-mod:plugins",
-    "dsh-ui-mod:settings",
-  ]);
+  assert.deepEqual([...runtime.sidebarTabs.keys()], ["dsh-ui-mod:settings"]);
   const settingsTab = runtime.sidebarTabs.get("dsh-ui-mod:settings");
-  const pluginsTab = runtime.sidebarTabs.get("dsh-ui-mod:plugins");
   assert.equal(settingsTab.kind, "reading-surface-settings");
   assert.equal(settingsTab.priority, "extension");
   assert.equal(settingsTab.guide[0].order, 80);
-  assert.equal(pluginsTab.kind, "reading-surface-plugins");
-  assert.equal(pluginsTab.priority, "extension");
-  assert.equal(pluginsTab.guide[0].order, 81);
 
   const settingsSlot = runtime.keyedSlots.get("sidebar.right.pane.tab:dsh-ui-mod:settings");
-  const pluginsSlot = runtime.keyedSlots.get("sidebar.right.pane.tab:dsh-ui-mod:plugins");
-  assert.ok(settingsSlot && pluginsSlot);
+  assert.ok(settingsSlot);
   assert.equal(settingsSlot.options.store, undefined, "session-scope sidebar tab must never share root store");
-  assert.equal(pluginsSlot.options.store, undefined, "session-scope sidebar tab must never share root store");
   assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
 
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
@@ -1010,7 +928,7 @@ test("sidebar settings tab: orders sections, switches active section and forward
     {
       sidebarRightTabs: true,
       settingsSections: [
-        { options: { id: "dsh-ui-mod", order: 17, label: () => "阅读底色" }, module: "dsh-ui-mod" },
+        { options: { id: "dsh-ui-mod", order: 17, label: () => "阅读底色" } },
         { options: { id: "general", order: 1, label: "常规" } },
         { options: { id: "models", order: 10, label: () => "模型" } },
       ],
@@ -1051,129 +969,5 @@ test("sidebar settings tab: orders sections, switches active section and forward
   // Invoke close callback passed into settings.section.view.
   factoryCalls.at(-1).props.close();
   assert.equal(closedCount, 1);
-  mounted.unmount();
-});
-
-test("sidebar plugins tab: loads, filters, toggles bundle/row, confirms removal and opens inline settings", async () => {
-  const hookRuntime = createHookRuntime();
-  const hookedClient = materialize(registered, hookRuntime.reactHooks);
-  const mock = createMockPluginRemote({ application: "restart-required" });
-  let fullListOpened = 0;
-
-  const runtime = createRuntime(
-    {},
-    {
-      sidebarRightTabs: true,
-      remote: mock.remote,
-      pluginNavigation: { openList: () => { fullListOpened += 1; } },
-      settingsSections: [
-        { options: { id: "dsh-ui-mod", order: 17, label: () => "阅读底色" }, module: "dsh-ui-mod" },
-      ],
-    },
-  );
-  hookedClient.apply(runtime.ctx);
-
-  const entry = runtime.keyedSlots.get("sidebar.right.pane.tab:dsh-ui-mod:plugins");
-  const face = entry.options.inject();
-  const factoryCalls = [];
-
-  const mounted = hookRuntime.mount(entry.Component, () => ({
-    t: translate,
-    ...face,
-    renderFactorySlot: (name, props) => {
-      factoryCalls.push({ name, props });
-      return { type: "div", props: { "data-inline-settings": props.id }, children: [`inline:${props.id}`] };
-    },
-  }));
-
-  await tick();
-  await tick();
-
-  // Default filter is "installed": third-party installed bundle visible, uninstalled official hidden.
-  assert.ok(mounted.html.includes("阅读底色"));
-  assert.ok(!mounted.html.includes("Official Tool"));
-
-  // Switch to "all" filter: both bundles visible.
-  const allFilterBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-filter"] === "all");
-  assert.ok(allFilterBtn);
-  allFilterBtn.props.onClick();
-  assert.ok(mounted.html.includes("Official Tool"));
-
-  // Search narrows list.
-  const searchInput = findElement(mounted.tree, (node) => node.type === "input");
-  assert.ok(searchInput);
-  searchInput.props.onChange({ target: { value: "ui-mod" } });
-  assert.ok(mounted.html.includes("阅读底色"));
-  assert.ok(!mounted.html.includes("Official Tool"));
-  searchInput.props.onChange({ target: { value: "" } });
-
-  // Open full management page button calls pluginNavigation.openList.
-  const openFullBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-action"] === "open-full");
-  assert.ok(openFullBtn);
-  openFullBtn.props.onClick();
-  assert.equal(fullListOpened, 1);
-
-  // Toggle bundle switch -> calls setBundleEnabled and shows restart banner.
-  const toggleBundleBtn = findElement(
-    mounted.tree,
-    (node) => node.props?.["data-rs-toggle-bundle"] === "dsh-ui-mod",
-  );
-  assert.ok(toggleBundleBtn);
-  toggleBundleBtn.props.onClick();
-  await tick();
-  await tick();
-  assert.deepEqual(mock.calls.setBundleEnabled, [["dsh-ui-mod", false]]);
-  assert.ok(mounted.html.includes(zhSettings["sidebar.plugins.restartRequired"]));
-
-  // Expand details, toggle row switch -> calls setPluginEnabled.
-  const expandBtn = findElement(
-    mounted.tree,
-    (node) => node.props?.["data-rs-expand-bundle"] === "dsh-ui-mod",
-  );
-  assert.ok(expandBtn);
-  expandBtn.props.onClick();
-
-  const toggleRowBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-toggle-row"] === "entry-rs");
-  assert.ok(toggleRowBtn);
-  toggleRowBtn.props.onClick();
-  await tick();
-  await tick();
-  assert.deepEqual(mock.calls.setPluginEnabled, [["entry-rs", false]]);
-
-  // Open inline settings -> renders settings.section.view and closes back to list.
-  const openSettingsBtn = findElement(
-    mounted.tree,
-    (node) => node.props?.["data-rs-open-settings"] === "dsh-ui-mod",
-  );
-  assert.ok(openSettingsBtn);
-  openSettingsBtn.props.onClick();
-  assert.equal(factoryCalls.at(-1).name, "settings.section.view");
-  assert.equal(factoryCalls.at(-1).props.id, "dsh-ui-mod");
-  assert.ok(mounted.html.includes("inline:dsh-ui-mod"));
-
-  const backBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-action"] === "back-to-plugins");
-  assert.ok(backBtn);
-  backBtn.props.onClick();
-  assert.ok(mounted.html.includes('data-rs-sidebar-tab="plugins"'));
-
-  // Two-step uninstall confirmation -> calls removeBundle only after confirming.
-  const removeBtn = findElement(
-    mounted.tree,
-    (node) => node.props?.["data-rs-remove-bundle"] === "dsh-ui-mod",
-  );
-  assert.ok(removeBtn);
-  removeBtn.props.onClick();
-  assert.equal(mock.calls.removeBundle.length, 0);
-
-  const confirmBtn = findElement(
-    mounted.tree,
-    (node) => node.props?.["data-rs-confirm-remove"] === "dsh-ui-mod",
-  );
-  assert.ok(confirmBtn);
-  confirmBtn.props.onClick();
-  await tick();
-  await tick();
-  assert.deepEqual(mock.calls.removeBundle, ["dsh-ui-mod"]);
-
   mounted.unmount();
 });

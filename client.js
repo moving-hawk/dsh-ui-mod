@@ -96,34 +96,6 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "不限高",
           "reasoningScroll.tall": "宽松",
           "reset": "恢复默认",
-          "sidebar.plugins.backToList": "返回插件列表",
-          "sidebar.plugins.cancel": "取消",
-          "sidebar.plugins.collapse": "收起",
-          "sidebar.plugins.confirmRemove": "确认卸载",
-          "sidebar.plugins.desc": "在右侧栏管理已安装插件、启停状态与快捷设置",
-          "sidebar.plugins.details": "详情",
-          "sidebar.plugins.disabled": "已停用",
-          "sidebar.plugins.dismiss": "关闭提示",
-          "sidebar.plugins.empty": "没有匹配的插件",
-          "sidebar.plugins.enabled": "已启用",
-          "sidebar.plugins.filterAll": "全部",
-          "sidebar.plugins.filterInstalled": "已安装",
-          "sidebar.plugins.loadFailed": "加载插件列表失败",
-          "sidebar.plugins.loading": "正在加载插件列表…",
-          "sidebar.plugins.noRows": "该插件包没有可单独控制的条目",
-          "sidebar.plugins.official": "官方",
-          "sidebar.plugins.opFailed": "操作失败",
-          "sidebar.plugins.openFull": "完整管理页",
-          "sidebar.plugins.readOnly": "只读",
-          "sidebar.plugins.refresh": "刷新",
-          "sidebar.plugins.remove": "卸载",
-          "sidebar.plugins.restartRequired": "改动已保存，重启 DSH 后生效",
-          "sidebar.plugins.rowsTitle": "包含插件",
-          "sidebar.plugins.searchPlaceholder": "搜索插件名称或包名…",
-          "sidebar.plugins.settings": "设置",
-          "sidebar.plugins.thirdParty": "第三方",
-          "sidebar.plugins.title": "插件",
-          "sidebar.plugins.unavailable": "当前环境未开启插件管理功能",
           "sidebar.settings.desc": "在右侧栏调整 DSH 全部设置，对照当前对话即时生效",
           "sidebar.settings.empty": "暂无可用的设置分组",
           "sidebar.settings.navLabel": "设置分组",
@@ -208,34 +180,6 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "Off",
           "reasoningScroll.tall": "Tall",
           "reset": "Reset to defaults",
-          "sidebar.plugins.backToList": "Back to plugins",
-          "sidebar.plugins.cancel": "Cancel",
-          "sidebar.plugins.collapse": "Collapse",
-          "sidebar.plugins.confirmRemove": "Confirm uninstall",
-          "sidebar.plugins.desc": "Manage installed plugins, enablement and quick settings in the right sidebar",
-          "sidebar.plugins.details": "Details",
-          "sidebar.plugins.disabled": "Disabled",
-          "sidebar.plugins.dismiss": "Dismiss",
-          "sidebar.plugins.empty": "No matching plugins",
-          "sidebar.plugins.enabled": "Enabled",
-          "sidebar.plugins.filterAll": "All",
-          "sidebar.plugins.filterInstalled": "Installed",
-          "sidebar.plugins.loadFailed": "Failed to load plugins",
-          "sidebar.plugins.loading": "Loading plugins…",
-          "sidebar.plugins.noRows": "No individual entries in this bundle",
-          "sidebar.plugins.official": "Official",
-          "sidebar.plugins.opFailed": "Operation failed",
-          "sidebar.plugins.openFull": "Full page",
-          "sidebar.plugins.readOnly": "Read-only",
-          "sidebar.plugins.refresh": "Refresh",
-          "sidebar.plugins.remove": "Uninstall",
-          "sidebar.plugins.restartRequired": "Changes saved; restart DSH to take effect",
-          "sidebar.plugins.rowsTitle": "Plugin entries",
-          "sidebar.plugins.searchPlaceholder": "Search plugins by name or package…",
-          "sidebar.plugins.settings": "Settings",
-          "sidebar.plugins.thirdParty": "Third-party",
-          "sidebar.plugins.title": "Plugins",
-          "sidebar.plugins.unavailable": "Plugin management is not available in this environment",
           "sidebar.settings.desc": "Adjust all DSH settings in the right sidebar alongside the current conversation",
           "sidebar.settings.empty": "No settings sections available",
           "sidebar.settings.navLabel": "Settings sections",
@@ -1005,47 +949,13 @@ window.__ModuleLoader__.load({
         previewBody: "rs-previewBody",
         previewLink: "rs-previewLink",
     });
-    /** Class names for the right-sidebar Settings and Plugins panels. */
+    /** Class names for the right-sidebar Settings panel. */
     const SB_CLASS = Object.freeze({
         root: "rs-sb-root",
         nav: "rs-sb-nav",
         navBtn: "rs-sb-navBtn",
         navBtnOn: "rs-sb-navBtnOn",
         body: "rs-sb-body",
-        toolbar: "rs-sb-toolbar",
-        toolbarRow: "rs-sb-toolbarRow",
-        search: "rs-sb-search",
-        filterGroup: "rs-sb-filterGroup",
-        btn: "rs-sb-btn",
-        btnOn: "rs-sb-btnOn",
-        btnDanger: "rs-sb-btnDanger",
-        banner: "rs-sb-banner",
-        bannerError: "rs-sb-bannerError",
-        bannerText: "rs-sb-bannerText",
-        bannerClose: "rs-sb-bannerClose",
-        list: "rs-sb-list",
-        card: "rs-sb-card",
-        cardHead: "rs-sb-cardHead",
-        cardInfo: "rs-sb-cardInfo",
-        cardTitleRow: "rs-sb-cardTitleRow",
-        cardTitle: "rs-sb-cardTitle",
-        cardMeta: "rs-sb-cardMeta",
-        cardDesc: "rs-sb-cardDesc",
-        cardActions: "rs-sb-cardActions",
-        badge: "rs-sb-badge",
-        badgeOfficial: "rs-sb-badgeOfficial",
-        badgeError: "rs-sb-badgeError",
-        diag: "rs-sb-diag",
-        details: "rs-sb-details",
-        detailsTitle: "rs-sb-detailsTitle",
-        detailsActions: "rs-sb-detailsActions",
-        rowList: "rs-sb-rowList",
-        row: "rs-sb-row",
-        rowInfo: "rs-sb-rowInfo",
-        rowName: "rs-sb-rowName",
-        rowPhase: "rs-sb-rowPhase",
-        inlineHead: "rs-sb-inlineHead",
-        inlineTitle: "rs-sb-inlineTitle",
         empty: "rs-sb-empty",
     });
     /** One CSS rule block, indented for a readable generated stylesheet. */
@@ -1358,7 +1268,7 @@ window.__ModuleLoader__.load({
         for (const [name, hex] of Object.entries(DARK_SWATCHES)) {
             blocks.push(rule(`.${CLASS.dot}-dark-${name}`, `  background: ${hex};`));
         }
-        // ── Right-sidebar Settings & Plugins panels ─────────────────────────────
+        // ── Right-sidebar Settings panel ────────────────────────────────────────
         blocks.push(rule(`.${SB_CLASS.root}`, [
             "  display: flex;",
             "  flex-direction: column;",
@@ -1400,142 +1310,14 @@ window.__ModuleLoader__.load({
             "  border-color: var(--dsw-alias-border-l3);",
             "  color: var(--dsw-alias-label-primary);",
             "  font-weight: 600;",
-        ].join("\n")), rule(`.${SB_CLASS.body}`, [
+        ].join("\n")), rule(`.${SB_CLASS.navBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 2px;"), rule(`.${SB_CLASS.body}`, [
             "  flex: 1;",
             "  min-width: 0;",
             "  min-height: 0;",
             "  overflow-y: auto;",
             "  padding: 12px 14px;",
             "  box-sizing: border-box;",
-        ].join("\n")), rule(`.${SB_CLASS.toolbar}`, [
-            "  display: flex;",
-            "  flex-direction: column;",
-            "  gap: 8px;",
-            "  flex: none;",
-            "  padding: 10px 12px;",
-            "  border-bottom: .5px solid var(--dsw-alias-border-l2);",
-            "  background: var(--dsw-alias-bg-layer-1);",
-        ].join("\n")), rule(`.${SB_CLASS.toolbarRow}`, "  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;"), rule(`.${SB_CLASS.search}`, [
-            "  flex: 1 1 140px;",
-            "  min-width: 0;",
-            "  height: 28px;",
-            "  padding: 0 10px;",
-            "  box-sizing: border-box;",
-            "  border: .5px solid var(--dsw-alias-border-l2);",
-            "  border-radius: var(--dsw-radius-sm);",
-            "  background: var(--dsw-alias-bg-module-platform);",
-            "  color: var(--dsw-alias-label-primary);",
-            "  font: inherit;",
-            "  font-size: 12px;",
-            "  line-height: 18px;",
-        ].join("\n")), rule(`.${SB_CLASS.search}::placeholder`, "  color: var(--dsw-alias-label-caption);"), rule(`.${SB_CLASS.filterGroup}`, [
-            "  display: inline-flex;",
-            "  align-items: center;",
-            "  gap: 2px;",
-            "  padding: 2px;",
-            "  border-radius: var(--dsw-radius-sm);",
-            "  background: var(--dsw-alias-bg-module-platform);",
-        ].join("\n")), rule(`.${SB_CLASS.btn}`, [
-            "  appearance: none;",
-            "  display: inline-flex;",
-            "  align-items: center;",
-            "  justify-content: center;",
-            "  gap: 4px;",
-            "  box-sizing: border-box;",
-            "  padding: 4px 9px;",
-            "  border: .5px solid var(--dsw-alias-border-l2);",
-            "  border-radius: var(--dsw-radius-sm);",
-            "  background: transparent;",
-            "  color: var(--dsw-alias-label-secondary);",
-            "  font: inherit;",
-            "  font-size: 12px;",
-            "  line-height: 18px;",
-            "  white-space: nowrap;",
-            "  cursor: pointer;",
-            "  transition: background .15s, color .15s, border-color .15s;",
-        ].join("\n")), rule(`.${SB_CLASS.btn}:hover:not(:disabled)`, "  background: var(--dsw-alias-interactive-bg-hover);\n  border-color: var(--dsw-alias-border-l3);\n  color: var(--dsw-alias-label-primary);"), rule(`.${SB_CLASS.btn}:disabled`, "  opacity: .5;\n  cursor: not-allowed;"), rule(`.${SB_CLASS.btnOn}`, [
-            "  background: var(--dsw-alias-bg-layer-2);",
-            "  border-color: var(--dsw-alias-border-l3);",
-            "  color: var(--dsw-alias-label-primary);",
-            "  font-weight: 600;",
-        ].join("\n")), rule(`.${SB_CLASS.btnDanger}`, "  border-color: var(--dsw-alias-state-error-primary, #d93025);\n  color: var(--dsw-alias-state-error-primary, #d93025);"), rule(`.${SB_CLASS.navBtn}:focus-visible,\n.${SB_CLASS.btn}:focus-visible,\n.${SB_CLASS.search}:focus-visible,\n.${SB_CLASS.bannerClose}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 2px;"), rule(`.${SB_CLASS.banner}`, [
-            "  display: flex;",
-            "  align-items: center;",
-            "  justify-content: space-between;",
-            "  gap: 8px;",
-            "  margin: 0 0 10px;",
-            "  padding: 8px 10px;",
-            "  border-left: 2px solid var(--dsw-alias-state-business-primary);",
-            "  border-radius: var(--dsw-radius-xs);",
-            "  background: var(--dsw-alias-bg-module-platform);",
-            "  font-size: 12px;",
-            "  line-height: 18px;",
-            "  color: var(--dsw-alias-label-secondary);",
-        ].join("\n")), rule(`.${SB_CLASS.bannerError}`, "  border-left-color: var(--dsw-alias-state-error-primary, #d93025);\n  color: var(--dsw-alias-label-primary);"), rule(`.${SB_CLASS.bannerText}`, "  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;"), rule(`.${SB_CLASS.bannerClose}`, [
-            "  appearance: none;",
-            "  flex: none;",
-            "  padding: 2px 6px;",
-            "  border: 0;",
-            "  border-radius: var(--dsw-radius-xs);",
-            "  background: transparent;",
-            "  color: var(--dsw-alias-label-tertiary);",
-            "  font: inherit;",
-            "  font-size: 12px;",
-            "  cursor: pointer;",
-        ].join("\n")), rule(`.${SB_CLASS.list}`, "  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-width: 0;"), rule(`.${SB_CLASS.card}`, [
-            "  display: flex;",
-            "  flex-direction: column;",
-            "  gap: 8px;",
-            "  padding: 10px 12px;",
-            "  border: .5px solid var(--dsw-alias-border-l2);",
-            "  border-radius: var(--dsw-radius-md);",
-            "  background: var(--dsw-alias-bg-layer-1);",
-            "  min-width: 0;",
-        ].join("\n")), rule(`.${SB_CLASS.cardHead}`, "  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;"), rule(`.${SB_CLASS.cardInfo}`, "  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;"), rule(`.${SB_CLASS.cardTitleRow}`, "  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;"), rule(`.${SB_CLASS.cardTitle}`, "  font-size: 13px;\n  line-height: 20px;\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary);\n  overflow-wrap: anywhere;"), rule(`.${SB_CLASS.cardMeta}`, "  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  line-height: 16px;\n  color: var(--dsw-alias-label-tertiary);\n  overflow-wrap: anywhere;"), rule(`.${SB_CLASS.cardDesc}`, "  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-secondary);\n  overflow-wrap: anywhere;"), rule(`.${SB_CLASS.cardActions}`, "  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: none;"), rule(`.${SB_CLASS.badge}`, [
-            "  display: inline-flex;",
-            "  align-items: center;",
-            "  padding: 1px 6px;",
-            "  border-radius: 999px;",
-            "  background: var(--dsw-alias-bg-module-platform);",
-            "  border: .5px solid var(--dsw-alias-border-l2);",
-            "  font-size: 11px;",
-            "  line-height: 16px;",
-            "  color: var(--dsw-alias-label-secondary);",
-            "  white-space: nowrap;",
-        ].join("\n")), rule(`.${SB_CLASS.badgeOfficial}`, "  border-color: var(--dsw-alias-state-business-primary);\n  color: var(--dsw-alias-state-business-primary);"), rule(`.${SB_CLASS.badgeError}`, "  border-color: var(--dsw-alias-state-error-primary, #d93025);\n  color: var(--dsw-alias-state-error-primary, #d93025);"), rule(`.${SB_CLASS.diag}`, [
-            "  padding: 6px 8px;",
-            "  border-radius: var(--dsw-radius-xs);",
-            "  border-left: 2px solid var(--dsw-alias-state-error-primary, #d93025);",
-            "  background: var(--dsw-alias-bg-module-platform);",
-            "  font-family: var(--ds-font-family-code);",
-            "  font-size: 11px;",
-            "  line-height: 16px;",
-            "  color: var(--dsw-alias-label-secondary);",
-            "  overflow-wrap: anywhere;",
-        ].join("\n")), rule(`.${SB_CLASS.details}`, [
-            "  display: flex;",
-            "  flex-direction: column;",
-            "  gap: 8px;",
-            "  padding-top: 8px;",
-            "  border-top: .5px solid var(--dsw-alias-border-l2);",
-        ].join("\n")), rule(`.${SB_CLASS.detailsTitle}`, "  font-size: 11px;\n  line-height: 16px;\n  font-weight: 600;\n  color: var(--dsw-alias-label-tertiary);"), rule(`.${SB_CLASS.detailsActions}`, "  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;"), rule(`.${SB_CLASS.rowList}`, "  display: flex;\n  flex-direction: column;\n  gap: 6px;"), rule(`.${SB_CLASS.row}`, [
-            "  display: flex;",
-            "  align-items: center;",
-            "  justify-content: space-between;",
-            "  gap: 8px;",
-            "  padding: 6px 8px;",
-            "  border-radius: var(--dsw-radius-sm);",
-            "  background: var(--dsw-alias-bg-module-platform);",
-            "  min-width: 0;",
-        ].join("\n")), rule(`.${SB_CLASS.rowInfo}`, "  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;"), rule(`.${SB_CLASS.rowName}`, "  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-primary);\n  overflow-wrap: anywhere;"), rule(`.${SB_CLASS.rowPhase}`, "  font-family: var(--ds-font-family-code);\n  font-size: 11px;\n  line-height: 16px;\n  color: var(--dsw-alias-label-tertiary);"), rule(`.${SB_CLASS.inlineHead}`, [
-            "  display: flex;",
-            "  align-items: center;",
-            "  gap: 8px;",
-            "  flex: none;",
-            "  padding: 8px 12px;",
-            "  border-bottom: .5px solid var(--dsw-alias-border-l2);",
-            "  background: var(--dsw-alias-bg-layer-1);",
-        ].join("\n")), rule(`.${SB_CLASS.inlineTitle}`, "  font-size: 13px;\n  line-height: 20px;\n  font-weight: 600;\n  color: var(--dsw-alias-label-primary);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;"), rule(`.${SB_CLASS.empty}`, "  padding: 24px 12px;\n  text-align: center;\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-tertiary);"));
+        ].join("\n")), rule(`.${SB_CLASS.empty}`, "  padding: 24px 12px;\n  text-align: center;\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-tertiary);"));
         // Narrow settings pages: the row becomes a stack, controls go full width.
         blocks.push(`@media (max-width: 560px) {\n${[
             rule(`.${CLASS.group}`, "    flex-direction: column;\n    align-items: stretch;\n    gap: 8px;"),
@@ -2124,41 +1906,14 @@ window.__ModuleLoader__.load({
     // ── src/sidebar-panels.ts ─────────────────────────────────────────────
 
     /**
-     * Right-sidebar Settings and Plugins tabs for `dsh-ui-mod`.
+     * Right-sidebar Settings tab for `dsh-ui-mod`.
      *
-     * Both tabs register as `extension` tab types in `sidebarRightTabs` and mount
-     * their bodies into `sidebar.right.pane.tab` (session scope) without touching
-     * the root-scoped settings store handle.
+     * Registers as an `extension` tab type in `sidebarRightTabs` and mounts its
+     * body into `sidebar.right.pane.tab` (session scope) without touching the
+     * root-scoped settings store handle.
      */
     const SETTINGS_TAB_ID = "dsh-ui-mod:settings";
     const SETTINGS_TAB_KIND = "reading-surface-settings";
-    const PLUGINS_TAB_ID = "dsh-ui-mod:plugins";
-    const PLUGINS_TAB_KIND = "reading-surface-plugins";
-    function sbFormatManagementError(err) {
-        if (typeof err === "string")
-            return err;
-        if (!err || typeof err !== "object")
-            return "";
-        if (typeof err.diagnostic === "string" && err.diagnostic.trim() !== "") {
-            return `${err.code}: ${err.diagnostic.trim()}`;
-        }
-        return typeof err.code === "string" ? err.code : "";
-    }
-    function sbUnwrapRemote(raw) {
-        if (raw !== null && typeof raw === "object" && "ok" in raw) {
-            const tagged = raw;
-            if (tagged.ok === true)
-                return { ok: true, value: tagged.value };
-            const err = tagged.error;
-            if (typeof err === "string")
-                return { ok: false, error: err };
-            if (err && typeof err === "object") {
-                return { ok: false, error: err.message ?? err.code ?? "remote error" };
-            }
-            return { ok: false, error: "remote error" };
-        }
-        return { ok: true, value: raw };
-    }
     function sbReadSettingsSections(ctx) {
         const rawEntries = ctx.slots.entries?.("settings.section") ?? ctx.slots.entriesOfSlot?.("settings.section") ?? [];
         const items = [];
@@ -2183,111 +1938,12 @@ window.__ModuleLoader__.load({
                 label = rawLabel;
             }
             const order = typeof entry?.options?.order === "number" ? entry.options.order : 0;
-            items.push({ id, order, label, module: entry?.module, index });
+            items.push({ id, order, label, index });
         }
         items.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.index - b.index));
-        return items.map(({ id, order, label, module }) => ({ id, order, label, module }));
+        return items.map(({ id, order, label }) => ({ id, order, label }));
     }
-    function sbResolveLocalized(ctx, value, fallback) {
-        if (value === undefined || value === null)
-            return fallback;
-        if (typeof value === "string")
-            return value.trim() !== "" ? value : fallback;
-        if (typeof value !== "object")
-            return fallback;
-        if (typeof ctx.locale.resolveText === "function") {
-            try {
-                const resolved = ctx.locale.resolveText(value);
-                if (typeof resolved === "string" && resolved.trim() !== "")
-                    return resolved;
-            }
-            catch {
-                // Fall through to manual locale lookup.
-            }
-        }
-        const active = (ctx.locale.getLocale?.()?.active ?? ctx.locale.getSnapshot?.()?.active ?? "").toLowerCase();
-        const shortActive = active.includes("-") ? (active.split("-")[0] ?? "") : active;
-        const candidates = [active, shortActive, "zh", "en"].filter((key) => key !== "");
-        for (const key of candidates) {
-            const match = value[key];
-            if (typeof match === "string" && match.trim() !== "")
-                return match;
-        }
-        for (const entry of Object.values(value)) {
-            if (typeof entry === "string" && entry.trim() !== "")
-                return entry;
-        }
-        return fallback;
-    }
-    function sbPickMetaName(meta, resolveLocalized, fallback) {
-        const candidate = meta?.displayName ?? meta?.name ?? meta?.title;
-        return resolveLocalized(candidate, fallback);
-    }
-    function sbFindSectionForBundle(bundle, sections) {
-        for (const section of sections) {
-            if (section.module === bundle.name || section.id === bundle.name)
-                return section.id;
-        }
-        const rows = Array.isArray(bundle.rows) ? bundle.rows : [];
-        for (const row of rows) {
-            for (const section of sections) {
-                if (section.module === row.moduleName || section.id === row.moduleName)
-                    return section.id;
-            }
-        }
-        return null;
-    }
-    function sbCombineBundles(bundles, plugins, sections, resolveLocalized) {
-        const pluginByEntryId = new Map();
-        for (const plugin of plugins) {
-            if (typeof plugin.entryId === "string" && plugin.entryId !== "") {
-                pluginByEntryId.set(plugin.entryId, plugin);
-            }
-        }
-        const combined = bundles.map((bundle) => {
-            const rawRows = Array.isArray(bundle.rows) ? bundle.rows : [];
-            const rows = rawRows.map((row) => {
-                const live = typeof row.entryId === "string" ? pluginByEntryId.get(row.entryId) : undefined;
-                return {
-                    rowId: row.rowId,
-                    moduleName: row.moduleName,
-                    entryId: row.entryId,
-                    displayName: sbPickMetaName(live?.meta ?? row.meta, resolveLocalized, row.moduleName),
-                    enabled: live ? live.enabled === true : false,
-                    fiberPhase: live?.fiberPhase ?? null,
-                    diagnostic: live?.diagnostic,
-                    readOnlyReason: live?.readOnlyReason,
-                };
-            });
-            const displayName = sbPickMetaName(bundle.meta, resolveLocalized, bundle.name);
-            const description = resolveLocalized(bundle.meta?.description, bundle.description ?? "");
-            const errorText = sbFormatManagementError(bundle.error) || bundle.meta?.error || undefined;
-            const settingsSectionId = sbFindSectionForBundle(bundle, sections);
-            return {
-                name: bundle.name,
-                displayName,
-                description,
-                version: typeof bundle.version === "string" ? bundle.version : "",
-                official: bundle.official === true,
-                installed: bundle.installed === true,
-                enabled: bundle.enabled === true,
-                removable: bundle.removable === true,
-                readOnlyReason: bundle.readOnlyReason,
-                errorText,
-                rows,
-                settingsSectionId,
-            };
-        });
-        combined.sort((a, b) => {
-            if (a.official !== b.official)
-                return a.official ? 1 : -1;
-            if (a.enabled !== b.enabled)
-                return a.enabled ? -1 : 1;
-            return a.displayName.localeCompare(b.displayName);
-        });
-        return combined;
-    }
-    /** Build the right-sidebar icons and tab body components bound to one `createElement`. */
+    /** Build the right-sidebar Settings icon and tab body component bound to one `createElement`. */
     function createSidebarPanels(h, hooks = {}) {
         const useState = hooks.useState;
         const useEffect = hooks.useEffect;
@@ -2319,21 +1975,6 @@ window.__ModuleLoader__.load({
             }, h("circle", { cx: 8, cy: 8, r: 2.25 }), h("path", {
                 d: "M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9",
             }));
-        }
-        function PluginsTabIcon(props) {
-            const size = typeof props?.size === "number" ? props.size : 16;
-            return h("svg", {
-                width: size,
-                height: size,
-                viewBox: "0 0 16 16",
-                fill: "none",
-                stroke: "currentColor",
-                strokeWidth: 1.5,
-                strokeLinecap: "round",
-                strokeLinejoin: "round",
-                className: props?.className,
-                "aria-hidden": "true",
-            }, h("rect", { x: 2.25, y: 2.25, width: 4.75, height: 4.75, rx: 1 }), h("rect", { x: 9, y: 2.25, width: 4.75, height: 4.75, rx: 1 }), h("rect", { x: 2.25, y: 9, width: 4.75, height: 4.75, rx: 1 }), h("rect", { x: 9, y: 9, width: 4.75, height: 4.75, rx: 1 }));
         }
         function SidebarSettingsTab({ t, renderFactorySlot, useTabInfo, tabActions, getSections, subscribeSections, subscribeLocale, }) {
             const [, setRevision] = useStateSafe(0);
@@ -2387,296 +2028,14 @@ window.__ModuleLoader__.load({
             }
             return h("div", { className: SB_CLASS.root, "data-rs-sidebar-tab": "settings" }, nav, h("div", { className: SB_CLASS.body }, bodyContent));
         }
-        function SidebarPluginsTab({ t, renderFactorySlot, loadInventory, loadBundles, loadPlugins, setBundleEnabled, setPluginEnabled, removeBundle, subscribeChanges, getSettingsSections, resolveLocalized, openFullList, }) {
-            const [loading, setLoading] = useStateSafe(true);
-            const [available, setAvailable] = useStateSafe(true);
-            const [bundles, setBundles] = useStateSafe([]);
-            const [search, setSearch] = useStateSafe("");
-            const [filterMode, setFilterMode] = useStateSafe("installed");
-            const [expandedName, setExpandedName] = useStateSafe(null);
-            const [confirmRemoveName, setConfirmRemoveName] = useStateSafe(null);
-            const [busyKeys, setBusyKeys] = useStateSafe({});
-            const [banner, setBanner] = useStateSafe(null);
-            const [inlineSection, setInlineSection] = useStateSafe(null);
-            const [refreshTick, setRefreshTick] = useStateSafe(0);
-            const triggerRefresh = () => {
-                setRefreshTick((prev) => prev + 1);
-            };
-            useEffectSafe(() => {
-                let cancelled = false;
-                const run = async () => {
-                    try {
-                        const inv = await loadInventory();
-                        if (cancelled)
-                            return;
-                        if (!inv.ok) {
-                            setAvailable(true);
-                            setBanner({ kind: "error", text: `${t("sidebar.plugins.loadFailed")}: ${inv.error}` });
-                            setLoading(false);
-                            return;
-                        }
-                        if (inv.value.managementAvailable !== true) {
-                            setAvailable(false);
-                            setBundles([]);
-                            setLoading(false);
-                            return;
-                        }
-                        setAvailable(true);
-                        const [bundleRes, pluginRes] = await Promise.all([loadBundles(), loadPlugins()]);
-                        if (cancelled)
-                            return;
-                        if (!bundleRes.ok) {
-                            setBanner({ kind: "error", text: `${t("sidebar.plugins.loadFailed")}: ${bundleRes.error}` });
-                            setLoading(false);
-                            return;
-                        }
-                        const pluginList = pluginRes.ok ? pluginRes.value : [];
-                        const sections = getSettingsSections();
-                        setBundles(sbCombineBundles(bundleRes.value, pluginList, sections, resolveLocalized));
-                        setLoading(false);
-                    }
-                    catch (error) {
-                        if (cancelled)
-                            return;
-                        const message = error instanceof Error ? error.message : String(error);
-                        setBanner({ kind: "error", text: `${t("sidebar.plugins.loadFailed")}: ${message}` });
-                        setLoading(false);
-                    }
-                };
-                void run();
-                return () => {
-                    cancelled = true;
-                };
-            }, [refreshTick, loadInventory, loadBundles, loadPlugins, getSettingsSections, resolveLocalized]);
-            useEffectSafe(() => subscribeChanges(triggerRefresh), [subscribeChanges]);
-            const withBusy = async (key, action) => {
-                if (busyKeys[key])
-                    return;
-                setBusyKeys((prev) => ({ ...prev, [key]: true }));
-                try {
-                    const res = await action();
-                    if (!res.ok) {
-                        setBanner({ kind: "error", text: `${t("sidebar.plugins.opFailed")}: ${res.error}` });
-                    }
-                    else {
-                        const val = res.value;
-                        const errMsg = sbFormatManagementError(val?.error);
-                        if (errMsg !== "") {
-                            setBanner({ kind: "error", text: `${t("sidebar.plugins.opFailed")}: ${errMsg}` });
-                        }
-                        else if (val?.application === "restart-required" || val?.restartRequired === true) {
-                            setBanner({ kind: "info", text: t("sidebar.plugins.restartRequired") });
-                        }
-                    }
-                }
-                catch (error) {
-                    const message = error instanceof Error ? error.message : String(error);
-                    setBanner({ kind: "error", text: `${t("sidebar.plugins.opFailed")}: ${message}` });
-                }
-                finally {
-                    setBusyKeys((prev) => {
-                        const next = { ...prev };
-                        delete next[key];
-                        return next;
-                    });
-                    triggerRefresh();
-                }
-            };
-            if (inlineSection !== null) {
-                return h("div", { className: SB_CLASS.root, "data-rs-sidebar-tab": "plugins-settings" }, h("div", { className: SB_CLASS.inlineHead }, h("button", {
-                    type: "button",
-                    className: SB_CLASS.btn,
-                    "data-rs-action": "back-to-plugins",
-                    onClick: () => setInlineSection(null),
-                }, t("sidebar.plugins.backToList")), h("div", { className: SB_CLASS.inlineTitle }, inlineSection.title)), h("div", { className: SB_CLASS.body }, typeof renderFactorySlot === "function"
-                    ? renderFactorySlot("settings.section.view", {
-                        id: inlineSection.id,
-                        close: () => setInlineSection(null),
-                    })
-                    : h("div", { className: SB_CLASS.empty }, t("sidebar.settings.unavailable"))));
-            }
-            const query = search.trim().toLowerCase();
-            const visibleBundles = bundles.filter((bundle) => {
-                if (filterMode === "installed" && !bundle.installed && !bundle.enabled && bundle.official) {
-                    return false;
-                }
-                if (query === "")
-                    return true;
-                return (bundle.displayName.toLowerCase().includes(query) ||
-                    bundle.name.toLowerCase().includes(query) ||
-                    bundle.description.toLowerCase().includes(query));
-            });
-            const toolbar = h("div", { className: SB_CLASS.toolbar }, h("div", { className: SB_CLASS.toolbarRow }, h("input", {
-                type: "search",
-                className: SB_CLASS.search,
-                value: search,
-                placeholder: t("sidebar.plugins.searchPlaceholder"),
-                "aria-label": t("sidebar.plugins.searchPlaceholder"),
-                onChange: (event) => setSearch(event?.target?.value ?? ""),
-            }), h("button", {
-                type: "button",
-                className: SB_CLASS.btn,
-                "data-rs-action": "refresh",
-                onClick: () => triggerRefresh(),
-            }, t("sidebar.plugins.refresh"))), h("div", { className: SB_CLASS.toolbarRow }, h("div", { className: SB_CLASS.filterGroup, role: "group" }, h("button", {
-                type: "button",
-                className: filterMode === "installed" ? `${SB_CLASS.btn} ${SB_CLASS.btnOn}` : SB_CLASS.btn,
-                "aria-pressed": filterMode === "installed",
-                "data-rs-filter": "installed",
-                onClick: () => setFilterMode("installed"),
-            }, t("sidebar.plugins.filterInstalled")), h("button", {
-                type: "button",
-                className: filterMode === "all" ? `${SB_CLASS.btn} ${SB_CLASS.btnOn}` : SB_CLASS.btn,
-                "aria-pressed": filterMode === "all",
-                "data-rs-filter": "all",
-                onClick: () => setFilterMode("all"),
-            }, t("sidebar.plugins.filterAll"))), typeof openFullList === "function"
-                ? h("button", {
-                    type: "button",
-                    className: SB_CLASS.btn,
-                    "data-rs-action": "open-full",
-                    onClick: () => openFullList(),
-                }, t("sidebar.plugins.openFull"))
-                : null));
-            const bannerNode = banner !== null
-                ? h("div", {
-                    className: banner.kind === "error" ? `${SB_CLASS.banner} ${SB_CLASS.bannerError}` : SB_CLASS.banner,
-                    role: banner.kind === "error" ? "alert" : "status",
-                }, h("span", { className: SB_CLASS.bannerText }, banner.text), h("button", {
-                    type: "button",
-                    className: SB_CLASS.bannerClose,
-                    "aria-label": t("sidebar.plugins.dismiss"),
-                    onClick: () => setBanner(null),
-                }, "×"))
-                : null;
-            let contentNode;
-            if (loading) {
-                contentNode = h("div", { className: SB_CLASS.empty, role: "status" }, t("sidebar.plugins.loading"));
-            }
-            else if (!available) {
-                contentNode = h("div", { className: SB_CLASS.empty, role: "status" }, t("sidebar.plugins.unavailable"));
-            }
-            else if (visibleBundles.length === 0) {
-                contentNode = h("div", { className: SB_CLASS.empty }, t("sidebar.plugins.empty"));
-            }
-            else {
-                contentNode = h("div", { className: SB_CLASS.list }, visibleBundles.map((bundle) => {
-                    const isExpanded = expandedName === bundle.name;
-                    const isBusy = busyKeys[bundle.name] === true;
-                    const isConfirming = confirmRemoveName === bundle.name;
-                    const bundleReadOnly = typeof bundle.readOnlyReason === "string" && bundle.readOnlyReason !== "";
-                    return h("article", { key: bundle.name, className: SB_CLASS.card, "data-rs-bundle": bundle.name }, h("div", { className: SB_CLASS.cardHead }, h("div", { className: SB_CLASS.cardInfo }, h("div", { className: SB_CLASS.cardTitleRow }, h("span", { className: SB_CLASS.cardTitle }, bundle.displayName), h("span", {
-                        className: bundle.official ? `${SB_CLASS.badge} ${SB_CLASS.badgeOfficial}` : SB_CLASS.badge,
-                    }, bundle.official ? t("sidebar.plugins.official") : t("sidebar.plugins.thirdParty")), bundle.errorText
-                        ? h("span", { className: `${SB_CLASS.badge} ${SB_CLASS.badgeError}` }, "!")
-                        : null), h("div", { className: SB_CLASS.cardMeta }, bundle.version !== "" ? `${bundle.name} · v${bundle.version}` : bundle.name), bundle.description !== ""
-                        ? h("div", { className: SB_CLASS.cardDesc }, bundle.description)
-                        : null), h("div", { className: SB_CLASS.cardActions }, h("button", {
-                        type: "button",
-                        role: "switch",
-                        "aria-checked": bundle.enabled,
-                        "aria-label": bundle.displayName,
-                        disabled: isBusy || bundleReadOnly,
-                        className: bundle.enabled ? `${CLASS.switch} ${CLASS.switchOn}` : CLASS.switch,
-                        "data-rs-toggle-bundle": bundle.name,
-                        onClick: () => {
-                            void withBusy(bundle.name, () => setBundleEnabled(bundle.name, !bundle.enabled));
-                        },
-                    }, h("span", { className: CLASS.switchTrack, "aria-hidden": "true" }, h("span", { className: CLASS.switchKnob }))), h("button", {
-                        type: "button",
-                        className: SB_CLASS.btn,
-                        "aria-expanded": isExpanded,
-                        "data-rs-expand-bundle": bundle.name,
-                        onClick: () => {
-                            setConfirmRemoveName(null);
-                            setExpandedName(isExpanded ? null : bundle.name);
-                        },
-                    }, isExpanded ? t("sidebar.plugins.collapse") : t("sidebar.plugins.details")))), bundle.errorText ? h("div", { className: SB_CLASS.diag, role: "alert" }, bundle.errorText) : null, isExpanded
-                        ? h("div", { className: SB_CLASS.details }, h("div", { className: SB_CLASS.detailsActions }, bundle.settingsSectionId !== null
-                            ? h("button", {
-                                type: "button",
-                                className: SB_CLASS.btn,
-                                "data-rs-open-settings": bundle.settingsSectionId,
-                                onClick: () => {
-                                    if (bundle.settingsSectionId !== null) {
-                                        setInlineSection({ id: bundle.settingsSectionId, title: bundle.displayName });
-                                    }
-                                },
-                            }, t("sidebar.plugins.settings"))
-                            : null, bundle.removable && !bundleReadOnly
-                            ? isConfirming
-                                ? [
-                                    h("button", {
-                                        key: "confirm",
-                                        type: "button",
-                                        className: `${SB_CLASS.btn} ${SB_CLASS.btnDanger}`,
-                                        disabled: isBusy,
-                                        "data-rs-confirm-remove": bundle.name,
-                                        onClick: () => {
-                                            setConfirmRemoveName(null);
-                                            void withBusy(bundle.name, () => removeBundle(bundle.name));
-                                        },
-                                    }, t("sidebar.plugins.confirmRemove")),
-                                    h("button", {
-                                        key: "cancel",
-                                        type: "button",
-                                        className: SB_CLASS.btn,
-                                        "data-rs-cancel-remove": bundle.name,
-                                        onClick: () => setConfirmRemoveName(null),
-                                    }, t("sidebar.plugins.cancel")),
-                                ]
-                                : h("button", {
-                                    type: "button",
-                                    className: `${SB_CLASS.btn} ${SB_CLASS.btnDanger}`,
-                                    disabled: isBusy,
-                                    "data-rs-remove-bundle": bundle.name,
-                                    onClick: () => setConfirmRemoveName(bundle.name),
-                                }, t("sidebar.plugins.remove"))
-                            : null), h("div", { className: SB_CLASS.detailsTitle }, t("sidebar.plugins.rowsTitle")), bundle.rows.length === 0
-                            ? h("div", { className: SB_CLASS.cardMeta }, t("sidebar.plugins.noRows"))
-                            : h("div", { className: SB_CLASS.rowList }, bundle.rows.map((row) => {
-                                const rowKey = row.entryId ?? row.rowId;
-                                const rowBusy = row.entryId ? busyKeys[row.entryId] === true : false;
-                                const rowDisabled = !row.entryId ||
-                                    (typeof row.readOnlyReason === "string" && row.readOnlyReason !== "") ||
-                                    rowBusy;
-                                return h("div", { key: rowKey, className: SB_CLASS.row, "data-rs-row": rowKey }, h("div", { className: SB_CLASS.rowInfo }, h("span", { className: SB_CLASS.rowName }, row.displayName), h("span", { className: SB_CLASS.rowPhase }, [
-                                    row.moduleName,
-                                    row.fiberPhase ? row.fiberPhase : null,
-                                    row.readOnlyReason ? t("sidebar.plugins.readOnly") : null,
-                                ]
-                                    .filter((part) => Boolean(part))
-                                    .join(" · ")), row.diagnostic ? h("div", { className: SB_CLASS.diag }, row.diagnostic) : null), h("button", {
-                                    type: "button",
-                                    role: "switch",
-                                    "aria-checked": row.enabled,
-                                    "aria-label": row.displayName,
-                                    disabled: rowDisabled,
-                                    className: row.enabled ? `${CLASS.switch} ${CLASS.switchOn}` : CLASS.switch,
-                                    "data-rs-toggle-row": row.entryId ?? "",
-                                    onClick: () => {
-                                        if (!row.entryId || rowDisabled)
-                                            return;
-                                        const targetId = row.entryId;
-                                        void withBusy(targetId, () => setPluginEnabled(targetId, !row.enabled));
-                                    },
-                                }, h("span", { className: CLASS.switchTrack, "aria-hidden": "true" }, h("span", { className: CLASS.switchKnob }))));
-                            })))
-                        : null);
-                }));
-            }
-            return h("div", { className: SB_CLASS.root, "data-rs-sidebar-tab": "plugins" }, toolbar, h("div", { className: SB_CLASS.body }, bannerNode, contentNode));
-        }
         return {
             SettingsTabIcon: SettingsTabIcon,
-            PluginsTabIcon: PluginsTabIcon,
             SidebarSettingsTab: SidebarSettingsTab,
-            SidebarPluginsTab: SidebarPluginsTab,
         };
     }
     /**
-     * Optionally register the Settings and Plugins right-sidebar tabs when the host
-     * provides `ctx.inject` and the required services. Silently no-ops otherwise.
+     * Optionally register the Settings right-sidebar tab when the host provides
+     * `ctx.inject` and `sidebarRightTabs`. Silently no-ops otherwise.
      */
     function registerSidebarPanels(ctx, localeNs, t, panels) {
         if (typeof ctx.inject !== "function")
@@ -2711,58 +2070,6 @@ window.__ModuleLoader__.load({
                 locale: localeNs,
                 inject: () => injected,
             }, panels.SidebarSettingsTab));
-        });
-        ctx.inject(["sidebarRightTabs", "remote", "remote.pluginManager", "remote.pluginInventory"], (subCtx) => {
-            const tabs = subCtx.sidebarRightTabs;
-            const remote = subCtx.remote;
-            const pluginManager = remote?.pluginManager;
-            const pluginInventory = remote?.pluginInventory;
-            if (!tabs || typeof tabs.register !== "function" || !pluginManager || !pluginInventory)
-                return;
-            subCtx.effect(() => tabs.register({
-                id: PLUGINS_TAB_ID,
-                kind: PLUGINS_TAB_KIND,
-                priority: "extension",
-                title: () => t("sidebar.plugins.title"),
-                guide: [
-                    {
-                        id: "plugins",
-                        order: 81,
-                        title: () => t("sidebar.plugins.title"),
-                        description: () => t("sidebar.plugins.desc"),
-                        icon: panels.PluginsTabIcon,
-                    },
-                ],
-            }), "dsh-ui-mod: sidebar-right plugins tab");
-            const nav = subCtx.get?.("pluginNavigation") ?? subCtx.pluginNavigation;
-            const openFullList = typeof nav?.openList === "function" ? () => nav.openList?.() : undefined;
-            const injected = {
-                loadInventory: async () => sbUnwrapRemote(await pluginInventory.list()),
-                loadBundles: async () => sbUnwrapRemote(await pluginManager.listBundles()),
-                loadPlugins: async () => sbUnwrapRemote(await pluginManager.listPlugins()),
-                setBundleEnabled: async (name, enabled) => sbUnwrapRemote(await pluginManager.setBundleEnabled(name, enabled)),
-                setPluginEnabled: async (entryId, enabled) => sbUnwrapRemote(await pluginManager.setPluginEnabled(entryId, enabled)),
-                removeBundle: async (name) => sbUnwrapRemote(await pluginManager.removeBundle(name)),
-                subscribeChanges: (listener) => {
-                    const unsubRemote = remote?.$on?.("plugin-manager/changed", listener);
-                    const unsubReset = subCtx.on?.("connection/reset", listener);
-                    return () => {
-                        if (typeof unsubRemote === "function")
-                            unsubRemote();
-                        if (typeof unsubReset === "function")
-                            unsubReset();
-                    };
-                },
-                getSettingsSections: () => sbReadSettingsSections(subCtx),
-                resolveLocalized: (value, fallback) => sbResolveLocalized(subCtx, value, fallback),
-                openFullList,
-            };
-            subCtx.slots.inject("sidebar.right.pane.tab", () => subCtx.slots.register({
-                name: "sidebar.right.pane.tab",
-                key: PLUGINS_TAB_ID,
-                locale: localeNs,
-                inject: () => injected,
-            }, panels.SidebarPluginsTab));
         });
     }
 
