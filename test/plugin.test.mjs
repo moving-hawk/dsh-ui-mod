@@ -17,12 +17,14 @@ import {
   findElement,
   installHoverCardDom,
   installSidebarNavDom,
+  installStepAccordionDom,
   installWorkspaceOverflowDom,
   loadClient,
   materialize,
   renderSlot,
 } from "./harness.mjs";
 import { installSubagentHoverModels } from "../src/hover-models.ts";
+import { installStepAutoAccordion } from "../src/step-accordion.ts";
 import { installWorkspaceSessionAutoExpand } from "../src/workspace-scroll.ts";
 import {
   installSidebarPanelHider,
@@ -128,8 +130,8 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has twelve fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 12);
+test("fine-tune page has thirteen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 13);
   const { html } = renderSlot(boot(), "settings.section");
   for (const field of FIELD_NAMES) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
@@ -330,7 +332,7 @@ test("host schema defaults match shared defaults and all fields are volatile", a
   assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("bundle patch lists all twelve fields with the shared defaults", () => {
+test("bundle patch lists all thirteen fields with the shared defaults", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
   const values = {};
   for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
@@ -1644,4 +1646,241 @@ test("installSidebarPanelHider marks hidden items and nav, reacts to mutations, 
   assert.equal(review.wrapper.getAttribute("data-rs-hidden-panel"), null);
   assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), null);
   assert.equal(dom.observers[0].disconnected, true);
+});
+
+// ── Progressive step accordion ──────────────────────────────────────────────
+test("stepAutoAccordion leaves historical settled messages untouched with zero clicks", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "1", expanded: false, shimmer: false });
+  const think = dom.addStep({ parent: group.contentEl, variant: "think", state: "ok", expanded: false });
+  const tool = dom.addStep({ parent: group.contentEl, tool: "bash", inspectScope: true, state: "ok", expanded: false });
+  dom.addAssistantStep({ turn: "1", text: "Final answer", markdown: true });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    await tick();
+    assert.equal(group.expanded, false);
+    assert.equal(think.expanded, false);
+    assert.equal(tool.expanded, false);
+    assert.equal(group.clicks, 0);
+    assert.equal(think.clicks, 0);
+    assert.equal(tool.clicks, 0);
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion progresses step-by-step and collapses outer group on body text or 150ms idle", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "2", expanded: false, shimmer: true });
+  const think = dom.addStep({ parent: group.contentEl, variant: "think", state: "running", expanded: false });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    // 1. Thinking running -> outer group + think expand.
+    assert.equal(group.expanded, true);
+    assert.equal(think.expanded, true);
+
+    // 2. Thinking finishes and tool1 starts (shimmer still true) -> think collapses, tool1 expands, group stays open.
+    think.setState("ok");
+    const tool1 = dom.addStep({ parent: group.contentEl, tool: "read_file", inspectScope: true, state: "running", expanded: false });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [tool1.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(think.expanded, false);
+    assert.equal(tool1.expanded, true);
+    assert.equal(group.expanded, true);
+
+    // 3. Tool1 finishes, tool2 (button-toggle variant) starts -> tool1 collapses, tool2 expands.
+    tool1.setState("ok");
+    const tool2 = dom.addStep({
+      parent: group.contentEl,
+      tool: "bash",
+      inspectScope: true,
+      state: "running",
+      expanded: false,
+      toggleKind: "button",
+    });
+    // Inert CurrentSubCall inside tool2 must be ignored.
+    const inertSub = dom.addStep({
+      parent: tool2.stepEl,
+      tool: "grep",
+      inspectScope: true,
+      state: "running",
+      expanded: false,
+      inert: true,
+    });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [tool2.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(tool1.expanded, false);
+    assert.equal(tool2.expanded, true);
+    assert.equal(inertSub.expanded, false);
+    assert.equal(inertSub.clicks, 0);
+
+    // 4. Tool2 finishes and empty assistant-step (with inline think only) appears, shimmer still true -> group stays open.
+    tool2.setState("ok");
+    const reply = dom.addAssistantStep({ turn: "2", text: "" });
+    const inlineThink = dom.addStep({ parent: reply.stepEl, variant: "think", state: "ok", expanded: false });
+    inlineThink.labelSpan.textContent = "reasoning inside assistant-step";
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [reply.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(tool2.expanded, false);
+    assert.equal(group.expanded, true);
+
+    // 5. Shimmer disappears without body text -> 150ms timer starts, then body text arrives early -> collapses immediately.
+    group.setShimmer(false);
+    dom.notify([{ type: "attributes", target: group.shimmerEl, attributeName: "data-shimmer" }]);
+    await tick();
+    assert.equal(group.expanded, true);
+
+    reply.setContent({ nextText: "Here is the answer.", nextMarkdown: true });
+    dom.notify([{ type: "childList", target: reply.bodyWrap, addedNodes: [reply.bodyWrap.children[0]], removedNodes: [] }]);
+    await tick();
+    assert.equal(group.expanded, false);
+
+    // 6. Verify 150ms delayed collapse when shimmer stops without body text.
+    const group2 = dom.addGroup({ turn: "3", expanded: false, shimmer: true });
+    const tool3 = dom.addStep({ parent: group2.contentEl, tool: "ls", state: "running", expanded: false });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [group2.groupEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(group2.expanded, true);
+    assert.equal(tool3.expanded, true);
+
+    tool3.setState("ok");
+    group2.setShimmer(false);
+    dom.notify([{ type: "attributes", target: tool3.stepEl, attributeName: "data-state" }]);
+    await tick();
+    assert.equal(tool3.expanded, false);
+    assert.equal(group2.expanded, true, "must wait 150ms before collapsing outer group when no body text yet");
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    assert.equal(group2.expanded, false, "outer group must collapse after 150ms delay");
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion handles parallel running tools: expands newest, then falls back to remaining active", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "4", expanded: false, shimmer: true });
+  const toolA = dom.addStep({ parent: group.contentEl, tool: "search", state: "running", expanded: false });
+  const toolB = dom.addStep({ parent: group.contentEl, tool: "fetch", state: "running", expanded: false });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    // Only the latest active step (toolB) expands initially.
+    assert.equal(group.expanded, true);
+    assert.equal(toolA.expanded, false);
+    assert.equal(toolB.expanded, true);
+
+    // When toolB finishes while toolA is still running, toolB collapses and toolA expands.
+    toolB.setState("ok");
+    dom.notify([{ type: "attributes", target: toolB.stepEl, attributeName: "data-state" }]);
+    await tick();
+    assert.equal(toolB.expanded, false);
+    assert.equal(toolA.expanded, true);
+
+    // When toolA finishes and Turn settles via button[data-turn-process], everything collapses immediately.
+    toolA.setState("ok");
+    const turnBtn = dom.addTurnProcessButton({ turn: "4" });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [turnBtn], removedNodes: [] }]);
+    await tick();
+    assert.equal(toolA.expanded, false);
+    assert.equal(group.expanded, false);
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion respects manual user clicks on both steps and outer groups", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "5", expanded: false, shimmer: true });
+  const step1 = dom.addStep({ parent: group.contentEl, variant: "think", state: "running", expanded: false });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    assert.equal(group.expanded, true);
+    assert.equal(step1.expanded, true);
+
+    // User manually closes running step1 -> must stay closed even across subsequent mutations.
+    step1.userClick();
+    assert.equal(step1.expanded, false);
+    dom.notify([{ type: "attributes", target: step1.toggleEl, attributeName: "aria-expanded" }]);
+    await tick();
+    assert.equal(step1.expanded, false);
+
+    // Step1 finishes and step2 starts; user manually opens finished step1 -> must stay open!
+    step1.setState("ok");
+    const step2 = dom.addStep({ parent: group.contentEl, tool: "bash", state: "running", expanded: false });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [step2.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(step2.expanded, true);
+
+    step1.userClick();
+    assert.equal(step1.expanded, true);
+    dom.notify([{ type: "attributes", target: step1.toggleEl, attributeName: "aria-expanded" }]);
+    await tick();
+    assert.equal(step1.expanded, true);
+
+    // Step2 finishes and body text arrives -> step1 remains open (manual open), step2 & group collapse.
+    step2.setState("ok");
+    const reply = dom.addAssistantStep({ turn: "5", text: "Done", markdown: true });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [reply.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(step1.expanded, true);
+    assert.equal(step2.expanded, false);
+    assert.equal(group.expanded, false);
+
+    // User manually opens outer group -> must stay open even after turn settles.
+    group.userClick();
+    assert.equal(group.expanded, true);
+    const turnBtn = dom.addTurnProcessButton({ turn: "5" });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [turnBtn], removedNodes: [] }]);
+    await tick();
+    assert.equal(group.expanded, true);
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion dispose and settings toggle detach cleanly and preserve visible state", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "6", expanded: false, shimmer: true });
+  const step = dom.addStep({ parent: group.contentEl, tool: "read_file", state: "running", expanded: false });
+
+  const dispose = installStepAutoAccordion();
+  assert.equal(group.expanded, true);
+  assert.equal(step.expanded, true);
+  assert.equal(dom.docCaptureListeners.get("click")?.size, 1);
+
+  // Start a pending 150ms timer, then dispose immediately.
+  step.setState("ok");
+  group.setShimmer(false);
+  dom.notify([{ type: "attributes", target: step.stepEl, attributeName: "data-state" }]);
+  await tick();
+  assert.equal(step.expanded, false);
+  assert.equal(group.expanded, true);
+
+  dispose();
+  assert.equal(dom.observers[0].disconnected, true);
+  assert.equal(dom.docCaptureListeners.get("click")?.size ?? 0, 0);
+
+  // Pending timer must have been cancelled and new running steps must be ignored after dispose.
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  assert.equal(group.expanded, true);
+  const nextStep = dom.addStep({ parent: group.contentEl, tool: "bash", state: "running", expanded: false });
+  dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [nextStep.stepEl], removedNodes: [] }]);
+  await tick();
+  assert.equal(nextStep.expanded, false);
+
+  // Settings integration check: toggling stepAutoAccordion writes and updates UI.
+  const runtime = boot();
+  assert.equal(runtime.settings.stepAutoAccordion, true);
+  const { html, face } = renderSlot(runtime, "settings.section");
+  assert.ok(html.includes(">stepAutoAccordion<"));
+  face.choose("stepAutoAccordion", false);
+  await tick();
+  assert.equal(runtime.settings.stepAutoAccordion, false);
+  assert.deepEqual(runtime.writes.at(-1), ["stepAutoAccordion", false]);
+  face.choose("stepAutoAccordion", true);
+  await tick();
+  assert.equal(runtime.settings.stepAutoAccordion, true);
 });

@@ -10,6 +10,7 @@ import { DEFAULTS, FIELD_OPTIONS, normalizeHiddenSidebarPanels, readSettings, is
 import { buildTokenMap } from "./palettes.ts";
 import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
+import { installStepAutoAccordion } from "./step-accordion.ts";
 import { installWorkspaceSessionAutoExpand } from "./workspace-scroll.ts";
 import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
@@ -107,6 +108,7 @@ export function apply(ctx: ClientContext): void {
   let destroyed = false;
   let notice: string | null = null;
   let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
+  let stepAccordionDispose: ReturnType<typeof installStepAutoAccordion> | null = null;
   let workspaceScrollDispose: ReturnType<typeof installWorkspaceSessionAutoExpand> | null = null;
   let directSettingsDispose: Disposer | null = null;
   let hideNewSessionDispose: Disposer | null = null;
@@ -222,6 +224,18 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  const syncStepAutoAccordion = (): void => {
+    if (destroyed) return;
+    if (current.stepAutoAccordion === true) {
+      if (stepAccordionDispose === null) {
+        stepAccordionDispose = installStepAutoAccordion();
+      }
+    } else if (stepAccordionDispose !== null) {
+      stepAccordionDispose();
+      stepAccordionDispose = null;
+    }
+  };
+
   const syncWorkspaceSessionScroll = (): void => {
     if (destroyed) return;
     if (current.workspaceSessionScroll === true) {
@@ -307,6 +321,7 @@ export function apply(ctx: ClientContext): void {
     document.documentElement.setAttribute(ATTR.reasoningScroll, current.reasoningScroll);
     document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
     syncHoverModels();
+    syncStepAutoAccordion();
     syncWorkspaceSessionScroll();
     syncDirectSettings();
     syncHideNewSession();
@@ -469,6 +484,10 @@ export function apply(ctx: ClientContext): void {
       if (hoverDispose !== null) {
         hoverDispose();
         hoverDispose = null;
+      }
+      if (stepAccordionDispose !== null) {
+        stepAccordionDispose();
+        stepAccordionDispose = null;
       }
       if (workspaceScrollDispose !== null) {
         workspaceScrollDispose();

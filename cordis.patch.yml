@@ -15,6 +15,7 @@
         reasoningScroll: medium
         composerHeight: default
         subagentModel: true
+        stepAutoAccordion: true
         workspaceSessionScroll: true
         sidebarDirectSettings: true
         hideSidebarNewSession: true

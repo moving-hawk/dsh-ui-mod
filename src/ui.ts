@@ -678,6 +678,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     const reasoningScroll = useStore((state: StoreState) => state.reasoningScroll);
     const composerHeight = useStore((state: StoreState) => state.composerHeight);
     const subagentModel = useStore((state: StoreState) => state.subagentModel);
+    const stepAutoAccordion = useStore((state: StoreState) => state.stepAutoAccordion);
     const workspaceSessionScroll = useStore((state: StoreState) => state.workspaceSessionScroll);
     const sidebarDirectSettings = useStore((state: StoreState) => state.sidebarDirectSettings);
     const hideSidebarNewSession = useStore((state: StoreState) => state.hideSidebarNewSession);
@@ -796,6 +797,13 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           labelKey: "subagentModel",
           checked: subagentModel,
           onChange: (v: boolean) => choose("subagentModel", v),
+          disabled,
+        }),
+        h(SwitchRow, {
+          t,
+          labelKey: "stepAutoAccordion",
+          checked: stepAutoAccordion,
+          onChange: (v: boolean) => choose("stepAutoAccordion", v),
           disabled,
         }),
       ),

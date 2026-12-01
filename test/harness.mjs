@@ -185,6 +185,7 @@ export function createRuntime(overrides = {}, options = {}) {
     reasoningScroll: "medium",
     composerHeight: "default",
     subagentModel: true,
+    stepAutoAccordion: true,
     workspaceSessionScroll: true,
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
@@ -1079,6 +1080,396 @@ export function installSidebarNavDom() {
     observers,
     addPanelItem,
     createElement,
+    notify: (records = []) => {
+      for (const observer of observers) if (!observer.disconnected) observer.callback(records);
+    },
+  };
+}
+
+/**
+ * Focused DOM fixture for `installStepAutoAccordion()`.
+ *
+ * Models `[data-step-process]`, `[data-variant="think"][data-state]`,
+ * `[data-tool][data-state]`, `[data-inspect-scope][data-state]`,
+ * `[data-disclosure-row]`, `[data-disclosure-header] button[aria-expanded]`,
+ * `[data-chat-flow-kind="assistant-step"]`, `button[data-turn-process]`,
+ * `[inert]` subcalls, capture-phase `document.addEventListener("click", ..., true)`,
+ * and `compareDocumentPosition`.
+ */
+export function installStepAccordionDom() {
+  const observers = [];
+  const docCaptureListeners = new Map();
+
+  function hasAncestor(node, predicate) {
+    let cursor = node.parentNode;
+    while (cursor) {
+      if (cursor.nodeType === 1 && predicate(cursor)) return true;
+      cursor = cursor.parentNode;
+    }
+    return false;
+  }
+
+  function matchesSimple(node, selector) {
+    if (node.nodeType !== 1) return false;
+    const s = selector.trim();
+    if (s === "[data-step-process]") return node.hasAttribute("data-step-process");
+    if (s === "button[aria-expanded][aria-controls]") {
+      return node.tagName === "BUTTON" && node.hasAttribute("aria-expanded") && node.hasAttribute("aria-controls");
+    }
+    if (s === '[data-shimmer="true"]') return node.getAttribute("data-shimmer") === "true";
+    if (s === "button[data-turn-process]") return node.tagName === "BUTTON" && node.hasAttribute("data-turn-process");
+    if (s === '[data-chat-flow-kind="assistant-step"]') return node.getAttribute("data-chat-flow-kind") === "assistant-step";
+    if (s === '[data-variant="think"][data-state]') {
+      return node.getAttribute("data-variant") === "think" && node.hasAttribute("data-state");
+    }
+    if (s === "[data-tool][data-state]") return node.hasAttribute("data-tool") && node.hasAttribute("data-state");
+    if (s === "[data-inspect-scope][data-state]") {
+      return node.hasAttribute("data-inspect-scope") && node.hasAttribute("data-state");
+    }
+    if (s === "[data-disclosure-row][aria-expanded]") {
+      return node.hasAttribute("data-disclosure-row") && node.hasAttribute("aria-expanded");
+    }
+    if (s === "[data-disclosure-header] button[aria-expanded]") {
+      return (
+        node.tagName === "BUTTON" &&
+        node.hasAttribute("aria-expanded") &&
+        hasAncestor(node, (el) => el.hasAttribute("data-disclosure-header"))
+      );
+    }
+    return false;
+  }
+
+  function matchesSelectorList(node, selectorList) {
+    const parts = selectorList.split(",");
+    for (const part of parts) {
+      if (matchesSimple(node, part)) return true;
+    }
+    return false;
+  }
+
+  function createText(value) {
+    return { nodeType: 3, parentNode: null, textContent: String(value) };
+  }
+
+  function createElement(tag) {
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      childNodes: [],
+      parentNode: null,
+      attributes: {},
+      className: "",
+      clickCount: 0,
+      onClick: null,
+    };
+    Object.defineProperty(el, "children", {
+      get: () => el.childNodes.filter((node) => node.nodeType === 1),
+    });
+    Object.defineProperty(el, "parentElement", {
+      get: () => (el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null),
+    });
+    Object.defineProperty(el, "isConnected", {
+      get: () => {
+        let cur = el;
+        while (cur) {
+          if (cur === body) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
+    });
+    Object.defineProperty(el, "textContent", {
+      get: () => el.childNodes.map((node) => node.textContent ?? "").join(""),
+      set: (value) => {
+        el.childNodes = [];
+        if (value !== undefined && value !== null && value !== "") {
+          el.appendChild(createText(value));
+        }
+      },
+    });
+    el.appendChild = (node) => {
+      if (node.parentNode) node.parentNode.removeChild(node);
+      node.parentNode = el;
+      el.childNodes.push(node);
+      return node;
+    };
+    el.removeChild = (node) => {
+      const idx = el.childNodes.indexOf(node);
+      if (idx >= 0) el.childNodes.splice(idx, 1);
+      node.parentNode = null;
+      return node;
+    };
+    el.remove = () => {
+      el.parentNode?.removeChild(el);
+    };
+    el.setAttribute = (name, value) => {
+      el.attributes[name] = String(value);
+    };
+    el.getAttribute = (name) => (name in el.attributes ? el.attributes[name] : null);
+    el.hasAttribute = (name) => name in el.attributes;
+    el.removeAttribute = (name) => {
+      delete el.attributes[name];
+    };
+    el.click = () => {
+      const event = { type: "click", target: el };
+      for (const fn of Array.from(docCaptureListeners.get("click") ?? [])) {
+        fn(event);
+      }
+      el.clickCount += 1;
+      if (typeof el.onClick === "function") el.onClick(el);
+    };
+    el.compareDocumentPosition = (other) => {
+      if (el === other) return 0;
+      const order = [];
+      const walkAll = (node) => {
+        order.push(node);
+        for (const child of node.childNodes ?? []) walkAll(child);
+      };
+      walkAll(body);
+      const a = order.indexOf(el);
+      const b = order.indexOf(other);
+      if (a < 0 || b < 0) return 1;
+      if (hasAncestor(other, (anc) => anc === el)) return 20;
+      if (hasAncestor(el, (anc) => anc === other)) return 10;
+      return a < b ? 4 : 2;
+    };
+    const walk = (node, visit) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType !== 1) continue;
+        visit(child);
+        walk(child, visit);
+      }
+    };
+    el.querySelectorAll = (selectorList) => {
+      const found = [];
+      walk(el, (node) => {
+        if (matchesSelectorList(node, selectorList)) found.push(node);
+      });
+      return found;
+    };
+    el.querySelector = (selectorList) => el.querySelectorAll(selectorList)[0] ?? null;
+    return el;
+  }
+
+  const body = createElement("body");
+  const documentElement = createElement("html");
+  const head = createElement("head");
+
+  globalThis.document = {
+    documentElement,
+    body,
+    head,
+    createElement,
+    createTextNode: createText,
+    querySelectorAll: (selectorList) => body.querySelectorAll(selectorList),
+    querySelector: (selectorList) => body.querySelector(selectorList),
+    addEventListener: (type, fn, capture) => {
+      if (capture) {
+        let set = docCaptureListeners.get(type);
+        if (!set) {
+          set = new Set();
+          docCaptureListeners.set(type, set);
+        }
+        set.add(fn);
+      }
+    },
+    removeEventListener: (type, fn, capture) => {
+      if (capture) docCaptureListeners.get(type)?.delete(fn);
+    },
+  };
+  globalThis.MutationObserver = class MutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.disconnected = false;
+      this.observed = null;
+      observers.push(this);
+    }
+    observe(target, options) {
+      this.observed = { target, options };
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+  };
+
+  let groupSeq = 0;
+
+  const addGroup = ({ turn = "1", expanded = false, expandedMode = false, shimmer = false, parent = body } = {}) => {
+    groupSeq += 1;
+    const groupEl = createElement("div");
+    groupEl.setAttribute("data-step-process", "");
+    if (turn !== null) groupEl.setAttribute("data-chat-turn", String(turn));
+    if (expandedMode) groupEl.setAttribute("data-group-expanded-mode", "true");
+
+    const headerWrap = createElement("div");
+    const headerBtn = createElement("button");
+    headerBtn.setAttribute("aria-expanded", String(expanded));
+    headerBtn.setAttribute("aria-controls", `group-body-${groupSeq}`);
+    const shimmerEl = createElement("span");
+    if (shimmer) shimmerEl.setAttribute("data-shimmer", "true");
+    headerBtn.appendChild(shimmerEl);
+    headerBtn.onClick = () => {
+      const next = headerBtn.getAttribute("aria-expanded") !== "true";
+      headerBtn.setAttribute("aria-expanded", String(next));
+    };
+    headerWrap.appendChild(headerBtn);
+    groupEl.appendChild(headerWrap);
+
+    const bodyEl = createElement("div");
+    bodyEl.setAttribute("data-step-process-body", "");
+    const contentEl = createElement("div");
+    contentEl.setAttribute("data-step-process-content", "");
+    bodyEl.appendChild(contentEl);
+    groupEl.appendChild(bodyEl);
+    parent.appendChild(groupEl);
+
+    return {
+      groupEl,
+      headerBtn,
+      shimmerEl,
+      bodyEl,
+      contentEl,
+      setShimmer: (on) => {
+        if (on) shimmerEl.setAttribute("data-shimmer", "true");
+        else shimmerEl.removeAttribute("data-shimmer");
+      },
+      setExpanded: (on) => headerBtn.setAttribute("aria-expanded", String(on)),
+      get expanded() {
+        return headerBtn.getAttribute("aria-expanded") === "true";
+      },
+      get clicks() {
+        return headerBtn.clickCount;
+      },
+      userClick: () => {
+        headerBtn.click();
+      },
+    };
+  };
+
+  const addStep = ({
+    parent = body,
+    variant,
+    tool,
+    inspectScope = false,
+    state = "running",
+    expanded = false,
+    toggleKind = "row",
+    expandable = true,
+    inert = false,
+    title = "step",
+  } = {}) => {
+    const stepEl = createElement("div");
+    if (variant) stepEl.setAttribute("data-variant", variant);
+    if (tool) stepEl.setAttribute("data-tool", tool);
+    if (inspectScope) stepEl.setAttribute("data-inspect-scope", "");
+    if (state !== null) stepEl.setAttribute("data-state", state);
+    if (inert) stepEl.setAttribute("inert", "");
+
+    const headerEl = createElement("div");
+    headerEl.setAttribute("data-disclosure-header", "");
+    const rowEl = createElement("div");
+    rowEl.setAttribute("data-disclosure-row", "");
+
+    let toggleEl;
+    if (toggleKind === "button") {
+      toggleEl = createElement("button");
+      if (expandable) toggleEl.setAttribute("aria-expanded", String(expanded));
+      rowEl.appendChild(toggleEl);
+    } else {
+      toggleEl = rowEl;
+      if (expandable) rowEl.setAttribute("aria-expanded", String(expanded));
+    }
+    const labelSpan = createElement("span");
+    labelSpan.textContent = title;
+    toggleEl.appendChild(labelSpan);
+
+    toggleEl.onClick = () => {
+      if (!toggleEl.hasAttribute("aria-expanded")) return;
+      const next = toggleEl.getAttribute("aria-expanded") !== "true";
+      toggleEl.setAttribute("aria-expanded", String(next));
+    };
+
+    headerEl.appendChild(rowEl);
+    stepEl.appendChild(headerEl);
+    parent.appendChild(stepEl);
+
+    return {
+      stepEl,
+      headerEl,
+      rowEl,
+      toggleEl,
+      labelSpan,
+      setState: (next) => stepEl.setAttribute("data-state", next),
+      setExpanded: (on) => toggleEl.setAttribute("aria-expanded", String(on)),
+      get expanded() {
+        return toggleEl.getAttribute("aria-expanded") === "true";
+      },
+      get clicks() {
+        return toggleEl.clickCount;
+      },
+      userClick: () => {
+        const event = { type: "click", target: labelSpan };
+        for (const fn of Array.from(docCaptureListeners.get("click") ?? [])) {
+          fn(event);
+        }
+        toggleEl.clickCount += 1;
+        if (typeof toggleEl.onClick === "function") toggleEl.onClick(toggleEl);
+      },
+    };
+  };
+
+  const addAssistantStep = ({ turn = "1", groupPart, text = "", markdown = false, parent = body } = {}) => {
+    const stepEl = createElement("div");
+    stepEl.setAttribute("data-chat-flow-kind", "assistant-step");
+    if (turn !== null) stepEl.setAttribute("data-chat-turn", String(turn));
+    if (groupPart) stepEl.setAttribute("data-chat-group-part", groupPart);
+
+    const bodyWrap = createElement("div");
+    stepEl.appendChild(bodyWrap);
+
+    const setContent = ({ nextText = "", nextMarkdown = false } = {}) => {
+      bodyWrap.childNodes = [];
+      if (nextMarkdown) {
+        const md = createElement("div");
+        md.className = "md-prose";
+        if (nextText) {
+          const p = createElement("p");
+          p.textContent = nextText;
+          md.appendChild(p);
+        }
+        bodyWrap.appendChild(md);
+      } else if (nextText) {
+        const p = createElement("p");
+        p.textContent = nextText;
+        bodyWrap.appendChild(p);
+      }
+    };
+    setContent({ nextText: text, nextMarkdown: markdown });
+    parent.appendChild(stepEl);
+
+    return {
+      stepEl,
+      bodyWrap,
+      setContent,
+    };
+  };
+
+  const addTurnProcessButton = ({ turn = "1", parent = body } = {}) => {
+    const btn = createElement("button");
+    btn.setAttribute("data-turn-process", String(turn));
+    parent.appendChild(btn);
+    return btn;
+  };
+
+  return {
+    body,
+    observers,
+    docCaptureListeners,
+    createElement,
+    addGroup,
+    addStep,
+    addAssistantStep,
+    addTurnProcessButton,
     notify: (records = []) => {
       for (const observer of observers) if (!observer.disconnected) observer.callback(records);
     },
