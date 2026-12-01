@@ -654,6 +654,9 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
     if (selector === '[data-rs-ws-group="scrollable"]') {
       return node.getAttribute("data-rs-ws-group") === "scrollable";
     }
+    if (selector === "[data-rs-ws-header]" || selector === '[data-rs-ws-header="true"]') {
+      return node.getAttribute("data-rs-ws-header") === "true";
+    }
     return false;
   }
 
@@ -778,23 +781,72 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
     return btn;
   };
 
-  const addWorkspaceGroup = ({ workspaceKey = "workspace:ws-1", sessionCount = 0, headerHeight = 34, rowStep = 34 }) => {
+  const addWorkspaceGroup = ({
+    workspaceKey = "workspace:ws-1",
+    sessionCount = 0,
+    headerHeight = 34,
+    rowStep = 34,
+    parent = body,
+    wrapHoverCard = false,
+    groupClass = "",
+    useRects = false,
+    extraTopOffset = 0,
+  }) => {
     const groupEl = createElement("div");
+    if (groupClass) groupEl.className = groupClass;
+
     const header = createElement("div");
     header.setAttribute("data-row-key", workspaceKey);
-    header.offsetTop = 0;
-    groupEl.appendChild(header);
+    header.setAttribute("role", "treeitem");
+    let headerChild = header;
+    if (wrapHoverCard) {
+      const span = createElement("span");
+      span.className = "hoverCardTrigger";
+      span.offsetTop = 0;
+      header.offsetTop = 0;
+      span.appendChild(header);
+      headerChild = span;
+    } else {
+      header.offsetTop = 0;
+    }
+    groupEl.appendChild(headerChild);
 
     const sessions = [];
+    const sessionChildren = [];
     for (let i = 0; i < sessionCount; i += 1) {
       const row = createElement("div");
       row.setAttribute("data-row-key", `session:${workspaceKey}-${i + 1}`);
-      row.offsetTop = headerHeight + i * rowStep;
-      groupEl.appendChild(row);
+      row.setAttribute("role", "treeitem");
+      const top = headerHeight + extraTopOffset + i * rowStep;
+      let child = row;
+      if (wrapHoverCard) {
+        const span = createElement("span");
+        span.className = "hoverCardTrigger";
+        // Real HoverCard.root has `position: relative`, so inner row.offsetTop is 0.
+        span.offsetTop = top;
+        row.offsetTop = 0;
+        span.appendChild(row);
+        child = span;
+      } else {
+        row.offsetTop = top;
+      }
+      if (useRects) {
+        const height = Math.max(1, rowStep - 2);
+        row.getBoundingClientRect = () => ({
+          top: 100 + top - groupEl.scrollTop,
+          height,
+        });
+        child.getBoundingClientRect = () => ({
+          top: 100 + top - groupEl.scrollTop,
+          height,
+        });
+      }
+      groupEl.appendChild(child);
       sessions.push(row);
+      sessionChildren.push(child);
     }
 
-    const totalHeight = headerHeight + sessionCount * rowStep;
+    const totalHeight = headerHeight + extraTopOffset + sessionCount * rowStep;
     groupEl.scrollHeight = totalHeight;
     Object.defineProperty(groupEl, "clientHeight", {
       configurable: true,
@@ -803,9 +855,15 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
         return Number.isFinite(parsed) && parsed > 0 ? Math.min(totalHeight, parsed) : totalHeight;
       },
     });
+    if (useRects) {
+      groupEl.getBoundingClientRect = () => ({
+        top: 100,
+        height: groupEl.clientHeight,
+      });
+    }
 
-    body.appendChild(groupEl);
-    return { groupEl, header, sessions };
+    parent.appendChild(groupEl);
+    return { groupEl, header, headerChild, sessions, sessionChildren };
   };
 
   const buttons = initialButtons.map(addButton);

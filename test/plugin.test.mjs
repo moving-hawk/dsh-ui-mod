@@ -1019,7 +1019,7 @@ test("workspace session scroll CSS uses stable data attributes, overflow-y hidde
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \[data-row-key\^="workspace:"\] \{[\s\S]{0,220}position: sticky;[\s\S]{0,220}top: 0;[\s\S]{0,220}z-index: 3;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \[data-rs-ws-header="true"\] \{[\s\S]{0,240}position: sticky;[\s\S]{0,240}top: 0;[\s\S]{0,240}z-index: 3;[\s\S]{0,240}display: block;/,
   );
   assert.match(
     css,
@@ -1176,4 +1176,113 @@ test("workspace left-gutter rail captures wheel only on rail, never on session r
   assert.equal(groupEl.getAttribute("data-rs-ws-group"), null);
   assert.equal(groupEl.style.maxHeight, "");
   assert.equal(groupEl.scrollTop, 0);
+});
+
+test("workspace left-gutter rail handles HoverCard span wrappers, nested role=group, and getBoundingClientRect layout", () => {
+  const dom = installWorkspaceOverflowDom();
+  const tree = dom.createElement("div");
+  tree.setAttribute("role", "tree");
+  dom.body.appendChild(tree);
+
+  // Parent workspace: 3 direct sessions + a nested role="group" containing a child with 7 sessions.
+  const parent = dom.addWorkspaceGroup({
+    workspaceKey: "workspace:parent",
+    sessionCount: 3,
+    parent: tree,
+    wrapHoverCard: true,
+    groupClass: "H-B1mq_groupSection",
+    useRects: true,
+  });
+  const nestedRoleGroup = dom.createElement("div");
+  nestedRoleGroup.setAttribute("role", "group");
+  // Insert nested role="group" right after parent's headerChild (like WorkspaceBrowser.tsx).
+  parent.groupEl.removeChild(nestedRoleGroup);
+  parent.groupEl.childNodes.splice(1, 0, nestedRoleGroup);
+  nestedRoleGroup.parentNode = parent.groupEl;
+
+  const child = dom.addWorkspaceGroup({
+    workspaceKey: "workspace:child",
+    sessionCount: 7,
+    parent: nestedRoleGroup,
+    wrapHoverCard: true,
+    groupClass: "H-B1mq_groupSection",
+    useRects: true,
+  });
+
+  // Top-level HoverCard-wrapped workspace with 8 sessions.
+  const wrappedLarge = dom.addWorkspaceGroup({
+    workspaceKey: "workspace:wrapped-large",
+    sessionCount: 8,
+    parent: tree,
+    wrapHoverCard: true,
+    groupClass: "H-B1mq_groupSection",
+    useRects: true,
+  });
+
+  const dispose = installWorkspaceSessionAutoExpand();
+
+  // Parent only has 3 direct sessions, so nested child's 7 sessions must NOT make parent scrollable.
+  assert.equal(parent.groupEl.getAttribute("data-rs-ws-group"), null);
+  assert.equal(parent.headerChild.getAttribute("data-rs-ws-header"), null);
+  assert.equal(
+    parent.groupEl.children.some((node) => node.getAttribute("data-rs-ws-rail") === "true"),
+    false,
+  );
+
+  // Nested child inside role="group" has 7 direct sessions, so it IS scrollable.
+  assert.equal(child.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
+  assert.equal(child.headerChild.getAttribute("data-rs-ws-header"), "true");
+  assert.equal(child.header.getAttribute("data-rs-ws-header"), null);
+  assert.ok(child.groupEl.querySelector("[data-rs-ws-rail]"));
+
+  // Wrapped large workspace uses getBoundingClientRect() and marks headerChild (outer span).
+  assert.equal(wrappedLarge.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
+  assert.equal(wrappedLarge.groupEl.style.maxHeight, "204px");
+  assert.equal(wrappedLarge.headerChild.getAttribute("data-rs-ws-header"), "true");
+  assert.equal(wrappedLarge.header.getAttribute("data-rs-ws-header"), null);
+
+  const rail = wrappedLarge.groupEl.querySelector("[data-rs-ws-rail]");
+  assert.ok(rail);
+  assert.equal(rail.style.top, "34px");
+  assert.equal(rail.style.height, "170px");
+
+  // Wheel on wrapped session row does NOT scroll group; wheel on rail DOES scroll group.
+  const rowEvent = wrappedLarge.sessions[0].dispatchEvent({ type: "wheel", deltaY: 68 });
+  assert.equal(rowEvent.defaultPrevented, false);
+  assert.equal(wrappedLarge.groupEl.scrollTop, 0);
+
+  const railEvent = rail.dispatchEvent({ type: "wheel", deltaY: 68 });
+  assert.equal(railEvent.defaultPrevented, true);
+  assert.equal(wrappedLarge.groupEl.scrollTop, 68);
+
+  // Re-syncing while scrolled keeps maxHeight and sessionsTop stable via scrollTop compensation.
+  dispose.refresh();
+  assert.equal(wrappedLarge.groupEl.style.maxHeight, "204px");
+  assert.equal(rail.style.top, "102px");
+
+  // Disposing clears data-rs-ws-header on both wrapped groups.
+  dispose();
+  assert.equal(wrappedLarge.headerChild.getAttribute("data-rs-ws-header"), null);
+  assert.equal(child.headerChild.getAttribute("data-rs-ws-header"), null);
+  assert.equal(wrappedLarge.groupEl.getAttribute("data-rs-ws-group"), null);
+  assert.equal(child.groupEl.getAttribute("data-rs-ws-group"), null);
+});
+
+test("workspace left-gutter rail falls back cleanly for HoverCard-wrapped DOM without role=tree", () => {
+  const dom = installWorkspaceOverflowDom();
+  const simplified = dom.addWorkspaceGroup({
+    workspaceKey: "workspace:simplified-hovercard",
+    sessionCount: 6,
+    wrapHoverCard: true,
+  });
+
+  const dispose = installWorkspaceSessionAutoExpand();
+
+  assert.equal(simplified.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
+  assert.equal(simplified.headerChild.getAttribute("data-rs-ws-header"), "true");
+  assert.equal(simplified.groupEl.style.maxHeight, "204px");
+  assert.ok(simplified.groupEl.querySelector("[data-rs-ws-rail]"));
+
+  dispose();
+  assert.equal(simplified.headerChild.getAttribute("data-rs-ws-header"), null);
 });

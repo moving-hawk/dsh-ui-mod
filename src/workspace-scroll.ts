@@ -9,7 +9,9 @@ export type WorkspaceScrollHandle = (() => void) & { refresh: () => void };
 const OVERFLOW_COLLAPSED_SELECTOR = 'button[data-row-key^="overflow:"][aria-expanded="false"]';
 const OVERFLOW_ANY_SELECTOR = 'button[data-row-key^="overflow:"]';
 const WORKSPACE_ROW_SELECTOR = '[data-row-key^="workspace:"]';
+const SESSION_ROW_SELECTOR = '[data-row-key^="session:"]';
 const WS_GROUP_ATTR = "data-rs-ws-group";
+const WS_HEADER_ATTR = "data-rs-ws-header";
 const WS_RAIL_ATTR = "data-rs-ws-rail";
 const WS_THUMB_ATTR = "data-rs-ws-thumb";
 const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
@@ -18,8 +20,19 @@ const WS_DEFAULT_ROW_STEP = 34;
 const WS_MIN_THUMB_HEIGHT = 24;
 const MAX_CLICKS_PER_GROUP = 30;
 
+interface WorkspaceGroupMatch {
+  groupEl: HTMLElement;
+  headerChild: HTMLElement;
+}
+
+interface DirectSessionRow {
+  childEl: HTMLElement;
+  sessionEl: HTMLElement;
+}
+
 interface ManagedWorkspaceGroup {
   groupEl: HTMLElement;
+  headerChild: HTMLElement;
   rail: HTMLDivElement;
   thumb: HTMLDivElement;
   sessionsTop: number;
@@ -87,18 +100,129 @@ function getParentElement(node: Element): HTMLElement | null {
   return null;
 }
 
-function getDirectSessionRows(groupEl: HTMLElement): HTMLElement[] {
-  const children = groupEl.children
-    ? Array.from(groupEl.children)
-    : Array.from(groupEl.childNodes ?? []).filter((node): node is Element => node.nodeType === 1);
-  const rows: HTMLElement[] = [];
-  for (const child of children) {
+function getElementChildren(el: Element): Element[] {
+  if (el.children) return Array.from(el.children);
+  return Array.from(el.childNodes ?? []).filter((node): node is Element => node.nodeType === 1);
+}
+
+function isDocumentBoundary(el: Element | null): boolean {
+  if (!el) return true;
+  if (typeof document !== "undefined" && (el === document.body || el === document.documentElement)) return true;
+  return el.tagName === "BODY" || el.tagName === "HTML";
+}
+
+function isTreeOrGroupRole(el: Element | null): boolean {
+  if (!el) return false;
+  const role = el.getAttribute?.("role");
+  return role === "tree" || role === "group";
+}
+
+function hasClassToken(el: Element, token: string): boolean {
+  return typeof el.className === "string" && el.className.includes(token);
+}
+
+function getDirectSessionRows(groupEl: HTMLElement): DirectSessionRow[] {
+  const rows: DirectSessionRow[] = [];
+  for (const child of getElementChildren(groupEl)) {
+    if (child.getAttribute?.("role") === "group") continue;
+    if (child.getAttribute?.(WS_RAIL_ATTR) === "true") continue;
     const key = child.getAttribute?.("data-row-key");
     if (typeof key === "string" && key.startsWith("session:")) {
-      rows.push(child as HTMLElement);
+      rows.push({ childEl: child as HTMLElement, sessionEl: child as HTMLElement });
+      continue;
+    }
+    if (typeof child.querySelector === "function") {
+      const inner = child.querySelector(SESSION_ROW_SELECTOR);
+      if (inner) {
+        rows.push({ childEl: child as HTMLElement, sessionEl: inner as HTMLElement });
+      }
     }
   }
   return rows;
+}
+
+function findWorkspaceGroup(workspaceRow: HTMLElement): WorkspaceGroupMatch | null {
+  let headerChild: HTMLElement = workspaceRow;
+  let candidate = getParentElement(workspaceRow);
+  const directFallback: WorkspaceGroupMatch | null =
+    candidate && !isDocumentBoundary(candidate) ? { groupEl: candidate, headerChild: workspaceRow } : null;
+  let sessionFallback: WorkspaceGroupMatch | null = null;
+
+  while (candidate && !isDocumentBoundary(candidate)) {
+    if (isTreeOrGroupRole(candidate)) break;
+    const parent = getParentElement(candidate);
+    if (hasClassToken(candidate, "groupSection") || isTreeOrGroupRole(parent)) {
+      return { groupEl: candidate, headerChild };
+    }
+    if (!sessionFallback && getDirectSessionRows(candidate).length > 0) {
+      sessionFallback = { groupEl: candidate, headerChild };
+    }
+    headerChild = candidate;
+    candidate = parent;
+  }
+
+  return sessionFallback ?? directFallback;
+}
+
+function hasMeasuredRect(el: Element): boolean {
+  if (typeof el.getBoundingClientRect !== "function") return false;
+  const rect = el.getBoundingClientRect();
+  return Boolean(rect && typeof rect.top === "number" && typeof rect.height === "number" && rect.height > 0);
+}
+
+function getRowOffsetTop(row: DirectSessionRow): number {
+  if (typeof row.childEl.offsetTop === "number" && row.childEl.offsetTop > 0) {
+    return row.childEl.offsetTop;
+  }
+  if (typeof row.sessionEl.offsetTop === "number" && row.sessionEl.offsetTop > 0) {
+    return row.sessionEl.offsetTop;
+  }
+  return 0;
+}
+
+function measureSessionLayout(
+  groupEl: HTMLElement,
+  sessionRows: DirectSessionRow[],
+): { sessionsTop: number; rowStep: number } {
+  const first = sessionRows[0];
+  const second = sessionRows[1];
+  const scrollTop = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
+
+  if (first && hasMeasuredRect(groupEl)) {
+    const firstTarget = hasMeasuredRect(first.sessionEl)
+      ? first.sessionEl
+      : hasMeasuredRect(first.childEl)
+        ? first.childEl
+        : null;
+    if (firstTarget) {
+      const groupRect = groupEl.getBoundingClientRect();
+      const firstRect = firstTarget.getBoundingClientRect();
+      const measuredTop = Math.round(firstRect.top - groupRect.top + scrollTop);
+      const sessionsTop = measuredTop > 0 ? measuredTop : WS_DEFAULT_ROW_STEP;
+
+      let rowStep = WS_DEFAULT_ROW_STEP;
+      if (second) {
+        const secondTarget = hasMeasuredRect(second.sessionEl)
+          ? second.sessionEl
+          : hasMeasuredRect(second.childEl)
+            ? second.childEl
+            : null;
+        if (secondTarget) {
+          const secondRect = secondTarget.getBoundingClientRect();
+          const measuredStep = Math.round(secondRect.top - firstRect.top);
+          if (measuredStep > 0) rowStep = measuredStep;
+        }
+      }
+      return { sessionsTop, rowStep };
+    }
+  }
+
+  const firstOffset = first ? getRowOffsetTop(first) : 0;
+  const sessionsTop = firstOffset > 0 ? firstOffset : WS_DEFAULT_ROW_STEP;
+  const secondOffset = second ? getRowOffsetTop(second) : 0;
+  const measuredStep = secondOffset > sessionsTop ? secondOffset - sessionsTop : 0;
+  const rowStep = measuredStep > 0 ? measuredStep : WS_DEFAULT_ROW_STEP;
+  return { sessionsTop, rowStep };
 }
 
 function getGlobalPointerTarget(): EventTarget | null {
@@ -131,7 +255,7 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
   let scheduled = false;
   let disposed = false;
 
-  const createManagedGroup = (groupEl: HTMLElement): ManagedWorkspaceGroup => {
+  const createManagedGroup = (groupEl: HTMLElement, headerChild: HTMLElement): ManagedWorkspaceGroup => {
     const rail = document.createElement("div");
     rail.setAttribute(WS_RAIL_ATTR, "true");
     rail.className = "rs-ws-rail";
@@ -147,6 +271,7 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
 
     const managed: ManagedWorkspaceGroup = {
       groupEl,
+      headerChild,
       rail,
       thumb,
       sessionsTop: WS_DEFAULT_ROW_STEP,
@@ -284,8 +409,14 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
   const teardownGroup = (groupEl: HTMLElement): void => {
     const managed = managedGroups.get(groupEl);
     if (managed) {
+      managed.headerChild.removeAttribute(WS_HEADER_ATTR);
       managed.cleanup();
       managedGroups.delete(groupEl);
+    }
+    for (const child of getElementChildren(groupEl)) {
+      if (child.getAttribute?.(WS_HEADER_ATTR) === "true") {
+        child.removeAttribute(WS_HEADER_ATTR);
+      }
     }
     groupEl.removeAttribute(WS_GROUP_ATTR);
     if (groupEl.style) groupEl.style.maxHeight = "";
@@ -318,8 +449,10 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
     const seenGroups = new Set<HTMLElement>();
 
     for (const workspaceRow of workspaceRows) {
-      const groupEl = getParentElement(workspaceRow);
-      if (!groupEl || seenGroups.has(groupEl)) continue;
+      const match = findWorkspaceGroup(workspaceRow);
+      if (!match) continue;
+      const { groupEl, headerChild } = match;
+      if (seenGroups.has(groupEl)) continue;
       seenGroups.add(groupEl);
 
       const sessionRows = getDirectSessionRows(groupEl);
@@ -331,20 +464,15 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
       }
 
       activeGroups.add(groupEl);
-      const firstSession = sessionRows[0];
-      const secondSession = sessionRows[1];
-      const firstTop =
-        firstSession && typeof firstSession.offsetTop === "number" && firstSession.offsetTop > 0
-          ? firstSession.offsetTop
-          : WS_DEFAULT_ROW_STEP;
-      const secondTop = secondSession && typeof secondSession.offsetTop === "number" ? secondSession.offsetTop : 0;
-      const measuredStep = secondTop > firstTop ? secondTop - firstTop : 0;
-      const rowStep = measuredStep > 0 ? measuredStep : WS_DEFAULT_ROW_STEP;
+      const { sessionsTop, rowStep } = measureSessionLayout(groupEl, sessionRows);
       const visibleSessionsHeight = WS_VISIBLE_SESSION_COUNT * rowStep;
-      const containerMaxHeight = firstTop + visibleSessionsHeight;
+      const containerMaxHeight = sessionsTop + visibleSessionsHeight;
 
       if (groupEl.getAttribute(WS_GROUP_ATTR) !== "scrollable") {
         groupEl.setAttribute(WS_GROUP_ATTR, "scrollable");
+      }
+      if (headerChild.getAttribute?.(WS_HEADER_ATTR) !== "true") {
+        headerChild.setAttribute(WS_HEADER_ATTR, "true");
       }
       const maxHeightCss = `${containerMaxHeight}px`;
       if (groupEl.style && groupEl.style.maxHeight !== maxHeightCss) {
@@ -353,13 +481,19 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
 
       let managed = managedGroups.get(groupEl);
       if (!managed) {
-        managed = createManagedGroup(groupEl);
+        managed = createManagedGroup(groupEl, headerChild);
         managedGroups.set(groupEl, managed);
-      } else if (managed.rail.parentNode !== groupEl) {
-        groupEl.appendChild(managed.rail);
+      } else {
+        if (managed.headerChild !== headerChild) {
+          managed.headerChild.removeAttribute(WS_HEADER_ATTR);
+          managed.headerChild = headerChild;
+        }
+        if (managed.rail.parentNode !== groupEl) {
+          groupEl.appendChild(managed.rail);
+        }
       }
 
-      managed.sessionsTop = firstTop;
+      managed.sessionsTop = sessionsTop;
       managed.visibleSessionsHeight = visibleSessionsHeight;
       managed.rowStep = rowStep;
       managed.sessionCount = sessionRows.length;

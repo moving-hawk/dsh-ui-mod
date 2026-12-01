@@ -245,11 +245,12 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
-      `${wsGroup} > [data-row-key^="workspace:"]`,
+      `${wsGroup} > [data-rs-ws-header="true"]`,
       [
         "  position: sticky;",
         "  top: 0;",
         "  z-index: 3;",
+        "  display: block;",
         "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
       ].join("\n"),
     ),
