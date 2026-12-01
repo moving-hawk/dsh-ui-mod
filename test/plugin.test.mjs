@@ -1899,6 +1899,226 @@ test("stepAutoAccordion dispose and settings toggle detach cleanly and preserve 
   assert.equal(runtime.settings.stepAutoAccordion, true);
 });
 
+test("stepAutoAccordion handles real BashRow DOM (self-toggle) and respects manual user clicks", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "7", expanded: false, shimmer: true });
+  const bash1 = dom.addBashRow({ parent: group.contentEl, state: "running", expanded: false, command: "pwd" });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    // 1. Running BashRow auto-expands itself and the outer group.
+    assert.equal(group.expanded, true);
+    assert.equal(bash1.expanded, true);
+
+    // 2. Direct click on BashRow itself sets manualOverride="close" and stays collapsed.
+    bash1.userClick(true);
+    assert.equal(bash1.expanded, false);
+    dom.notify([{ type: "attributes", target: bash1.stepEl, attributeName: "aria-expanded" }]);
+    await tick();
+    assert.equal(bash1.expanded, false);
+
+    // 3. Advancing to bash2 expands bash2; user manually opens bash1 -> stays open.
+    bash1.setState("ok");
+    const bash2 = dom.addBashRow({ parent: group.contentEl, state: "running", expanded: false, command: "git status" });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [bash2.scopeEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(bash2.expanded, true);
+
+    bash1.userClick(true);
+    assert.equal(bash1.expanded, true);
+    dom.notify([{ type: "attributes", target: bash1.stepEl, attributeName: "aria-expanded" }]);
+    await tick();
+    assert.equal(bash1.expanded, true);
+
+    // 4. Moving to a thinking step collapses bash2 while keeping manually-opened bash1 open.
+    bash2.setState("ok");
+    const think2 = dom.addStep({ parent: group.contentEl, variant: "think", state: "running", expanded: false });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [think2.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(bash2.expanded, false);
+    assert.equal(think2.expanded, true);
+    assert.equal(bash1.expanded, true);
+
+    // 5. bash3 runs, then assistant body text starts -> bash3 and outer group collapse immediately.
+    think2.setState("ok");
+    const bash3 = dom.addBashRow({ parent: group.contentEl, state: "running", expanded: false, command: "npm test" });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [bash3.scopeEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(think2.expanded, false);
+    assert.equal(bash3.expanded, true);
+
+    bash3.setState("ok");
+    const reply = dom.addAssistantStep({ turn: "7", text: "All tests pass.", markdown: true });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [reply.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(bash3.expanded, false);
+    assert.equal(group.expanded, false);
+    assert.equal(bash1.expanded, true);
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion expands read/edit tools when result arrives at ok and collapses on next step, body, or shimmer end", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "8", expanded: false, shimmer: true });
+  const think1 = dom.addStep({ parent: group.contentEl, variant: "think", state: "running", expanded: false });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    assert.equal(group.expanded, true);
+    assert.equal(think1.expanded, true);
+
+    // 1. read starts running with expandable=false (no aria-expanded) -> think1 collapses immediately.
+    think1.setState("ok");
+    const readTool = dom.addStep({
+      parent: group.contentEl,
+      tool: "read",
+      inspectScope: true,
+      state: "running",
+      expandable: false,
+    });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [readTool.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(think1.expanded, false);
+    assert.equal(readTool.toggleEl.hasAttribute("aria-expanded"), false);
+
+    // 2. read finishes -> state="ok" and aria-expanded="false" appears while shimmer=true -> expands!
+    readTool.setState("ok");
+    readTool.setExpandable(true, false);
+    dom.notify([
+      { type: "attributes", target: readTool.stepEl, attributeName: "data-state" },
+      { type: "attributes", target: readTool.toggleEl, attributeName: "aria-expanded" },
+    ]);
+    await tick();
+    assert.equal(readTool.expanded, true);
+    assert.equal(group.expanded, true);
+
+    // 3. edit starts running (expandable=false) -> read collapses immediately.
+    const editTool = dom.addStep({
+      parent: group.contentEl,
+      tool: "edit",
+      inspectScope: true,
+      state: "running",
+      expandable: false,
+    });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [editTool.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(readTool.expanded, false);
+    assert.equal(editTool.toggleEl.hasAttribute("aria-expanded"), false);
+
+    // 4. edit finishes (state="ok", aria-expanded="false") while shimmer=true -> edit expands to show diff.
+    editTool.setState("ok");
+    editTool.setExpandable(true, false);
+    dom.notify([{ type: "attributes", target: editTool.stepEl, attributeName: "data-state" }]);
+    await tick();
+    assert.equal(editTool.expanded, true);
+
+    // 5. Shimmer ends without body text -> edit collapses immediately and outer group collapses after 150ms.
+    group.setShimmer(false);
+    dom.notify([{ type: "attributes", target: group.shimmerEl, attributeName: "data-shimmer" }]);
+    await tick();
+    assert.equal(editTool.expanded, false);
+    assert.equal(group.expanded, true);
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    assert.equal(group.expanded, false);
+
+    // 6. Second turn: edit expands at ok while shimmer=true, then body text arrives -> both collapse immediately.
+    const group2 = dom.addGroup({ turn: "9", expanded: false, shimmer: true });
+    const read2 = dom.addStep({
+      parent: group2.contentEl,
+      tool: "read",
+      inspectScope: true,
+      state: "running",
+      expandable: false,
+    });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [group2.groupEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(group2.expanded, true);
+
+    read2.setState("ok");
+    read2.setExpandable(true, false);
+    dom.notify([{ type: "attributes", target: read2.stepEl, attributeName: "data-state" }]);
+    await tick();
+    assert.equal(read2.expanded, true);
+
+    const reply2 = dom.addAssistantStep({ turn: "9", text: "Updated file.", markdown: true });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [reply2.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(read2.expanded, false);
+    assert.equal(group2.expanded, false);
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion supports ProgramCallRow ([data-program-call][data-state]) sequentially", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "10", expanded: false, shimmer: true });
+  const call1 = dom.addStep({
+    parent: group.contentEl,
+    programCall: "python",
+    state: "running",
+    expanded: false,
+    toggleKind: "button",
+  });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    assert.equal(group.expanded, true);
+    assert.equal(call1.expanded, true);
+
+    call1.setState("ok");
+    const call2 = dom.addStep({
+      parent: group.contentEl,
+      programCall: "sql",
+      state: "running",
+      expanded: false,
+      toggleKind: "button",
+    });
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [call2.stepEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(call1.expanded, false);
+    assert.equal(call2.expanded, true);
+
+    call2.setState("ok");
+    const turnBtn = dom.addTurnProcessButton({ turn: "10" });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [turnBtn], removedNodes: [] }]);
+    await tick();
+    assert.equal(call2.expanded, false);
+    assert.equal(group.expanded, false);
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion leaves historical settled sessions with bash, read and programCall at zero clicks", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "11", expanded: false, shimmer: false });
+  const think = dom.addStep({ parent: group.contentEl, variant: "think", state: "ok", expanded: false });
+  const bash = dom.addBashRow({ parent: group.contentEl, state: "ok", expanded: false, command: "ls" });
+  const read = dom.addStep({ parent: group.contentEl, tool: "read", inspectScope: true, state: "ok", expanded: false });
+  const prog = dom.addStep({ parent: group.contentEl, programCall: "python", state: "ok", expanded: false });
+  dom.addAssistantStep({ turn: "11", text: "Historical answer.", markdown: true });
+
+  const dispose = installStepAutoAccordion();
+  try {
+    await tick();
+    assert.equal(group.expanded, false);
+    assert.equal(think.expanded, false);
+    assert.equal(bash.expanded, false);
+    assert.equal(read.expanded, false);
+    assert.equal(prog.expanded, false);
+    assert.equal(group.clicks, 0);
+    assert.equal(think.clicks, 0);
+    assert.equal(bash.clicks, 0);
+    assert.equal(read.clicks, 0);
+    assert.equal(prog.clicks, 0);
+  } finally {
+    dispose();
+  }
+});
+
 // ── Initial System Prompt (showSystemPrompt) ────────────────────────────────
 test("showSystemPrompt: boots cleanly without uiConversation (regression guard)", () => {
   const runtime = boot();

@@ -1951,7 +1951,7 @@ window.__ModuleLoader__.load({
      * never reparents or mutates React-owned DOM structure.
      */
     const GROUP_COLLAPSE_DELAY_MS = 150;
-    const STEP_SELECTOR = '[data-variant="think"][data-state], [data-tool][data-state], [data-inspect-scope][data-state]';
+    const STEP_SELECTOR = '[data-variant][data-state], [data-tool][data-state], [data-inspect-scope][data-state], [data-program-call][data-state]';
     const GROUP_SELECTOR = "[data-step-process]";
     const GROUP_BUTTON_SELECTOR = "button[aria-expanded][aria-controls]";
     const TURN_PROCESS_SELECTOR = "button[data-turn-process]";
@@ -1979,9 +1979,13 @@ window.__ModuleLoader__.load({
     function isStepCandidate(el) {
         if (!el.hasAttribute("data-state"))
             return false;
-        return (el.getAttribute("data-variant") === "think" ||
+        return (el.hasAttribute("data-variant") ||
             el.hasAttribute("data-tool") ||
-            el.hasAttribute("data-inspect-scope"));
+            el.hasAttribute("data-inspect-scope") ||
+            el.hasAttribute("data-program-call"));
+    }
+    function isThinkStep(el) {
+        return el.getAttribute("data-variant") === "think";
     }
     function isInertSubtree(el) {
         return closestMatch(el, (node) => node.hasAttribute("inert")) !== null;
@@ -2003,6 +2007,9 @@ window.__ModuleLoader__.load({
         return null;
     }
     function findStepToggle(stepEl) {
+        if (stepEl.hasAttribute("aria-expanded")) {
+            return isInertSubtree(stepEl) ? null : stepEl;
+        }
         const candidates = Array.from(stepEl.querySelectorAll(STEP_TOGGLE_SELECTOR));
         for (const candidate of candidates) {
             if (isInertSubtree(candidate))
@@ -2079,14 +2086,11 @@ window.__ModuleLoader__.load({
         }
         return false;
     }
-    function hasBodyOutputStarted(groupEl) {
-        const turn = groupEl.getAttribute("data-chat-turn");
-        if (isTurnSettled(turn))
-            return true;
+    function hasAnchorBodyOutput(turnAttr, anchor) {
         for (const node of Array.from(document.querySelectorAll(ASSISTANT_STEP_SELECTOR))) {
             const nodeTurn = node.getAttribute("data-chat-turn");
-            if (turn !== null && turn !== "") {
-                if (nodeTurn !== turn)
+            if (turnAttr !== null && turnAttr !== "") {
+                if (nodeTurn !== turnAttr)
                     continue;
             }
             else if (nodeTurn !== null && nodeTurn !== "") {
@@ -2096,15 +2100,21 @@ window.__ModuleLoader__.load({
                 continue;
             if (closestMatch(node, (el) => el.hasAttribute("data-step-process")) !== null)
                 continue;
-            if (!isElementFollowing(groupEl, node))
+            if (!isElementFollowing(anchor, node))
                 continue;
             if (hasMarkdownOrTextContent(node))
                 return true;
         }
         return false;
     }
-    function getTurnKey(stepEl) {
-        const turnHost = closestMatch(stepEl, (el) => el.hasAttribute("data-chat-turn"));
+    function hasBodyOutputStarted(groupEl) {
+        const turn = groupEl.getAttribute("data-chat-turn");
+        if (isTurnSettled(turn))
+            return true;
+        return hasAnchorBodyOutput(turn, groupEl);
+    }
+    function getTurnKey(el) {
+        const turnHost = closestMatch(el, (node) => node.hasAttribute("data-chat-turn"));
         const turn = turnHost?.getAttribute("data-chat-turn");
         return turn !== null && turn !== undefined && turn !== "" ? turn : "__root__";
     }
@@ -2160,6 +2170,7 @@ window.__ModuleLoader__.load({
         }
         const autoExpandedSteps = new Set();
         const autoExpandedGroups = new Set();
+        const liveTurns = new Set();
         const manualOverride = new WeakMap();
         const pendingGroupCollapseTimers = new Map();
         let programmaticDepth = 0;
@@ -2176,6 +2187,15 @@ window.__ModuleLoader__.load({
             finally {
                 programmaticDepth -= 1;
             }
+        };
+        const collapseStep = (step) => {
+            const toggle = findStepToggle(step);
+            if (toggle !== null &&
+                toggle.getAttribute("aria-expanded") === "true" &&
+                manualOverride.get(step) !== "open") {
+                programmaticClick(toggle);
+            }
+            autoExpandedSteps.delete(step);
         };
         const cancelGroupCollapseTimer = (group) => {
             const timer = pendingGroupCollapseTimers.get(group);
@@ -2204,6 +2224,11 @@ window.__ModuleLoader__.load({
                     return;
                 if (!hasBodyOutputStarted(group) && isGroupStreaming(headerBtn))
                     return;
+                liveTurns.delete(getTurnKey(group));
+                for (const step of collectStepElements(group)) {
+                    if (autoExpandedSteps.has(step))
+                        collapseStep(step);
+                }
                 if (manualOverride.get(group) === "open") {
                     autoExpandedGroups.delete(group);
                     return;
@@ -2240,7 +2265,7 @@ window.__ModuleLoader__.load({
             if (!rawTarget)
                 return;
             const targetEl = rawTarget.nodeType === 1 ? rawTarget : getParentElement(rawTarget);
-            if (!targetEl)
+            if (!targetEl || isInertSubtree(targetEl))
                 return;
             const groupBtn = closestMatch(targetEl, (el) => el.tagName === "BUTTON" && el.hasAttribute("aria-expanded") && el.hasAttribute("aria-controls"));
             if (groupBtn !== null) {
@@ -2261,6 +2286,8 @@ window.__ModuleLoader__.load({
                 }
             }
             const stepToggle = closestMatch(targetEl, (el) => {
+                if (isStepCandidate(el) && el.hasAttribute("aria-expanded"))
+                    return true;
                 if (el.hasAttribute("data-disclosure-row") && el.hasAttribute("aria-expanded"))
                     return true;
                 return (el.tagName === "BUTTON" &&
@@ -2286,7 +2313,7 @@ window.__ModuleLoader__.load({
             if (disposed || !document.body)
                 return;
             cleanupDisconnected();
-            // 1. Reconcile inner steps grouped by Turn.
+            // 1. Index steps and process groups by Turn, and update `liveTurns`.
             const steps = collectStepElements();
             const visitedSteps = new Set(steps);
             const stepsByTurn = new Map();
@@ -2299,20 +2326,102 @@ window.__ModuleLoader__.load({
                 }
                 list.push(step);
             }
-            for (const turnSteps of stepsByTurn.values()) {
-                let activeStep = null;
-                let activeToggle = null;
+            const groups = Array.from(document.querySelectorAll(GROUP_SELECTOR));
+            const groupsByTurn = new Map();
+            for (const group of groups) {
+                const key = getTurnKey(group);
+                let list = groupsByTurn.get(key);
+                if (!list) {
+                    list = [];
+                    groupsByTurn.set(key, list);
+                }
+                list.push(group);
+            }
+            const allTurnKeys = new Set([...stepsByTurn.keys(), ...groupsByTurn.keys(), ...liveTurns]);
+            for (const turnKey of allTurnKeys) {
+                const turnSteps = stepsByTurn.get(turnKey) ?? [];
+                const turnGroups = groupsByTurn.get(turnKey) ?? [];
+                if (turnSteps.length === 0 && turnGroups.length === 0) {
+                    liveTurns.delete(turnKey);
+                    continue;
+                }
+                const hasActiveStep = turnSteps.some(isStepActive);
+                const hasStreamingGroup = turnGroups.some((group) => {
+                    const headerBtn = findGroupHeaderButton(group);
+                    return headerBtn !== null && isGroupStreaming(headerBtn);
+                });
+                const turnAttr = turnKey === "__root__" ? null : turnKey;
+                const settled = isTurnSettled(turnAttr);
+                let bodyStarted = settled;
+                if (!bodyStarted) {
+                    if (turnGroups.length > 0) {
+                        const lastGroup = turnGroups[turnGroups.length - 1];
+                        if (lastGroup !== undefined)
+                            bodyStarted = hasAnchorBodyOutput(turnAttr, lastGroup);
+                    }
+                    else if (turnSteps.length > 0) {
+                        const lastStep = turnSteps[turnSteps.length - 1];
+                        if (lastStep !== undefined)
+                            bodyStarted = hasAnchorBodyOutput(turnAttr, lastStep);
+                    }
+                }
+                if (settled || bodyStarted) {
+                    liveTurns.delete(turnKey);
+                }
+                else if (hasActiveStep || hasStreamingGroup) {
+                    liveTurns.add(turnKey);
+                }
+                else {
+                    liveTurns.delete(turnKey);
+                }
+            }
+            // 2. Reconcile inner steps grouped by Turn.
+            for (const [turnKey, turnSteps] of stepsByTurn.entries()) {
+                if (!liveTurns.has(turnKey)) {
+                    for (const step of turnSteps) {
+                        if (autoExpandedSteps.has(step))
+                            collapseStep(step);
+                    }
+                    continue;
+                }
+                let latestActive = null;
+                let lastExpandableActive = null;
+                let lastExpandableActiveToggle = null;
                 for (const step of turnSteps) {
                     if (!isStepActive(step))
                         continue;
+                    latestActive = step;
                     const toggle = findStepToggle(step);
                     if (toggle !== null) {
-                        activeStep = step;
-                        activeToggle = toggle;
+                        lastExpandableActive = step;
+                        lastExpandableActiveToggle = toggle;
                     }
                 }
-                if (activeStep !== null && activeToggle !== null) {
-                    const group = closestMatch(activeStep, (el) => el.hasAttribute("data-step-process") && isCollapsibleGroup(el));
+                let targetStep = null;
+                let targetToggle = null;
+                if (latestActive !== null) {
+                    const latestToggle = findStepToggle(latestActive);
+                    if (latestToggle !== null) {
+                        targetStep = latestActive;
+                        targetToggle = latestToggle;
+                    }
+                    else if (lastExpandableActive !== null && lastExpandableActiveToggle !== null) {
+                        targetStep = lastExpandableActive;
+                        targetToggle = lastExpandableActiveToggle;
+                    }
+                }
+                else {
+                    const lastStep = turnSteps[turnSteps.length - 1];
+                    if (lastStep !== undefined && !isThinkStep(lastStep)) {
+                        const toggle = findStepToggle(lastStep);
+                        if (toggle !== null) {
+                            targetStep = lastStep;
+                            targetToggle = toggle;
+                        }
+                    }
+                }
+                if (targetStep !== null && targetToggle !== null) {
+                    const group = closestMatch(targetStep, (el) => el.hasAttribute("data-step-process") && isCollapsibleGroup(el));
                     if (group !== null) {
                         cancelGroupCollapseTimer(group);
                         const groupBtn = findGroupHeaderButton(group);
@@ -2325,57 +2434,37 @@ window.__ModuleLoader__.load({
                         }
                     }
                     for (const step of turnSteps) {
-                        if (step === activeStep || !autoExpandedSteps.has(step))
+                        if (step === targetStep || !autoExpandedSteps.has(step))
                             continue;
-                        const toggle = findStepToggle(step);
-                        if (toggle !== null &&
-                            toggle.getAttribute("aria-expanded") === "true" &&
-                            manualOverride.get(step) !== "open") {
-                            programmaticClick(toggle);
-                        }
-                        autoExpandedSteps.delete(step);
+                        collapseStep(step);
                     }
-                    if (!autoExpandedSteps.has(activeStep) &&
-                        activeToggle.getAttribute("aria-expanded") === "false" &&
-                        manualOverride.get(activeStep) !== "close") {
-                        programmaticClick(activeToggle);
-                        autoExpandedSteps.add(activeStep);
+                    if (!autoExpandedSteps.has(targetStep) &&
+                        targetToggle.getAttribute("aria-expanded") === "false" &&
+                        manualOverride.get(targetStep) !== "close") {
+                        programmaticClick(targetToggle);
+                        autoExpandedSteps.add(targetStep);
                     }
                 }
                 else {
                     for (const step of turnSteps) {
-                        if (!autoExpandedSteps.has(step))
-                            continue;
-                        const toggle = findStepToggle(step);
-                        if (toggle !== null &&
-                            toggle.getAttribute("aria-expanded") === "true" &&
-                            manualOverride.get(step) !== "open") {
-                            programmaticClick(toggle);
-                        }
-                        autoExpandedSteps.delete(step);
+                        if (autoExpandedSteps.has(step))
+                            collapseStep(step);
                     }
                 }
             }
             // Any tracked step that lost its candidate attribute while connected.
             for (const step of Array.from(autoExpandedSteps)) {
-                if (visitedSteps.has(step))
-                    continue;
-                const toggle = findStepToggle(step);
-                if (toggle !== null &&
-                    toggle.getAttribute("aria-expanded") === "true" &&
-                    manualOverride.get(step) !== "open") {
-                    programmaticClick(toggle);
-                }
-                autoExpandedSteps.delete(step);
+                if (!visitedSteps.has(step))
+                    collapseStep(step);
             }
-            // 2. Reconcile outer [data-step-process] groups.
+            // 3. Reconcile outer [data-step-process] groups.
             for (const group of Array.from(autoExpandedGroups)) {
                 if (!isCollapsibleGroup(group)) {
                     cancelGroupCollapseTimer(group);
                     autoExpandedGroups.delete(group);
                 }
             }
-            for (const group of Array.from(document.querySelectorAll(GROUP_SELECTOR))) {
+            for (const group of groups) {
                 if (!isCollapsibleGroup(group))
                     continue;
                 const headerBtn = findGroupHeaderButton(group);
@@ -2383,6 +2472,21 @@ window.__ModuleLoader__.load({
                     continue;
                 const hasActive = groupHasActiveStep(group);
                 const streaming = isGroupStreaming(headerBtn);
+                if (manualOverride.get(group) === "open") {
+                    cancelGroupCollapseTimer(group);
+                    autoExpandedGroups.delete(group);
+                    continue;
+                }
+                if (hasBodyOutputStarted(group)) {
+                    if (autoExpandedGroups.has(group)) {
+                        cancelGroupCollapseTimer(group);
+                        if (headerBtn.getAttribute("aria-expanded") === "true") {
+                            programmaticClick(headerBtn);
+                        }
+                        autoExpandedGroups.delete(group);
+                    }
+                    continue;
+                }
                 if (hasActive) {
                     cancelGroupCollapseTimer(group);
                     if (!autoExpandedGroups.has(group) &&
@@ -2396,19 +2500,6 @@ window.__ModuleLoader__.load({
                 if (!autoExpandedGroups.has(group)) {
                     if (streaming)
                         cancelGroupCollapseTimer(group);
-                    continue;
-                }
-                if (manualOverride.get(group) === "open") {
-                    cancelGroupCollapseTimer(group);
-                    autoExpandedGroups.delete(group);
-                    continue;
-                }
-                if (hasBodyOutputStarted(group)) {
-                    cancelGroupCollapseTimer(group);
-                    if (headerBtn.getAttribute("aria-expanded") === "true") {
-                        programmaticClick(headerBtn);
-                    }
-                    autoExpandedGroups.delete(group);
                     continue;
                 }
                 if (streaming) {
@@ -2434,7 +2525,8 @@ window.__ModuleLoader__.load({
                         return true;
                     }
                     if (record.attributeName === "aria-expanded" &&
-                        (target.hasAttribute("data-disclosure-row") ||
+                        (isStepCandidate(target) ||
+                            target.hasAttribute("data-disclosure-row") ||
                             closestMatch(target, (el) => el.hasAttribute("data-disclosure-header") || el.hasAttribute("data-step-process")) !==
                                 null)) {
                         return true;
@@ -2454,7 +2546,7 @@ window.__ModuleLoader__.load({
                         if (added.nodeType === 1 && nodeMatchesRelevant(added))
                             return true;
                     }
-                    if (autoExpandedSteps.size > 0 || autoExpandedGroups.size > 0) {
+                    if (autoExpandedSteps.size > 0 || autoExpandedGroups.size > 0 || liveTurns.size > 0) {
                         for (const removed of Array.from(record.removedNodes ?? [])) {
                             if (removed.nodeType === 1 && nodeMatchesRelevant(removed))
                                 return true;
@@ -2501,6 +2593,7 @@ window.__ModuleLoader__.load({
             pendingGroupCollapseTimers.clear();
             autoExpandedSteps.clear();
             autoExpandedGroups.clear();
+            liveTurns.clear();
         };
         return Object.assign(dispose, { refresh: reconcile });
     }

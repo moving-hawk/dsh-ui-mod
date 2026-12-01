@@ -1241,9 +1241,13 @@ export function installStepAccordionDom() {
     if (s === '[data-variant="think"][data-state]') {
       return node.getAttribute("data-variant") === "think" && node.hasAttribute("data-state");
     }
+    if (s === "[data-variant][data-state]") return node.hasAttribute("data-variant") && node.hasAttribute("data-state");
     if (s === "[data-tool][data-state]") return node.hasAttribute("data-tool") && node.hasAttribute("data-state");
     if (s === "[data-inspect-scope][data-state]") {
       return node.hasAttribute("data-inspect-scope") && node.hasAttribute("data-state");
+    }
+    if (s === "[data-program-call][data-state]") {
+      return node.hasAttribute("data-program-call") && node.hasAttribute("data-state");
     }
     if (s === "[data-disclosure-row][aria-expanded]") {
       return node.hasAttribute("data-disclosure-row") && node.hasAttribute("aria-expanded");
@@ -1469,6 +1473,7 @@ export function installStepAccordionDom() {
     parent = body,
     variant,
     tool,
+    programCall,
     inspectScope = false,
     state = "running",
     expanded = false,
@@ -1480,6 +1485,7 @@ export function installStepAccordionDom() {
     const stepEl = createElement("div");
     if (variant) stepEl.setAttribute("data-variant", variant);
     if (tool) stepEl.setAttribute("data-tool", tool);
+    if (programCall) stepEl.setAttribute("data-program-call", programCall);
     if (inspectScope) stepEl.setAttribute("data-inspect-scope", "");
     if (state !== null) stepEl.setAttribute("data-state", state);
     if (inert) stepEl.setAttribute("inert", "");
@@ -1520,6 +1526,10 @@ export function installStepAccordionDom() {
       labelSpan,
       setState: (next) => stepEl.setAttribute("data-state", next),
       setExpanded: (on) => toggleEl.setAttribute("aria-expanded", String(on)),
+      setExpandable: (on, nextExpanded = false) => {
+        if (on) toggleEl.setAttribute("aria-expanded", String(nextExpanded));
+        else toggleEl.removeAttribute("aria-expanded");
+      },
       get expanded() {
         return toggleEl.getAttribute("aria-expanded") === "true";
       },
@@ -1533,6 +1543,69 @@ export function installStepAccordionDom() {
         }
         toggleEl.clickCount += 1;
         if (typeof toggleEl.onClick === "function") toggleEl.onClick(toggleEl);
+      },
+    };
+  };
+
+  /**
+   * Models DSH's real `BashRow` (`bash-sample.tsx`):
+   * `<div data-inspect-scope><div data-sample="bash" data-variant="bash" data-state={state} aria-expanded={expandable ? open : undefined}>...</div></div>`.
+   */
+  const addBashRow = ({
+    parent = body,
+    state = "running",
+    expanded = false,
+    expandable = true,
+    inert = false,
+    command = "ls -la",
+  } = {}) => {
+    const scopeEl = createElement("div");
+    scopeEl.setAttribute("data-inspect-scope", "");
+    if (inert) scopeEl.setAttribute("inert", "");
+
+    const rowEl = createElement("div");
+    rowEl.setAttribute("data-sample", "bash");
+    rowEl.setAttribute("data-variant", "bash");
+    if (state !== null) rowEl.setAttribute("data-state", state);
+    if (expandable) rowEl.setAttribute("aria-expanded", String(expanded));
+
+    const labelSpan = createElement("span");
+    labelSpan.textContent = command;
+    rowEl.appendChild(labelSpan);
+
+    rowEl.onClick = () => {
+      if (!rowEl.hasAttribute("aria-expanded")) return;
+      const next = rowEl.getAttribute("aria-expanded") !== "true";
+      rowEl.setAttribute("aria-expanded", String(next));
+    };
+
+    scopeEl.appendChild(rowEl);
+    parent.appendChild(scopeEl);
+
+    return {
+      scopeEl,
+      stepEl: rowEl,
+      toggleEl: rowEl,
+      labelSpan,
+      setState: (next) => rowEl.setAttribute("data-state", next),
+      setExpanded: (on) => rowEl.setAttribute("aria-expanded", String(on)),
+      setExpandable: (on, nextExpanded = false) => {
+        if (on) rowEl.setAttribute("aria-expanded", String(nextExpanded));
+        else rowEl.removeAttribute("aria-expanded");
+      },
+      get expanded() {
+        return rowEl.getAttribute("aria-expanded") === "true";
+      },
+      get clicks() {
+        return rowEl.clickCount;
+      },
+      userClick: (directOnRow = false) => {
+        const event = { type: "click", target: directOnRow ? rowEl : labelSpan };
+        for (const fn of Array.from(docCaptureListeners.get("click") ?? [])) {
+          fn(event);
+        }
+        rowEl.clickCount += 1;
+        if (typeof rowEl.onClick === "function") rowEl.onClick(rowEl);
       },
     };
   };
@@ -1587,6 +1660,7 @@ export function installStepAccordionDom() {
     createElement,
     addGroup,
     addStep,
+    addBashRow,
     addAssistantStep,
     addTurnProcessButton,
     notify: (records = []) => {
