@@ -617,34 +617,71 @@ export function installHoverCardDom({
 /**
  * Minimal DOM fixture for `installWorkspaceSessionAutoExpand()`.
  *
- * Models `button[data-row-key^="overflow:"]` nodes inside `document.body`
- * with clickable buttons and a stub `MutationObserver` driven via `notify()`.
+ * Models workspace groups (`[data-row-key^="workspace:"]` + direct
+ * `[data-row-key^="session:"]` children) and `button[data-row-key^="overflow:"]`
+ * nodes inside `document.body`, with event dispatch and a stub `MutationObserver`
+ * driven via `notify()`.
  */
 export function installWorkspaceOverflowDom(initialButtons = []) {
   const observers = [];
 
   function matchesSelector(node, selector) {
-    if (node.nodeType !== 1 || node.tagName !== "BUTTON") return false;
+    if (node.nodeType !== 1) return false;
     const key = node.getAttribute("data-row-key");
-    if (typeof key !== "string" || !key.startsWith("overflow:")) return false;
-    if (selector === 'button[data-row-key^="overflow:"]') return true;
+    if (selector === 'button[data-row-key^="overflow:"]') {
+      return node.tagName === "BUTTON" && typeof key === "string" && key.startsWith("overflow:");
+    }
     if (selector === 'button[data-row-key^="overflow:"][aria-expanded="false"]') {
-      return node.getAttribute("aria-expanded") === "false";
+      return (
+        node.tagName === "BUTTON" &&
+        typeof key === "string" &&
+        key.startsWith("overflow:") &&
+        node.getAttribute("aria-expanded") === "false"
+      );
+    }
+    if (selector === '[data-row-key^="workspace:"]') {
+      return typeof key === "string" && key.startsWith("workspace:");
+    }
+    if (selector === '[data-row-key^="session:"]') {
+      return typeof key === "string" && key.startsWith("session:");
+    }
+    if (selector === "[data-rs-ws-rail]" || selector === '[data-rs-ws-rail="true"]') {
+      return node.getAttribute("data-rs-ws-rail") === "true";
+    }
+    if (selector === "[data-rs-ws-thumb]" || selector === '[data-rs-ws-thumb="true"]') {
+      return node.getAttribute("data-rs-ws-thumb") === "true";
+    }
+    if (selector === '[data-rs-ws-group="scrollable"]') {
+      return node.getAttribute("data-rs-ws-group") === "scrollable";
     }
     return false;
   }
 
   function createElement(tag) {
+    const listeners = new Map();
     const el = {
       nodeType: 1,
       tagName: tag.toUpperCase(),
       childNodes: [],
       parentNode: null,
       attributes: {},
+      style: {},
+      className: "",
+      scrollTop: 0,
+      scrollHeight: 0,
+      clientHeight: 0,
+      offsetTop: 0,
       clickCount: 0,
       onClick: null,
     };
+    Object.defineProperty(el, "children", {
+      get: () => el.childNodes.filter((node) => node.nodeType === 1),
+    });
+    Object.defineProperty(el, "parentElement", {
+      get: () => (el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null),
+    });
     el.appendChild = (node) => {
+      if (node.parentNode) node.parentNode.removeChild(node);
       node.parentNode = el;
       el.childNodes.push(node);
       return node;
@@ -670,6 +707,46 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
       el.clickCount += 1;
       if (typeof el.onClick === "function") el.onClick(el);
     };
+    el.addEventListener = (type, fn) => {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    };
+    el.removeEventListener = (type, fn) => {
+      listeners.get(type)?.delete(fn);
+    };
+    el.dispatchEvent = (rawEvent) => {
+      const event = {
+        defaultPrevented: false,
+        propagationStopped: false,
+        target: el,
+        ...rawEvent,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+        stopPropagation() {
+          this.propagationStopped = true;
+        },
+      };
+      let cursor = el;
+      while (cursor) {
+        const set = cursor._listeners?.get(event.type);
+        if (set) {
+          for (const fn of Array.from(set)) fn(event);
+        }
+        if (event.propagationStopped) break;
+        cursor = cursor.parentNode;
+      }
+      return event;
+    };
+    el._listeners = listeners;
+    el.getBoundingClientRect = () => ({
+      top: 0,
+      height: parseFloat(el.style.height) || 0,
+    });
     const walk = (node, visit) => {
       for (const child of node.childNodes) {
         if (child.nodeType !== 1) continue;
@@ -701,8 +778,39 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
     return btn;
   };
 
+  const addWorkspaceGroup = ({ workspaceKey = "workspace:ws-1", sessionCount = 0, headerHeight = 34, rowStep = 34 }) => {
+    const groupEl = createElement("div");
+    const header = createElement("div");
+    header.setAttribute("data-row-key", workspaceKey);
+    header.offsetTop = 0;
+    groupEl.appendChild(header);
+
+    const sessions = [];
+    for (let i = 0; i < sessionCount; i += 1) {
+      const row = createElement("div");
+      row.setAttribute("data-row-key", `session:${workspaceKey}-${i + 1}`);
+      row.offsetTop = headerHeight + i * rowStep;
+      groupEl.appendChild(row);
+      sessions.push(row);
+    }
+
+    const totalHeight = headerHeight + sessionCount * rowStep;
+    groupEl.scrollHeight = totalHeight;
+    Object.defineProperty(groupEl, "clientHeight", {
+      configurable: true,
+      get: () => {
+        const parsed = parseFloat(groupEl.style.maxHeight);
+        return Number.isFinite(parsed) && parsed > 0 ? Math.min(totalHeight, parsed) : totalHeight;
+      },
+    });
+
+    body.appendChild(groupEl);
+    return { groupEl, header, sessions };
+  };
+
   const buttons = initialButtons.map(addButton);
 
+  const docListeners = new Map();
   globalThis.document = {
     documentElement,
     body,
@@ -710,6 +818,17 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
     createElement,
     querySelectorAll: (selector) => body.querySelectorAll(selector),
     querySelector: (selector) => body.querySelector(selector),
+    addEventListener: (type, fn) => {
+      let set = docListeners.get(type);
+      if (!set) {
+        set = new Set();
+        docListeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener: (type, fn) => {
+      docListeners.get(type)?.delete(fn);
+    },
   };
   globalThis.MutationObserver = class MutationObserver {
     constructor(callback) {
@@ -731,6 +850,7 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
     buttons,
     observers,
     addButton,
+    addWorkspaceGroup,
     createElement,
     notify: (records = []) => {
       for (const observer of observers) if (!observer.disconnected) observer.callback(records);

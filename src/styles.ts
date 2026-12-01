@@ -228,33 +228,66 @@ export function buildSurfaceCss(): string {
 
   // ── Workspace session left-side scroll ──────────────────────────────────
   // Replaces the collapsed overflow button under each workspace group with a
-  // local left-side scrollbar (`direction: rtl` on the scroll container,
-  // restored to `ltr` on direct children) and a sticky workspace header.
+  // local left-gutter scrollbar rail (mounted by `workspace-scroll.ts` when a
+  // workspace has > 5 direct sessions) and a sticky workspace header. Using
+  // `overflow-y: hidden` keeps wheel events over session rows flowing to the
+  // outer sidebar scrollbar while JS scrolls `groupEl.scrollTop` from the rail.
   const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
+  const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
   blocks.push(
     rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"),
     rule(
-      `${wsScope} [class*="_groupSection_"]`,
+      wsGroup,
       [
-        "  max-height: 224px;",
+        "  position: relative;",
         "  overflow-x: hidden;",
-        "  overflow-y: auto;",
-        "  overscroll-behavior-y: auto;",
-        "  direction: rtl;",
-        "  --dsh-scrollbar-width: 4px;",
-        "  --dsh-scrollbar-track: transparent;",
-        "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
-        "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsw-alias-label-secondary) 70%, transparent);",
+        "  overflow-y: hidden;",
       ].join("\n"),
     ),
-    rule(`${wsScope} [class*="_groupSection_"] > *`, "  direction: ltr;"),
     rule(
-      `${wsScope} [class*="_groupSection_"] > :first-child`,
+      `${wsGroup} > [data-row-key^="workspace:"]`,
       [
         "  position: sticky;",
         "  top: 0;",
-        "  z-index: 2;",
+        "  z-index: 3;",
         "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsGroup} > .rs-ws-rail`,
+      [
+        "  position: absolute;",
+        "  left: calc(var(--dsh-workspace-indent, 0px) + 2px);",
+        "  width: 20px;",
+        "  margin-top: 0 !important;",
+        "  z-index: 2;",
+        "  box-sizing: border-box;",
+        "  cursor: ns-resize;",
+        "  background: transparent;",
+        "  border-radius: 999px;",
+        "  transition: background-color 120ms ease;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsGroup} > .rs-ws-rail:hover,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"]`,
+      "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 10%, transparent);",
+    ),
+    rule(
+      `${wsGroup} > .rs-ws-rail > .rs-ws-thumb`,
+      [
+        "  position: absolute;",
+        "  left: 5px;",
+        "  width: 3.5px;",
+        "  border-radius: 999px;",
+        "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
+        "  transition: width 120ms ease, background-color 120ms ease;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsGroup} > .rs-ws-rail:hover > .rs-ws-thumb,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
+      [
+        "  width: 5px;",
+        "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 75%, transparent);",
       ].join("\n"),
     ),
   );

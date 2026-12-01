@@ -1038,24 +1038,42 @@ window.__ModuleLoader__.load({
         }
         // ── Workspace session left-side scroll ──────────────────────────────────
         // Replaces the collapsed overflow button under each workspace group with a
-        // local left-side scrollbar (`direction: rtl` on the scroll container,
-        // restored to `ltr` on direct children) and a sticky workspace header.
+        // local left-gutter scrollbar rail (mounted by `workspace-scroll.ts` when a
+        // workspace has > 5 direct sessions) and a sticky workspace header. Using
+        // `overflow-y: hidden` keeps wheel events over session rows flowing to the
+        // outer sidebar scrollbar while JS scrolls `groupEl.scrollTop` from the rail.
         const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
-        blocks.push(rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"), rule(`${wsScope} [class*="_groupSection_"]`, [
-            "  max-height: 224px;",
+        const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
+        blocks.push(rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"), rule(wsGroup, [
+            "  position: relative;",
             "  overflow-x: hidden;",
-            "  overflow-y: auto;",
-            "  overscroll-behavior-y: auto;",
-            "  direction: rtl;",
-            "  --dsh-scrollbar-width: 4px;",
-            "  --dsh-scrollbar-track: transparent;",
-            "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
-            "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsw-alias-label-secondary) 70%, transparent);",
-        ].join("\n")), rule(`${wsScope} [class*="_groupSection_"] > *`, "  direction: ltr;"), rule(`${wsScope} [class*="_groupSection_"] > :first-child`, [
+            "  overflow-y: hidden;",
+        ].join("\n")), rule(`${wsGroup} > [data-row-key^="workspace:"]`, [
             "  position: sticky;",
             "  top: 0;",
-            "  z-index: 2;",
+            "  z-index: 3;",
             "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+        ].join("\n")), rule(`${wsGroup} > .rs-ws-rail`, [
+            "  position: absolute;",
+            "  left: calc(var(--dsh-workspace-indent, 0px) + 2px);",
+            "  width: 20px;",
+            "  margin-top: 0 !important;",
+            "  z-index: 2;",
+            "  box-sizing: border-box;",
+            "  cursor: ns-resize;",
+            "  background: transparent;",
+            "  border-radius: 999px;",
+            "  transition: background-color 120ms ease;",
+        ].join("\n")), rule(`${wsGroup} > .rs-ws-rail:hover,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"]`, "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 10%, transparent);"), rule(`${wsGroup} > .rs-ws-rail > .rs-ws-thumb`, [
+            "  position: absolute;",
+            "  left: 5px;",
+            "  width: 3.5px;",
+            "  border-radius: 999px;",
+            "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
+            "  transition: width 120ms ease, background-color 120ms ease;",
+        ].join("\n")), rule(`${wsGroup} > .rs-ws-rail:hover > .rs-ws-thumb,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
+            "  width: 5px;",
+            "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 75%, transparent);",
         ].join("\n")));
         return blocks.join("\n\n");
     }
@@ -1567,12 +1585,28 @@ window.__ModuleLoader__.load({
     // ── src/workspace-scroll.ts ───────────────────────────────────────────
 
     /**
-     * Auto-expand collapsed workspace session groups so the left-side scrollbar
-     * CSS can display every session without wrapping or reparenting React DOM.
+     * Auto-expand collapsed workspace session groups and mount a left-gutter
+     * scrollbar rail for workspaces with more than 5 direct sessions, without
+     * wrapping or reparenting any React-owned DOM nodes.
      */
     const OVERFLOW_COLLAPSED_SELECTOR = 'button[data-row-key^="overflow:"][aria-expanded="false"]';
     const OVERFLOW_ANY_SELECTOR = 'button[data-row-key^="overflow:"]';
+    const WORKSPACE_ROW_SELECTOR = '[data-row-key^="workspace:"]';
+    const WS_GROUP_ATTR = "data-rs-ws-group";
+    const WS_RAIL_ATTR = "data-rs-ws-rail";
+    const WS_THUMB_ATTR = "data-rs-ws-thumb";
+    const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
+    const WS_VISIBLE_SESSION_COUNT = 5;
+    const WS_DEFAULT_ROW_STEP = 34;
+    const WS_MIN_THUMB_HEIGHT = 24;
     const MAX_CLICKS_PER_GROUP = 30;
+    function clampScroll(value, min, max) {
+        if (value < min)
+            return min;
+        if (value > max)
+            return max;
+        return value;
+    }
     function isOverflowButton(node) {
         if (!node || node.nodeType !== 1)
             return false;
@@ -1582,25 +1616,76 @@ window.__ModuleLoader__.load({
         const rowKey = el.getAttribute?.("data-row-key");
         return typeof rowKey === "string" && rowKey.startsWith("overflow:");
     }
-    function nodeMatchesOrContainsOverflowButton(node) {
+    function isOwnWorkspaceRail(node) {
+        if (!node || node.nodeType !== 1)
+            return false;
+        const el = node;
+        return el.getAttribute?.(WS_RAIL_ATTR) === "true" || el.getAttribute?.(WS_THUMB_ATTR) === "true";
+    }
+    function isWorkspaceOrSessionRow(node) {
+        if (!node || node.nodeType !== 1)
+            return false;
+        const el = node;
+        const rowKey = el.getAttribute?.("data-row-key");
+        if (typeof rowKey !== "string")
+            return false;
+        return rowKey.startsWith("workspace:") || rowKey.startsWith("session:") || rowKey.startsWith("overflow:");
+    }
+    function nodeMatchesOrContainsWorkspaceTarget(node) {
         if (node.nodeType !== 1)
             return false;
-        if (isOverflowButton(node))
+        if (isOwnWorkspaceRail(node))
+            return false;
+        if (isWorkspaceOrSessionRow(node))
             return true;
         const el = node;
-        if (typeof el.querySelector === "function")
-            return el.querySelector(OVERFLOW_ANY_SELECTOR) !== null;
-        if (typeof el.querySelectorAll === "function")
-            return el.querySelectorAll(OVERFLOW_ANY_SELECTOR).length > 0;
+        if (typeof el.querySelector === "function") {
+            return (el.querySelector(OVERFLOW_ANY_SELECTOR) !== null ||
+                el.querySelector(WORKSPACE_ROW_SELECTOR) !== null ||
+                el.querySelector('[data-row-key^="session:"]') !== null);
+        }
+        if (typeof el.querySelectorAll === "function") {
+            return (el.querySelectorAll(OVERFLOW_ANY_SELECTOR).length > 0 ||
+                el.querySelectorAll(WORKSPACE_ROW_SELECTOR).length > 0 ||
+                el.querySelectorAll('[data-row-key^="session:"]').length > 0);
+        }
         return false;
     }
+    function getParentElement(node) {
+        if (node.parentElement)
+            return node.parentElement;
+        const parent = node.parentNode;
+        if (parent && parent.nodeType === 1)
+            return parent;
+        return null;
+    }
+    function getDirectSessionRows(groupEl) {
+        const children = groupEl.children
+            ? Array.from(groupEl.children)
+            : Array.from(groupEl.childNodes ?? []).filter((node) => node.nodeType === 1);
+        const rows = [];
+        for (const child of children) {
+            const key = child.getAttribute?.("data-row-key");
+            if (typeof key === "string" && key.startsWith("session:")) {
+                rows.push(child);
+            }
+        }
+        return rows;
+    }
+    function getGlobalPointerTarget() {
+        if (typeof window !== "undefined" && typeof window.addEventListener === "function")
+            return window;
+        if (typeof document !== "undefined" && typeof document.addEventListener === "function")
+            return document;
+        return null;
+    }
     /**
-     * Observe `document.body` and click collapsed workspace overflow buttons
-     * (`button[data-row-key^="overflow:"][aria-expanded="false"]`) so all sessions
-     * remain visible inside the scrollable workspace container.
+     * Observe `document.body`, auto-expand collapsed workspace overflow buttons
+     * (`button[data-row-key^="overflow:"][aria-expanded="false"]`), and mount a
+     * left-gutter scrollbar rail on workspace groups with more than 5 sessions.
      *
-     * Each `data-row-key` is capped at `MAX_CLICKS_PER_GROUP` consecutive clicks
-     * to prevent infinite loops if a button never transitions to expanded.
+     * Wheel and drag events are bound exclusively to the left-gutter rail so that
+     * scrolling over session titles continues to drive the outer sidebar scrollbar.
      */
     function installWorkspaceSessionAutoExpand() {
         if (typeof document === "undefined" ||
@@ -1611,8 +1696,156 @@ window.__ModuleLoader__.load({
             return noop;
         }
         const clickCounts = new Map();
+        const managedGroups = new Map();
         let scheduled = false;
         let disposed = false;
+        const createManagedGroup = (groupEl) => {
+            const rail = document.createElement("div");
+            rail.setAttribute(WS_RAIL_ATTR, "true");
+            rail.className = "rs-ws-rail";
+            rail.setAttribute("aria-hidden", "true");
+            const thumb = document.createElement("div");
+            thumb.setAttribute(WS_THUMB_ATTR, "true");
+            thumb.className = "rs-ws-thumb";
+            rail.appendChild(thumb);
+            groupEl.appendChild(rail);
+            let stopActiveDrag = null;
+            const managed = {
+                groupEl,
+                rail,
+                thumb,
+                sessionsTop: WS_DEFAULT_ROW_STEP,
+                visibleSessionsHeight: WS_VISIBLE_SESSION_COUNT * WS_DEFAULT_ROW_STEP,
+                rowStep: WS_DEFAULT_ROW_STEP,
+                sessionCount: 0,
+                updateRail: () => { },
+                cleanup: () => { },
+            };
+            const getMaxScroll = () => {
+                const scrollHeight = typeof groupEl.scrollHeight === "number" ? groupEl.scrollHeight : 0;
+                const clientHeight = typeof groupEl.clientHeight === "number" ? groupEl.clientHeight : 0;
+                if (scrollHeight > 0 && clientHeight > 0) {
+                    return Math.max(0, scrollHeight - clientHeight);
+                }
+                return Math.max(0, (managed.sessionCount - WS_VISIBLE_SESSION_COUNT) * managed.rowStep);
+            };
+            const getThumbMetrics = (maxScroll) => {
+                const trackHeight = managed.visibleSessionsHeight;
+                const thumbHeight = Math.max(WS_MIN_THUMB_HEIGHT, Math.round(trackHeight * (trackHeight / Math.max(1, trackHeight + maxScroll))));
+                const maxThumbTravel = Math.max(0, trackHeight - thumbHeight);
+                return { thumbHeight, maxThumbTravel };
+            };
+            const updateRail = () => {
+                const maxScroll = getMaxScroll();
+                const currentScroll = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
+                const clamped = clampScroll(currentScroll, 0, maxScroll);
+                if (groupEl.scrollTop !== clamped) {
+                    groupEl.scrollTop = clamped;
+                }
+                const trackHeight = managed.visibleSessionsHeight;
+                rail.style.top = `${managed.sessionsTop + clamped}px`;
+                rail.style.height = `${trackHeight}px`;
+                const { thumbHeight, maxThumbTravel } = getThumbMetrics(maxScroll);
+                const thumbTop = maxScroll > 0 ? Math.round((clamped / maxScroll) * maxThumbTravel) : 0;
+                thumb.style.height = `${thumbHeight}px`;
+                thumb.style.transform = `translateY(${thumbTop}px)`;
+            };
+            const onWheel = (event) => {
+                const wheelEvent = event;
+                if (typeof wheelEvent.preventDefault === "function")
+                    wheelEvent.preventDefault();
+                if (typeof wheelEvent.stopPropagation === "function")
+                    wheelEvent.stopPropagation();
+                const maxScroll = getMaxScroll();
+                const currentScroll = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
+                const deltaY = typeof wheelEvent.deltaY === "number" ? wheelEvent.deltaY : 0;
+                groupEl.scrollTop = clampScroll(currentScroll + deltaY, 0, maxScroll);
+                updateRail();
+            };
+            const onPointerDown = (event) => {
+                const pointerEvent = event;
+                if (typeof pointerEvent.button === "number" && pointerEvent.button !== 0)
+                    return;
+                if (typeof pointerEvent.preventDefault === "function")
+                    pointerEvent.preventDefault();
+                if (typeof pointerEvent.stopPropagation === "function")
+                    pointerEvent.stopPropagation();
+                if (stopActiveDrag)
+                    stopActiveDrag();
+                const maxScroll = getMaxScroll();
+                const { thumbHeight, maxThumbTravel } = getThumbMetrics(maxScroll);
+                const clientY = typeof pointerEvent.clientY === "number" ? pointerEvent.clientY : 0;
+                if (pointerEvent.target !== thumb && maxScroll > 0) {
+                    const rect = typeof rail.getBoundingClientRect === "function"
+                        ? rail.getBoundingClientRect()
+                        : { top: 0, height: managed.visibleSessionsHeight };
+                    const clickOffset = clientY - rect.top - thumbHeight / 2;
+                    const ratio = maxThumbTravel > 0 ? clampScroll(clickOffset / maxThumbTravel, 0, 1) : 0;
+                    groupEl.scrollTop = Math.round(ratio * maxScroll);
+                    updateRail();
+                }
+                const startY = clientY;
+                const startScrollTop = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
+                rail.setAttribute(WS_DRAGGING_ATTR, "true");
+                const globalTarget = getGlobalPointerTarget();
+                const onPointerMove = (moveEvent) => {
+                    const move = moveEvent;
+                    const moveY = typeof move.clientY === "number" ? move.clientY : startY;
+                    const currentMaxScroll = getMaxScroll();
+                    const { maxThumbTravel: currentMaxTravel } = getThumbMetrics(currentMaxScroll);
+                    const deltaY = moveY - startY;
+                    const scrollDelta = currentMaxTravel > 0 ? (deltaY / currentMaxTravel) * currentMaxScroll : 0;
+                    groupEl.scrollTop = clampScroll(startScrollTop + scrollDelta, 0, currentMaxScroll);
+                    updateRail();
+                };
+                const stopDrag = () => {
+                    rail.removeAttribute(WS_DRAGGING_ATTR);
+                    if (globalTarget) {
+                        globalTarget.removeEventListener("pointermove", onPointerMove);
+                        globalTarget.removeEventListener("pointerup", stopDrag);
+                        globalTarget.removeEventListener("pointercancel", stopDrag);
+                    }
+                    if (stopActiveDrag === stopDrag)
+                        stopActiveDrag = null;
+                };
+                stopActiveDrag = stopDrag;
+                if (globalTarget) {
+                    globalTarget.addEventListener("pointermove", onPointerMove);
+                    globalTarget.addEventListener("pointerup", stopDrag);
+                    globalTarget.addEventListener("pointercancel", stopDrag);
+                }
+            };
+            if (typeof rail.addEventListener === "function") {
+                rail.addEventListener("wheel", onWheel, { passive: false });
+                rail.addEventListener("pointerdown", onPointerDown);
+            }
+            managed.updateRail = updateRail;
+            managed.cleanup = () => {
+                if (stopActiveDrag)
+                    stopActiveDrag();
+                if (typeof rail.removeEventListener === "function") {
+                    rail.removeEventListener("wheel", onWheel);
+                    rail.removeEventListener("pointerdown", onPointerDown);
+                }
+                if (typeof rail.remove === "function")
+                    rail.remove();
+                else
+                    rail.parentNode?.removeChild(rail);
+            };
+            return managed;
+        };
+        const teardownGroup = (groupEl) => {
+            const managed = managedGroups.get(groupEl);
+            if (managed) {
+                managed.cleanup();
+                managedGroups.delete(groupEl);
+            }
+            groupEl.removeAttribute(WS_GROUP_ATTR);
+            if (groupEl.style)
+                groupEl.style.maxHeight = "";
+            if (typeof groupEl.scrollTop === "number")
+                groupEl.scrollTop = 0;
+        };
         const expandAll = () => {
             if (disposed || !document.body || typeof document.body.querySelectorAll !== "function")
                 return;
@@ -1632,6 +1865,66 @@ window.__ModuleLoader__.load({
                 if (!activeKeys.has(key))
                     clickCounts.delete(key);
             }
+        };
+        const syncGroups = () => {
+            if (disposed || !document.body || typeof document.body.querySelectorAll !== "function")
+                return;
+            const workspaceRows = Array.from(document.body.querySelectorAll(WORKSPACE_ROW_SELECTOR));
+            const activeGroups = new Set();
+            const seenGroups = new Set();
+            for (const workspaceRow of workspaceRows) {
+                const groupEl = getParentElement(workspaceRow);
+                if (!groupEl || seenGroups.has(groupEl))
+                    continue;
+                seenGroups.add(groupEl);
+                const sessionRows = getDirectSessionRows(groupEl);
+                if (sessionRows.length <= WS_VISIBLE_SESSION_COUNT) {
+                    if (managedGroups.has(groupEl) || groupEl.hasAttribute(WS_GROUP_ATTR)) {
+                        teardownGroup(groupEl);
+                    }
+                    continue;
+                }
+                activeGroups.add(groupEl);
+                const firstSession = sessionRows[0];
+                const secondSession = sessionRows[1];
+                const firstTop = firstSession && typeof firstSession.offsetTop === "number" && firstSession.offsetTop > 0
+                    ? firstSession.offsetTop
+                    : WS_DEFAULT_ROW_STEP;
+                const secondTop = secondSession && typeof secondSession.offsetTop === "number" ? secondSession.offsetTop : 0;
+                const measuredStep = secondTop > firstTop ? secondTop - firstTop : 0;
+                const rowStep = measuredStep > 0 ? measuredStep : WS_DEFAULT_ROW_STEP;
+                const visibleSessionsHeight = WS_VISIBLE_SESSION_COUNT * rowStep;
+                const containerMaxHeight = firstTop + visibleSessionsHeight;
+                if (groupEl.getAttribute(WS_GROUP_ATTR) !== "scrollable") {
+                    groupEl.setAttribute(WS_GROUP_ATTR, "scrollable");
+                }
+                const maxHeightCss = `${containerMaxHeight}px`;
+                if (groupEl.style && groupEl.style.maxHeight !== maxHeightCss) {
+                    groupEl.style.maxHeight = maxHeightCss;
+                }
+                let managed = managedGroups.get(groupEl);
+                if (!managed) {
+                    managed = createManagedGroup(groupEl);
+                    managedGroups.set(groupEl, managed);
+                }
+                else if (managed.rail.parentNode !== groupEl) {
+                    groupEl.appendChild(managed.rail);
+                }
+                managed.sessionsTop = firstTop;
+                managed.visibleSessionsHeight = visibleSessionsHeight;
+                managed.rowStep = rowStep;
+                managed.sessionCount = sessionRows.length;
+                managed.updateRail();
+            }
+            for (const groupEl of Array.from(managedGroups.keys())) {
+                if (!activeGroups.has(groupEl)) {
+                    teardownGroup(groupEl);
+                }
+            }
+        };
+        const syncAll = () => {
+            expandAll();
+            syncGroups();
         };
         const shouldSchedule = (records) => {
             if (!Array.isArray(records) || records.length === 0)
@@ -1653,17 +1946,25 @@ window.__ModuleLoader__.load({
                     continue;
                 }
                 if (mutation.type === "childList") {
+                    const added = Array.from(mutation.addedNodes ?? []);
+                    const removed = Array.from(mutation.removedNodes ?? []);
+                    const onlyOwnRail = (added.length > 0 || removed.length > 0) &&
+                        added.every((node) => isOwnWorkspaceRail(node)) &&
+                        removed.every((node) => isOwnWorkspaceRail(node));
+                    if (onlyOwnRail)
+                        continue;
                     if (hasCollapsed())
                         return true;
-                    for (const added of Array.from(mutation.addedNodes ?? [])) {
-                        if (nodeMatchesOrContainsOverflowButton(added))
+                    for (const node of added) {
+                        if (nodeMatchesOrContainsWorkspaceTarget(node))
                             return true;
                     }
-                    if (clickCounts.size > 0) {
-                        for (const removed of Array.from(mutation.removedNodes ?? [])) {
-                            if (nodeMatchesOrContainsOverflowButton(removed))
-                                return true;
-                        }
+                    for (const node of removed) {
+                        if (nodeMatchesOrContainsWorkspaceTarget(node))
+                            return true;
+                    }
+                    if (managedGroups.size > 0 && added.length === 0 && removed.length === 0) {
+                        return true;
                     }
                     continue;
                 }
@@ -1671,7 +1972,7 @@ window.__ModuleLoader__.load({
             }
             return false;
         };
-        const scheduleExpand = () => {
+        const scheduleSync = () => {
             if (disposed || scheduled)
                 return;
             scheduled = true;
@@ -1679,13 +1980,13 @@ window.__ModuleLoader__.load({
                 scheduled = false;
                 if (disposed)
                     return;
-                expandAll();
+                syncAll();
             });
         };
-        expandAll();
+        syncAll();
         const observer = new MutationObserver((records) => {
             if (shouldSchedule(records))
-                scheduleExpand();
+                scheduleSync();
         });
         observer.observe(document.body, {
             childList: true,
@@ -1698,7 +1999,10 @@ window.__ModuleLoader__.load({
             scheduled = false;
             observer.disconnect();
             clickCounts.clear();
-        }, { refresh: expandAll });
+            for (const groupEl of Array.from(managedGroups.keys())) {
+                teardownGroup(groupEl);
+            }
+        }, { refresh: syncAll });
         return dispose;
     }
 

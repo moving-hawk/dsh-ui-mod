@@ -1002,10 +1002,12 @@ test("workspaceSessionScroll toggles data-rs-ws-scroll attribute and clears on t
   assert.ok(!disabledRuntime.attributes.has("data-rs-ws-scroll"));
 });
 
-test("workspace session scroll CSS scopes rules, places scrollbar left and uses official protocol", () => {
+test("workspace session scroll CSS uses stable data attributes, overflow-y hidden, sticky header and left-gutter rail", () => {
   const css = boot().styles[0].textContent;
   assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
   assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
+  assert.ok(!css.includes("_groupSection_"), "must not depend on CSS Module hash class _groupSection_");
+  assert.ok(!css.includes("direction: rtl"), "must not use direction: rtl workaround");
 
   assert.match(
     css,
@@ -1013,15 +1015,23 @@ test("workspace session scroll CSS scopes rules, places scrollbar left and uses 
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[class\*="_groupSection_"\] \{[\s\S]{0,450}max-height: 224px;[\s\S]{0,450}direction: rtl;[\s\S]{0,450}--dsh-scrollbar-width: 4px;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] \{[\s\S]{0,200}position: relative;[\s\S]{0,200}overflow-x: hidden;[\s\S]{0,200}overflow-y: hidden;/,
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[class\*="_groupSection_"\] > \* \{\s*direction: ltr;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \[data-row-key\^="workspace:"\] \{[\s\S]{0,220}position: sticky;[\s\S]{0,220}top: 0;[\s\S]{0,220}z-index: 3;/,
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[class\*="_groupSection_"\] > :first-child \{[\s\S]{0,200}position: sticky;[\s\S]{0,200}top: 0;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail \{[\s\S]{0,300}left: calc\(var\(--dsh-workspace-indent, 0px\) \+ 2px\);[\s\S]{0,300}width: 20px;[\s\S]{0,300}cursor: ns-resize;/,
+  );
+  assert.match(
+    css,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail > \.rs-ws-thumb \{[\s\S]{0,250}width: 3\.5px;/,
+  );
+  assert.match(
+    css,
+    /\.rs-ws-rail\[data-rs-ws-dragging="true"\] > \.rs-ws-thumb \{[\s\S]{0,200}width: 5px;/,
   );
 });
 
@@ -1104,4 +1114,66 @@ test("workspace session auto-expand enforces per-group click cap and stops after
   await Promise.resolve();
   assert.equal(stuckBtn.clickCount, 31);
   assert.equal(dom.observers[0].disconnected, true);
+});
+
+test("workspace left-gutter rail only mounts for groups with > 5 sessions and leaves <= 5 untouched", () => {
+  const dom = installWorkspaceOverflowDom();
+  const small = dom.addWorkspaceGroup({ workspaceKey: "workspace:small", sessionCount: 5 });
+  const large = dom.addWorkspaceGroup({ workspaceKey: "workspace:large", sessionCount: 10 });
+
+  const dispose = installWorkspaceSessionAutoExpand();
+
+  // <= 5 sessions: completely untouched.
+  assert.equal(small.groupEl.getAttribute("data-rs-ws-group"), null);
+  assert.equal(small.groupEl.style.maxHeight, undefined);
+  assert.equal(small.groupEl.querySelector("[data-rs-ws-rail]"), null);
+
+  // > 5 sessions: marked scrollable, capped to header (34) + 5 * 34 = 204px, rail below header.
+  assert.equal(large.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
+  assert.equal(large.groupEl.style.maxHeight, "204px");
+  const rail = large.groupEl.querySelector("[data-rs-ws-rail]");
+  const thumb = large.groupEl.querySelector("[data-rs-ws-thumb]");
+  assert.ok(rail, "left-gutter rail must mount on groups with > 5 sessions");
+  assert.ok(thumb, "rail must contain a thumb element");
+  assert.equal(rail.style.top, "34px", "rail must start below the workspace header row");
+  assert.equal(rail.style.height, "170px", "rail height must match 5 visible session rows");
+  assert.equal(thumb.style.transform, "translateY(0px)");
+
+  dispose();
+});
+
+test("workspace left-gutter rail captures wheel only on rail, never on session rows, and cleans up on dispose", () => {
+  const dom = installWorkspaceOverflowDom();
+  const { groupEl, sessions } = dom.addWorkspaceGroup({ workspaceKey: "workspace:many", sessionCount: 10 });
+  let outerWheelCount = 0;
+  dom.body.addEventListener("wheel", () => {
+    outerWheelCount += 1;
+  });
+
+  const dispose = installWorkspaceSessionAutoExpand();
+  const rail = groupEl.querySelector("[data-rs-ws-rail]");
+  const thumb = groupEl.querySelector("[data-rs-ws-thumb]");
+  assert.ok(rail && thumb);
+
+  // Wheel over a session row must NOT be intercepted and must bubble to the outer sidebar.
+  const rowEvent = sessions[0].dispatchEvent({ type: "wheel", deltaY: 68 });
+  assert.equal(rowEvent.defaultPrevented, false, "wheel on session row must not be prevented");
+  assert.equal(groupEl.scrollTop, 0, "wheel on session row must not scroll workspace group");
+  assert.equal(outerWheelCount, 1, "wheel on session row must reach outer sidebar");
+
+  // Wheel over the left-gutter rail must preventDefault, stopPropagation, and scroll the group.
+  const railEvent = rail.dispatchEvent({ type: "wheel", deltaY: 85 });
+  assert.equal(railEvent.defaultPrevented, true, "wheel on rail must call preventDefault()");
+  assert.equal(railEvent.propagationStopped, true, "wheel on rail must stopPropagation()");
+  assert.equal(groupEl.scrollTop, 85);
+  assert.equal(outerWheelCount, 1, "wheel on rail must not bubble to outer sidebar");
+  assert.equal(rail.style.top, "119px", "rail top must track sessionsTop + scrollTop");
+  assert.notEqual(thumb.style.transform, "translateY(0px)", "thumb transform must advance with scrollTop");
+
+  // Disposing must remove rail, clear data-rs-ws-group and maxHeight, and reset scrollTop.
+  dispose();
+  assert.equal(groupEl.querySelector("[data-rs-ws-rail]"), null);
+  assert.equal(groupEl.getAttribute("data-rs-ws-group"), null);
+  assert.equal(groupEl.style.maxHeight, "");
+  assert.equal(groupEl.scrollTop, 0);
 });
