@@ -186,6 +186,7 @@ export function createRuntime(overrides = {}, options = {}) {
     composerHeight: "default",
     subagentModel: true,
     stepAutoAccordion: true,
+    showSystemPrompt: true,
     workspaceSessionScroll: true,
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
@@ -201,6 +202,7 @@ export function createRuntime(overrides = {}, options = {}) {
   const slots = {};
   const keyedSlots = new Map();
   const sidebarTabs = new Map();
+  const uiConversationDefs = new Map();
   const effects = [];
   const slotListeners = new Map();
   const localeListeners = new Set();
@@ -266,8 +268,118 @@ export function createRuntime(overrides = {}, options = {}) {
         }
       : options.sidebarRightTabs || undefined;
 
+  const extractSystemText = (content) => {
+    if (!Array.isArray(content)) return "";
+    return content
+      .filter((block) => block && block.type === "text" && typeof block.text === "string")
+      .map((block) => block.text)
+      .join("\n\n")
+      .trim();
+  };
+
+  const defaultUiConversationService = {
+    events: {
+      register: (definition) => {
+        if (uiConversationDefs.has(definition.kind)) {
+          throw new Error(`conversation Definition "${definition.kind}" is already registered`);
+        }
+        uiConversationDefs.set(definition.kind, definition);
+        return () => {
+          uiConversationDefs.delete(definition.kind);
+        };
+      },
+    },
+    inspectSystemPrompt: (previous, event) => {
+      const op = event.surfaceOp;
+      const firstSeq = previous?.firstSeq ?? event.seq;
+      let nodes = previous?.nodes ? [...previous.nodes] : [];
+      if (op !== undefined && op !== "append" && typeof op === "object" && op !== null) {
+        const start = op.startSeq;
+        const end = op.endSeq;
+        nodes = nodes.filter((item) => item.position < start || item.position > end);
+      }
+      let introduced;
+      if (event.type === "system/message") {
+        const update = op === "append" && nodes.some((item) => item.node.text !== "");
+        const message = event.data?.message;
+        const hasSections = message?.source?.sections !== undefined;
+        introduced = {
+          seq: event.seq,
+          time: event.time,
+          turn: event.data?.turn ?? 0,
+          step: event.data?.step ?? 0,
+          text: extractSystemText(message?.content),
+          update,
+          ...(update && hasSections ? { message: { changes: [], notices: [], reset: false } } : {}),
+        };
+        nodes.push({ position: event.seq, node: introduced });
+        nodes.sort((a, b) => a.position - b.position);
+      }
+      const nonEmpty = nodes.filter((item) => item.node.text !== "");
+      const surviving = nonEmpty.at(-1)?.node;
+      const text = nonEmpty.map((item) => item.node.text).join("\n\n");
+      let effective = previous?.effective;
+      const changed = effective === undefined ? text !== "" : effective.text !== text;
+      if (changed) {
+        effective = {
+          seq: event.seq,
+          time: event.time,
+          turn: surviving?.turn ?? 0,
+          step: surviving?.step ?? 0,
+          text,
+          update: introduced?.update === true,
+          ...(op !== undefined && op !== "append" ? { rebuilt: true } : {}),
+          ...(introduced?.message === undefined ? {} : { message: introduced.message }),
+        };
+      }
+      return {
+        firstSeq,
+        uncertain: false,
+        nodes,
+        replacements: new Map(),
+        effective,
+        introduced,
+      };
+    },
+    inspectRequestPrompt: (previous, event, system) => {
+      const header = event.data?.header ?? {};
+      const prompt = {
+        config: header.config ?? {},
+        system: system?.text ?? "",
+        tools: Array.isArray(header.tools) ? header.tools : [],
+      };
+      if (previous === undefined && event.data?.reason !== "initial") return { prompt };
+      const systemChanged = previous !== undefined && previous.system !== prompt.system && system?.update !== true;
+      const toolsChanged =
+        previous !== undefined && JSON.stringify(previous.tools) !== JSON.stringify(prompt.tools);
+      if (previous !== undefined && !systemChanged && !toolsChanged) return { prompt };
+      const origin = system !== undefined && (previous === undefined || systemChanged) ? system : event;
+      return {
+        prompt,
+        change: {
+          seq: origin.seq,
+          time: origin.time,
+          kind:
+            previous === undefined
+              ? "initial"
+              : systemChanged && toolsChanged
+                ? "system-and-tools"
+                : systemChanged
+                  ? "system"
+                  : "tools",
+        },
+      };
+    },
+  };
+
+  const uiConversationService =
+    options.uiConversation === true
+      ? defaultUiConversationService
+      : options.uiConversation || undefined;
+
   const hasService = (dep) => {
     if (dep === "sidebarRightTabs") return sidebarRightTabsService !== undefined;
+    if (dep === "uiConversation") return uiConversationService !== undefined;
     return false;
   };
 
@@ -349,9 +461,10 @@ export function createRuntime(overrides = {}, options = {}) {
         };
       },
     },
-    ...(sidebarRightTabsService !== undefined
+    ...(sidebarRightTabsService !== undefined ? { sidebarRightTabs: sidebarRightTabsService } : {}),
+    ...(uiConversationService !== undefined ? { uiConversation: uiConversationService } : {}),
+    ...(sidebarRightTabsService !== undefined || uiConversationService !== undefined
       ? {
-          sidebarRightTabs: sidebarRightTabsService,
           inject: (deps, callback) => {
             if (deps.every(hasService)) callback(ctx);
           },
@@ -369,6 +482,8 @@ export function createRuntime(overrides = {}, options = {}) {
     slots,
     keyedSlots,
     sidebarTabs,
+    uiConversationDefs,
+    uiConversation: uiConversationService,
     effects,
     form,
     handleScopes,

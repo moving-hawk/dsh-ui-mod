@@ -90,6 +90,22 @@ export const SB_CLASS = Object.freeze({
   empty: "rs-sb-empty",
 } as const);
 
+/** Class names for the initial System prompt disclosure row. */
+export const SP_CLASS = Object.freeze({
+  root: "rs-sysprompt",
+  toggle: "rs-sysprompt-toggle",
+  leading: "rs-sysprompt-leading",
+  iconIdle: "rs-sysprompt-iconIdle",
+  chevronHover: "rs-sysprompt-chevronHover",
+  title: "rs-sysprompt-title",
+  sep: "rs-sysprompt-sep",
+  chars: "rs-sysprompt-chars",
+  body: "rs-sysprompt-body",
+  bar: "rs-sysprompt-bar",
+  copy: "rs-sysprompt-copy",
+  pre: "rs-sysprompt-pre",
+} as const);
+
 /** One CSS rule block, indented for a readable generated stylesheet. */
 const rule = (selector: string, body: string): string => `${selector} {\n${body}\n}`;
 
@@ -889,6 +905,182 @@ export function buildUiCss(): string {
     rule(
       `.${CLASS.directSettingsLabel}`,
       "  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;",
+    ),
+  );
+
+  // ── Initial System prompt disclosure row ──────────────────────────────────
+  blocks.push(
+    rule(
+      `.${SP_CLASS.root}`,
+      [
+        "  display: flex;",
+        "  flex-direction: column;",
+        "  width: 100%;",
+        "  min-width: 0;",
+        "  font-family: var(--dsw-font-family);",
+      ].join("\n"),
+    ),
+    rule(`.${SP_CLASS.root}[data-open="true"]`, "  padding-bottom: 4px;"),
+    rule(
+      `.${SP_CLASS.toggle}`,
+      [
+        "  appearance: none;",
+        "  display: flex;",
+        "  align-items: center;",
+        "  width: 100%;",
+        "  min-width: 0;",
+        "  height: calc(24px + var(--dsh-content-font-delta, 0px));",
+        "  padding: 0;",
+        "  border: none;",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font: inherit;",
+        "  font-size: var(--dsh-content-font-size-secondary, 13px);",
+        "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
+        "  text-align: left;",
+        "  cursor: pointer;",
+        "  transition: color 100ms ease;",
+      ].join("\n"),
+    ),
+    rule(`.${SP_CLASS.toggle}:hover`, "  color: var(--dsw-alias-label-secondary);"),
+    rule(
+      `.${SP_CLASS.toggle}:focus-visible`,
+      [
+        "  outline: 2px solid var(--dsw-alias-state-business-primary);",
+        "  outline-offset: 2px;",
+        "  border-radius: var(--dsw-radius-xs);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.leading}`,
+      [
+        "  position: relative;",
+        "  flex: none;",
+        "  width: calc(16px + var(--dsh-content-font-delta, 0px));",
+        "  height: calc(16px + var(--dsh-content-font-delta, 0px));",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  margin-right: 6px;",
+        "  color: inherit;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.leading} svg`,
+      [
+        "  width: calc(14px + var(--dsh-content-font-delta, 0px));",
+        "  height: calc(14px + var(--dsh-content-font-delta, 0px));",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.iconIdle}`,
+      "  display: inline-flex;\n  opacity: 1;\n  transition: opacity 100ms ease;",
+    ),
+    rule(
+      `.${SP_CLASS.chevronHover}`,
+      "  position: absolute;\n  inset: 0;\n  margin: auto;\n  opacity: 0;\n  transition: opacity 100ms ease;",
+    ),
+    rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.iconIdle}`, "  opacity: 0;"),
+    rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.chevronHover}`, "  opacity: 1;"),
+    rule(
+      `.${SP_CLASS.title}`,
+      [
+        "  flex: none;",
+        "  font-size: var(--dsh-content-font-size-secondary, 13px);",
+        "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
+        "  color: inherit;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.sep}`,
+      [
+        "  flex: none;",
+        "  width: 2px;",
+        "  height: 2px;",
+        "  margin: 0 8px;",
+        "  border-radius: 1px;",
+        "  background: var(--dsw-alias-label-caption);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.chars}`,
+      [
+        "  flex: 1 1 auto;",
+        "  min-width: 0;",
+        "  overflow: hidden;",
+        "  text-overflow: ellipsis;",
+        "  white-space: nowrap;",
+        "  font-size: var(--dsh-content-font-size-secondary, 13px);",
+        "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
+        "  color: var(--dsw-alias-label-caption);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.body}`,
+      [
+        "  box-sizing: border-box;",
+        "  width: calc(100% - 22px - var(--dsh-content-font-delta, 0px));",
+        "  margin: 4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));",
+        "  padding: 8px 10px 10px 12px;",
+        "  border: 0.5px solid var(--dsw-alias-border-l2);",
+        "  border-radius: var(--dsw-radius-md);",
+        "  background: var(--dsw-alias-markdown-code-block);",
+        "  color: var(--dsw-alias-label-secondary);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.bar}`,
+      [
+        "  display: flex;",
+        "  align-items: center;",
+        "  justify-content: flex-end;",
+        "  margin-bottom: 4px;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.copy}`,
+      [
+        "  appearance: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  padding: 2px 8px;",
+        "  border: 0.5px solid var(--dsw-alias-border-l3);",
+        "  border-radius: var(--dsw-radius-xs);",
+        "  background: var(--dsw-alias-bg-module-platform);",
+        "  color: var(--dsw-alias-label-secondary);",
+        "  font-family: var(--dsw-font-family);",
+        "  font-size: 11px;",
+        "  line-height: 16px;",
+        "  cursor: pointer;",
+        "  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.copy}:hover`,
+      "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);",
+    ),
+    rule(
+      `.${SP_CLASS.copy}:focus-visible`,
+      "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 2px;",
+    ),
+    rule(
+      `.${SP_CLASS.pre}`,
+      [
+        "  margin: 0;",
+        "  padding: 0 6px 0 0;",
+        "  max-height: 280px;",
+        "  overflow-y: auto;",
+        "  overscroll-behavior-y: auto;",
+        "  white-space: pre-wrap;",
+        "  word-break: break-word;",
+        "  font: 400 11.5px/17px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);",
+        "  color: var(--dsw-alias-label-secondary);",
+        "  --dsh-scrollbar-width: 4px;",
+        "  --dsh-scrollbar-thumb-border: 0px;",
+        "  --dsh-scrollbar-track-margin: 4px;",
+        "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-rs-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
+        "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-rs-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
+      ].join("\n"),
     ),
   );
 

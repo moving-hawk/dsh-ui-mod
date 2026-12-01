@@ -1,5 +1,5 @@
 /**
- * The single source of truth for the plugin's thirteen settings.
+ * The single source of truth for the plugin's fourteen settings.
  *
  * `src/host.ts` builds the Host schema from `createConfig`; `tools/build.mjs`
  * inlines it into `client.js`; the tests compare schema, bundle patch and both
@@ -30,7 +30,7 @@ export const LEADING_IDS: readonly LeadingLevel[] = ["compact", "normal", "loose
 export const REASONING_SCROLL_IDS: readonly ReasoningScrollLevel[] = ["off", "compact", "medium", "tall"];
 export const COMPOSER_HEIGHT_IDS: readonly ComposerHeightLevel[] = ["compact", "medium", "default", "tall"];
 
-/** The single source of truth for the plugin's thirteen settings. */
+/** The single source of truth for the plugin's fourteen settings. */
 export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   light: LIGHT_IDS,
   dark: DARK_IDS,
@@ -41,6 +41,7 @@ export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   composerHeight: COMPOSER_HEIGHT_IDS,
   subagentModel: null,
   stepAutoAccordion: null,
+  showSystemPrompt: null,
   workspaceSessionScroll: null,
   sidebarDirectSettings: null,
   hideSidebarNewSession: null,
@@ -57,6 +58,7 @@ export const DEFAULTS: Settings = Object.freeze({
   composerHeight: "default",
   subagentModel: true,
   stepAutoAccordion: true,
+  showSystemPrompt: true,
   workspaceSessionScroll: true,
   sidebarDirectSettings: true,
   hideSidebarNewSession: true,
@@ -130,6 +132,7 @@ export function readSettings(raw: unknown): Settings {
     composerHeight: readField(raw, "composerHeight"),
     subagentModel: readField(raw, "subagentModel"),
     stepAutoAccordion: readField(raw, "stepAutoAccordion"),
+    showSystemPrompt: readField(raw, "showSystemPrompt"),
     workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
     sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
     hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),

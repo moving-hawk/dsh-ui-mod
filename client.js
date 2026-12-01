@@ -1,7 +1,7 @@
 /**
  * Client half of `dsh-ui-mod` — GENERATED FILE, do not edit.
  *
- * Source: src/{schema,palettes,styles,hover-models,step-accordion,workspace-scroll,sidebar-cleanup,ui,sidebar-panels,client-main}.ts
+ * Source: src/{schema,palettes,styles,hover-models,step-accordion,workspace-scroll,sidebar-cleanup,ui,sidebar-panels,system-prompt,client-main}.ts
  *         locale/{zh,en}.json
  * Build:  npm run build      Check: node tools/build.mjs --check
  *
@@ -104,6 +104,10 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "不限高",
           "reasoningScroll.tall": "宽松",
           "reset": "恢复默认",
+          "showSystemPrompt": "显示系统提示词",
+          "showSystemPrompt.desc": "在会话开头以默认折叠行展示初始完整系统提示词，支持点击展开查看与复制。",
+          "showSystemPrompt.off": "关",
+          "showSystemPrompt.on": "开",
           "sidebar.directSettings.button": "设置",
           "sidebar.hidePanels.more": "更多",
           "sidebar.settings.desc": "在右侧栏调整 DSH 全部设置，对照当前对话即时生效",
@@ -128,6 +132,10 @@ window.__ModuleLoader__.load({
           "subagentModel.off": "关",
           "subagentModel.on": "开",
           "subagentModel.panelTitle": "子代理模型",
+          "systemPrompt.chars": "{count} 字符",
+          "systemPrompt.copied": "已复制",
+          "systemPrompt.copy": "复制",
+          "systemPrompt.title": "系统提示词",
           "title": "UI 修改",
           "workspaceSessionScroll": "工作目录会话滚轴",
           "workspaceSessionScroll.desc": "展开工作目录下全部会话并在左侧显示滚轴，替代超过 5 条后的折叠隐藏",
@@ -210,6 +218,10 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "Off",
           "reasoningScroll.tall": "Tall",
           "reset": "Reset to defaults",
+          "showSystemPrompt": "Show system prompt",
+          "showSystemPrompt.desc": "Show the initial full system prompt at the start of the conversation as a collapsed row with expand and copy.",
+          "showSystemPrompt.off": "Off",
+          "showSystemPrompt.on": "On",
           "sidebar.directSettings.button": "Settings",
           "sidebar.hidePanels.more": "More",
           "sidebar.settings.desc": "Adjust all DSH settings in the right sidebar alongside the current conversation",
@@ -234,6 +246,10 @@ window.__ModuleLoader__.load({
           "subagentModel.off": "Off",
           "subagentModel.on": "On",
           "subagentModel.panelTitle": "Subagent models",
+          "systemPrompt.chars": "{count} chars",
+          "systemPrompt.copied": "Copied",
+          "systemPrompt.copy": "Copy",
+          "systemPrompt.title": "System prompt",
           "title": "UI Mod",
           "workspaceSessionScroll": "Workspace session scrollbar",
           "workspaceSessionScroll.desc": "Show all sessions under each workspace with a left-side scrollbar instead of collapsing past five",
@@ -253,7 +269,7 @@ window.__ModuleLoader__.load({
     const LEADING_IDS = ["compact", "normal", "loose"];
     const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
     const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-    /** The single source of truth for the plugin's thirteen settings. */
+    /** The single source of truth for the plugin's fourteen settings. */
     const FIELD_OPTIONS = Object.freeze({
         light: LIGHT_IDS,
         dark: DARK_IDS,
@@ -264,6 +280,7 @@ window.__ModuleLoader__.load({
         composerHeight: COMPOSER_HEIGHT_IDS,
         subagentModel: null,
         stepAutoAccordion: null,
+        showSystemPrompt: null,
         workspaceSessionScroll: null,
         sidebarDirectSettings: null,
         hideSidebarNewSession: null,
@@ -279,6 +296,7 @@ window.__ModuleLoader__.load({
         composerHeight: "default",
         subagentModel: true,
         stepAutoAccordion: true,
+        showSystemPrompt: true,
         workspaceSessionScroll: true,
         sidebarDirectSettings: true,
         hideSidebarNewSession: true,
@@ -351,6 +369,7 @@ window.__ModuleLoader__.load({
             composerHeight: readField(raw, "composerHeight"),
             subagentModel: readField(raw, "subagentModel"),
             stepAutoAccordion: readField(raw, "stepAutoAccordion"),
+            showSystemPrompt: readField(raw, "showSystemPrompt"),
             workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
             sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
             hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
@@ -1041,6 +1060,21 @@ window.__ModuleLoader__.load({
         body: "rs-sb-body",
         empty: "rs-sb-empty",
     });
+    /** Class names for the initial System prompt disclosure row. */
+    const SP_CLASS = Object.freeze({
+        root: "rs-sysprompt",
+        toggle: "rs-sysprompt-toggle",
+        leading: "rs-sysprompt-leading",
+        iconIdle: "rs-sysprompt-iconIdle",
+        chevronHover: "rs-sysprompt-chevronHover",
+        title: "rs-sysprompt-title",
+        sep: "rs-sysprompt-sep",
+        chars: "rs-sysprompt-chars",
+        body: "rs-sysprompt-body",
+        bar: "rs-sysprompt-bar",
+        copy: "rs-sysprompt-copy",
+        pre: "rs-sysprompt-pre",
+    });
     /** One CSS rule block, indented for a readable generated stylesheet. */
     const rule = (selector, body) => `${selector} {\n${body}\n}`;
     /**
@@ -1496,6 +1530,112 @@ window.__ModuleLoader__.load({
             "  border-inline: 0;",
             "  background-clip: border-box;",
         ].join("\n")), rule(`.${CLASS.directSettings}:hover`, "  background-color: var(--dsw-alias-interactive-bg-hover);"), rule(`.${CLASS.directSettings}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`.${CLASS.directSettingsIcon}`, "  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;"), rule(`.${CLASS.directSettingsLabel}`, "  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;"));
+        // ── Initial System prompt disclosure row ──────────────────────────────────
+        blocks.push(rule(`.${SP_CLASS.root}`, [
+            "  display: flex;",
+            "  flex-direction: column;",
+            "  width: 100%;",
+            "  min-width: 0;",
+            "  font-family: var(--dsw-font-family);",
+        ].join("\n")), rule(`.${SP_CLASS.root}[data-open="true"]`, "  padding-bottom: 4px;"), rule(`.${SP_CLASS.toggle}`, [
+            "  appearance: none;",
+            "  display: flex;",
+            "  align-items: center;",
+            "  width: 100%;",
+            "  min-width: 0;",
+            "  height: calc(24px + var(--dsh-content-font-delta, 0px));",
+            "  padding: 0;",
+            "  border: none;",
+            "  background: transparent;",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font: inherit;",
+            "  font-size: var(--dsh-content-font-size-secondary, 13px);",
+            "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
+            "  text-align: left;",
+            "  cursor: pointer;",
+            "  transition: color 100ms ease;",
+        ].join("\n")), rule(`.${SP_CLASS.toggle}:hover`, "  color: var(--dsw-alias-label-secondary);"), rule(`.${SP_CLASS.toggle}:focus-visible`, [
+            "  outline: 2px solid var(--dsw-alias-state-business-primary);",
+            "  outline-offset: 2px;",
+            "  border-radius: var(--dsw-radius-xs);",
+        ].join("\n")), rule(`.${SP_CLASS.leading}`, [
+            "  position: relative;",
+            "  flex: none;",
+            "  width: calc(16px + var(--dsh-content-font-delta, 0px));",
+            "  height: calc(16px + var(--dsh-content-font-delta, 0px));",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  margin-right: 6px;",
+            "  color: inherit;",
+        ].join("\n")), rule(`.${SP_CLASS.leading} svg`, [
+            "  width: calc(14px + var(--dsh-content-font-delta, 0px));",
+            "  height: calc(14px + var(--dsh-content-font-delta, 0px));",
+        ].join("\n")), rule(`.${SP_CLASS.iconIdle}`, "  display: inline-flex;\n  opacity: 1;\n  transition: opacity 100ms ease;"), rule(`.${SP_CLASS.chevronHover}`, "  position: absolute;\n  inset: 0;\n  margin: auto;\n  opacity: 0;\n  transition: opacity 100ms ease;"), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.iconIdle}`, "  opacity: 0;"), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.chevronHover}`, "  opacity: 1;"), rule(`.${SP_CLASS.title}`, [
+            "  flex: none;",
+            "  font-size: var(--dsh-content-font-size-secondary, 13px);",
+            "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
+            "  color: inherit;",
+        ].join("\n")), rule(`.${SP_CLASS.sep}`, [
+            "  flex: none;",
+            "  width: 2px;",
+            "  height: 2px;",
+            "  margin: 0 8px;",
+            "  border-radius: 1px;",
+            "  background: var(--dsw-alias-label-caption);",
+        ].join("\n")), rule(`.${SP_CLASS.chars}`, [
+            "  flex: 1 1 auto;",
+            "  min-width: 0;",
+            "  overflow: hidden;",
+            "  text-overflow: ellipsis;",
+            "  white-space: nowrap;",
+            "  font-size: var(--dsh-content-font-size-secondary, 13px);",
+            "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
+            "  color: var(--dsw-alias-label-caption);",
+        ].join("\n")), rule(`.${SP_CLASS.body}`, [
+            "  box-sizing: border-box;",
+            "  width: calc(100% - 22px - var(--dsh-content-font-delta, 0px));",
+            "  margin: 4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));",
+            "  padding: 8px 10px 10px 12px;",
+            "  border: 0.5px solid var(--dsw-alias-border-l2);",
+            "  border-radius: var(--dsw-radius-md);",
+            "  background: var(--dsw-alias-markdown-code-block);",
+            "  color: var(--dsw-alias-label-secondary);",
+        ].join("\n")), rule(`.${SP_CLASS.bar}`, [
+            "  display: flex;",
+            "  align-items: center;",
+            "  justify-content: flex-end;",
+            "  margin-bottom: 4px;",
+        ].join("\n")), rule(`.${SP_CLASS.copy}`, [
+            "  appearance: none;",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  padding: 2px 8px;",
+            "  border: 0.5px solid var(--dsw-alias-border-l3);",
+            "  border-radius: var(--dsw-radius-xs);",
+            "  background: var(--dsw-alias-bg-module-platform);",
+            "  color: var(--dsw-alias-label-secondary);",
+            "  font-family: var(--dsw-font-family);",
+            "  font-size: 11px;",
+            "  line-height: 16px;",
+            "  cursor: pointer;",
+            "  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;",
+        ].join("\n")), rule(`.${SP_CLASS.copy}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);"), rule(`.${SP_CLASS.copy}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 2px;"), rule(`.${SP_CLASS.pre}`, [
+            "  margin: 0;",
+            "  padding: 0 6px 0 0;",
+            "  max-height: 280px;",
+            "  overflow-y: auto;",
+            "  overscroll-behavior-y: auto;",
+            "  white-space: pre-wrap;",
+            "  word-break: break-word;",
+            "  font: 400 11.5px/17px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);",
+            "  color: var(--dsw-alias-label-secondary);",
+            "  --dsh-scrollbar-width: 4px;",
+            "  --dsh-scrollbar-thumb-border: 0px;",
+            "  --dsh-scrollbar-track-margin: 4px;",
+            "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-rs-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
+            "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-rs-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
+        ].join("\n")));
         // Narrow settings pages: the row becomes a stack, controls go full width.
         blocks.push(`@media (max-width: 560px) {\n${[
             rule(`.${CLASS.group}`, "    flex-direction: column;\n    align-items: stretch;\n    gap: 8px;"),
@@ -3473,6 +3613,7 @@ window.__ModuleLoader__.load({
             const composerHeight = useStore((state) => state.composerHeight);
             const subagentModel = useStore((state) => state.subagentModel);
             const stepAutoAccordion = useStore((state) => state.stepAutoAccordion);
+            const showSystemPrompt = useStore((state) => state.showSystemPrompt);
             const workspaceSessionScroll = useStore((state) => state.workspaceSessionScroll);
             const sidebarDirectSettings = useStore((state) => state.sidebarDirectSettings);
             const hideSidebarNewSession = useStore((state) => state.hideSidebarNewSession);
@@ -3562,6 +3703,12 @@ window.__ModuleLoader__.load({
                 labelKey: "stepAutoAccordion",
                 checked: stepAutoAccordion,
                 onChange: (v) => choose("stepAutoAccordion", v),
+                disabled,
+            }), h(SwitchRow, {
+                t,
+                labelKey: "showSystemPrompt",
+                checked: showSystemPrompt,
+                onChange: (v) => choose("showSystemPrompt", v),
                 disabled,
             })), h(Group, { t, titleKey: "group.sidebar" }, h(SwitchRow, {
                 t,
@@ -3776,6 +3923,332 @@ window.__ModuleLoader__.load({
         });
     }
 
+    // ── src/system-prompt.ts ──────────────────────────────────────────────
+
+    /**
+     * Initial full System prompt disclosure for `conversation.chat.node`.
+     *
+     * DSH's `isVisibleChatNode` intentionally hides non-sectioned `system-prompt`
+     * nodes from the Chat flow. This module registers two lightweight `target: "chat"`
+     * definitions (`rs-system-prompt-msg` and `rs-system-prompt-req`) that project
+     * only the conversation's initial system prompt as kind `"rs-system-prompt"` with
+     * `groupTree: "turn"` and `anchorSeq` placed before Turn 1's first user message,
+     * plus a collapsed disclosure renderer (`SystemPromptView`) with expand & copy.
+     *
+     * Hot-reloadable via `showSystemPrompt` and strictly isolated from the root store.
+     */
+    function spBaseSeq(location, fallbackSeq) {
+        if (location?.kind === "step") {
+            return location.turn.start?.seq ?? location.step.start?.seq ?? fallbackSeq;
+        }
+        if (location?.kind === "turn") {
+            return location.turn.start?.seq ?? fallbackSeq;
+        }
+        return fallbackSeq;
+    }
+    function spAnchorSeq(location, fallbackSeq) {
+        return Math.max(0, spBaseSeq(location, fallbackSeq) - 0.5);
+    }
+    function spHiddenNode(key, id, anchorSeq, location, text) {
+        return {
+            key,
+            kind: "rs-system-prompt",
+            id,
+            target: "chat",
+            anchorSeq,
+            location,
+            visibility: "hidden",
+            groupTree: "turn",
+            data: { text },
+        };
+    }
+    function spInjectSlot(ctx, owner, register) {
+        let innerDispose = null;
+        const outerDispose = ctx.slots.inject(owner, () => {
+            innerDispose = register();
+            return () => {
+                if (innerDispose !== null) {
+                    const fn = innerDispose;
+                    innerDispose = null;
+                    fn();
+                }
+            };
+        });
+        return () => {
+            if (typeof outerDispose === "function")
+                outerDispose();
+            if (innerDispose !== null) {
+                const fn = innerDispose;
+                innerDispose = null;
+                fn();
+            }
+        };
+    }
+    /** Build the collapsed System prompt disclosure component (no root store). */
+    function createSystemPromptView(h, hooks = {}) {
+        const useState = hooks.useState;
+        const useEffect = hooks.useEffect;
+        function useStateSafe(initial) {
+            if (typeof useState === "function") {
+                return useState(initial);
+            }
+            const value = typeof initial === "function" ? initial() : initial;
+            return [value, () => { }];
+        }
+        function useEffectSafe(effect, deps) {
+            if (typeof useEffect === "function") {
+                useEffect(effect, deps);
+            }
+        }
+        function PromptIcon() {
+            return h("svg", {
+                width: 14,
+                height: 14,
+                viewBox: "0 0 16 16",
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 1.4,
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+                "aria-hidden": "true",
+            }, h("rect", { x: 2.5, y: 2, width: 11, height: 12, rx: 1.75 }), h("path", { d: "M5.2 5.6h5.6M5.2 8.2h5.6M5.2 10.8h3.6" }));
+        }
+        function ChevronIcon({ direction, className }) {
+            return h("svg", {
+                width: 14,
+                height: 14,
+                viewBox: "0 0 16 16",
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 1.5,
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+                className,
+                "aria-hidden": "true",
+            }, h("path", { d: direction === "up" ? "M4.5 9.8L8 6.2l3.5 3.6" : "M4.5 6.2L8 9.8l3.5-3.6" }));
+        }
+        return function SystemPromptView({ node, t }) {
+            const [open, setOpen] = useStateSafe(false);
+            const [copied, setCopied] = useStateSafe(false);
+            const [timerBox] = useStateSafe(() => ({ id: null }));
+            useEffectSafe(() => () => {
+                if (timerBox.id !== null) {
+                    clearTimeout(timerBox.id);
+                    timerBox.id = null;
+                }
+            }, [timerBox]);
+            const rawText = node?.data?.text;
+            const text = typeof rawText === "string" ? rawText : "";
+            if (text.trim() === "")
+                return null;
+            const handleCopy = () => {
+                const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+                if (!clipboard || typeof clipboard.writeText !== "function")
+                    return;
+                const markCopied = () => {
+                    if (timerBox.id !== null)
+                        clearTimeout(timerBox.id);
+                    setCopied(true);
+                    timerBox.id = setTimeout(() => {
+                        timerBox.id = null;
+                        setCopied(false);
+                    }, 1500);
+                };
+                try {
+                    const result = clipboard.writeText(text);
+                    if (result !== null && typeof result === "object" && "then" in result && typeof result.then === "function") {
+                        result.then(markCopied, () => { });
+                    }
+                    else {
+                        markCopied();
+                    }
+                }
+                catch {
+                    // Ignore clipboard errors in restricted contexts.
+                }
+            };
+            const leading = open
+                ? h(ChevronIcon, { direction: "up" })
+                : h("span", { className: SP_CLASS.leading }, h("span", { className: SP_CLASS.iconIdle }, h(PromptIcon)), h(ChevronIcon, { direction: "down", className: SP_CLASS.chevronHover }));
+            const charLabel = t("systemPrompt.chars").replace("{count}", String(text.length));
+            const copyLabel = copied ? t("systemPrompt.copied") : t("systemPrompt.copy");
+            return h("div", { className: SP_CLASS.root, "data-open": open ? "true" : undefined }, h("button", {
+                type: "button",
+                className: SP_CLASS.toggle,
+                "aria-expanded": open,
+                "data-rs-system-prompt-toggle": "true",
+                onClick: () => setOpen((prev) => !prev),
+            }, open ? h("span", { className: SP_CLASS.leading }, leading) : leading, h("span", { className: SP_CLASS.title }, t("systemPrompt.title")), h("span", { className: SP_CLASS.sep, "aria-hidden": "true" }), h("span", { className: SP_CLASS.chars }, charLabel)), open
+                ? h("div", { className: SP_CLASS.body, "data-rs-system-prompt-body": "true" }, h("div", { className: SP_CLASS.bar }, h("button", {
+                    type: "button",
+                    className: SP_CLASS.copy,
+                    "data-rs-system-prompt-copy": "true",
+                    "aria-label": copyLabel,
+                    onClick: handleCopy,
+                }, copyLabel)), h("pre", { className: SP_CLASS.pre }, text))
+                : null);
+        };
+    }
+    /** Build the two `uiConversation` definitions for the initial system prompt. */
+    function createSystemPromptDefinitions(uiConv) {
+        const msgDefinition = {
+            kind: "rs-system-prompt-msg",
+            target: "chat",
+            match: (event) => event.type === "system/message" || ("surfaceOp" in event && event.surfaceOp !== "append")
+                ? { id: String(event.seq), role: "start" }
+                : null,
+            start: (_context, match, reader) => {
+                if (match.event.type === "assistant/live-chunk") {
+                    throw new Error("rs-system-prompt-msg requires a durable event");
+                }
+                return uiConv.inspectSystemPrompt(reader.previous("rs-system-prompt-msg")?.state, match.event);
+            },
+            update: (context) => context.state,
+            buildViewNode: (context) => {
+                const state = context.state?.introduced;
+                const isAppendSystem = context.start?.event.type === "system/message" && context.start.event.surfaceOp === "append";
+                const isUpdate = state?.update === true;
+                if (state === undefined || !isAppendSystem || state.text.trim() === "" || isUpdate) {
+                    const current = context.current.get("chat");
+                    if (current?.kind !== "rs-system-prompt")
+                        return null;
+                    return spHiddenNode(context.key, context.id, current.anchorSeq, current.location, current.data.text);
+                }
+                const location = context.start?.location ?? context.matches[0]?.location ?? { kind: "unresolved" };
+                const anchorSeq = spAnchorSeq(location, state.seq);
+                return {
+                    key: context.key,
+                    kind: "rs-system-prompt",
+                    id: context.id,
+                    target: "chat",
+                    anchorSeq,
+                    location,
+                    visibility: "visible",
+                    groupTree: "turn",
+                    data: { text: state.text },
+                };
+            },
+        };
+        const reqDefinition = {
+            kind: "rs-system-prompt-req",
+            target: "chat",
+            match: (event) => (event.type === "request/header" ? { id: String(event.seq), role: "start" } : null),
+            start: (_context, match, reader) => {
+                if (match.event.type !== "request/header") {
+                    throw new Error("rs-system-prompt-req start requires request/header");
+                }
+                const previous = reader.previous("rs-system-prompt-req")?.state;
+                const systemContext = reader.previous("rs-system-prompt-msg");
+                const system = systemContext?.state.effective;
+                const location = match.location.kind === "step"
+                    ? { turn: match.location.turn.turn, step: match.location.step.step }
+                    : {};
+                const inspection = uiConv.inspectRequestPrompt(previous?.prompt, match.event, system);
+                const systemEvent = systemContext?.matches[0]?.event;
+                const shownByMsg = system !== undefined &&
+                    systemEvent?.type === "system/message" &&
+                    systemEvent.surfaceOp === "append" &&
+                    system.text.trim() !== "" &&
+                    ((system.turn === location.turn && system.step === location.step) || (!system.update && previous === undefined));
+                const anchorSeq = spAnchorSeq(match.location, match.event.seq);
+                return {
+                    anchorSeq,
+                    showsPrompt: !shownByMsg && previous === undefined,
+                    ...inspection,
+                };
+            },
+            update: (context) => context.state,
+            buildViewNode: (context) => {
+                const state = context.state;
+                if (state === undefined)
+                    return null;
+                const visible = state.showsPrompt && state.prompt.system.trim() !== "";
+                if (!visible) {
+                    const current = context.current.get("chat");
+                    if (current?.kind !== "rs-system-prompt")
+                        return null;
+                    return spHiddenNode(context.key, context.id, state.anchorSeq, current.location, state.prompt.system);
+                }
+                const location = context.start?.location ?? context.matches[0]?.location ?? { kind: "unresolved" };
+                return {
+                    key: context.key,
+                    kind: "rs-system-prompt",
+                    id: context.id,
+                    target: "chat",
+                    anchorSeq: state.anchorSeq,
+                    location,
+                    visibility: "visible",
+                    groupTree: "turn",
+                    data: { text: state.prompt.system },
+                };
+            },
+        };
+        return { msgDefinition, reqDefinition };
+    }
+    /**
+     * Optionally mount the initial System prompt disclosure when `uiConversation`
+     * is available and `showSystemPrompt` is enabled. Hot-updates on toggle.
+     */
+    function registerSystemPrompt({ ctx, localeNs, h, hooks, getEnabled, subscribeEnabled, }) {
+        if (typeof ctx.inject !== "function")
+            return;
+        const SystemPromptView = createSystemPromptView(h, hooks);
+        ctx.inject(["uiConversation"], (subCtx) => {
+            const uiConv = subCtx.uiConversation;
+            if (!uiConv || typeof uiConv.events?.register !== "function")
+                return;
+            const { msgDefinition, reqDefinition } = createSystemPromptDefinitions(uiConv);
+            let slotDispose = null;
+            let msgDispose = null;
+            let reqDispose = null;
+            let tornDown = false;
+            const mount = () => {
+                if (tornDown || slotDispose !== null)
+                    return;
+                slotDispose = spInjectSlot(subCtx, "conversation.chat.node", () => subCtx.slots.register({
+                    name: "conversation.chat.node",
+                    key: "rs-system-prompt",
+                    locale: localeNs,
+                }, SystemPromptView));
+                msgDispose = uiConv.events.register(msgDefinition);
+                reqDispose = uiConv.events.register(reqDefinition);
+            };
+            const unmount = () => {
+                // Dispose event definitions before the renderer slot so Chat never falls back to JsonBlock.
+                if (reqDispose !== null) {
+                    const fn = reqDispose;
+                    reqDispose = null;
+                    fn();
+                }
+                if (msgDispose !== null) {
+                    const fn = msgDispose;
+                    msgDispose = null;
+                    fn();
+                }
+                if (slotDispose !== null) {
+                    const fn = slotDispose;
+                    slotDispose = null;
+                    fn();
+                }
+            };
+            const sync = () => {
+                if (tornDown)
+                    return;
+                if (getEnabled() === true)
+                    mount();
+                else
+                    unmount();
+            };
+            sync();
+            const unsubToggle = subscribeEnabled(sync);
+            subCtx.effect(() => () => {
+                tornDown = true;
+                unsubToggle();
+                unmount();
+            }, "dsh-ui-mod: system-prompt");
+        });
+    }
+
     // ── src/client-main.ts ────────────────────────────────────────────────
 
     /**
@@ -3834,6 +4307,8 @@ window.__ModuleLoader__.load({
         const subagentRoutesBySession = new Map();
         const subagentListeners = new Set();
         let lastSubagentEnabled = current.subagentModel === true;
+        const showSystemPromptListeners = new Set();
+        let lastShowSystemPrompt = current.showSystemPrompt === true;
         let pendingWrites = 0;
         let layer = null;
         let destroyed = false;
@@ -3881,6 +4356,20 @@ window.__ModuleLoader__.load({
                 }
             }
         };
+        const notifyShowSystemPrompt = () => {
+            const enabled = current.showSystemPrompt === true;
+            if (enabled === lastShowSystemPrompt)
+                return;
+            lastShowSystemPrompt = enabled;
+            for (const listener of Array.from(showSystemPromptListeners)) {
+                try {
+                    listener();
+                }
+                catch (error) {
+                    console.error("dsh-ui-mod: show-system-prompt listener failed", error);
+                }
+            }
+        };
         const getSubagentRoutes = () => {
             const merged = [];
             for (const routes of subagentRoutesBySession.values())
@@ -3925,6 +4414,7 @@ window.__ModuleLoader__.load({
             if (destroyed)
                 return;
             notifySubagentModel();
+            notifyShowSystemPrompt();
             const next = storeState(snapshot);
             for (const face of faces.values()) {
                 try {
@@ -4060,6 +4550,7 @@ window.__ModuleLoader__.load({
             if (force === true || pendingWrites === 0)
                 current = readSettings(snapshot.value);
             notifySubagentModel();
+            notifyShowSystemPrompt();
             syncStore(snapshot);
             if (force === true || pendingWrites === 0)
                 applySurface();
@@ -4144,6 +4635,7 @@ window.__ModuleLoader__.load({
             notice = null;
             current = { ...current, [field]: nextValue };
             notifySubagentModel();
+            notifyShowSystemPrompt();
             publish(field, nextValue);
             applySurface();
             commit(field, nextValue).then(settle, fail);
@@ -4164,6 +4656,7 @@ window.__ModuleLoader__.load({
             }
             current = next;
             notifySubagentModel();
+            notifyShowSystemPrompt();
             applySurface();
             for (const field of fields) {
                 let accepted;
@@ -4237,6 +4730,7 @@ window.__ModuleLoader__.load({
             document.documentElement.removeAttribute(ATTR.hideNewSession);
             faces.clear();
             subagentListeners.clear();
+            showSystemPromptListeners.clear();
         }, "dsh-ui-mod: surface teardown");
         const subscribeSidebarPanels = (listener) => {
             const unsubSlots = ctx.slots.subscribe?.("sidebar.panellist", listener) ?? (() => { });
@@ -4296,6 +4790,19 @@ window.__ModuleLoader__.load({
             inject: injectFace("settings.section"),
         }, ui.FineTuneSection));
         registerSidebarPanels(ctx, LOCALE_NS, t, sidebarPanels);
+        registerSystemPrompt({
+            ctx,
+            localeNs: LOCALE_NS,
+            h,
+            hooks: { useState: React.useState, useEffect: React.useEffect },
+            getEnabled: () => current.showSystemPrompt === true,
+            subscribeEnabled: (listener) => {
+                showSystemPromptListeners.add(listener);
+                return () => {
+                    showSystemPromptListeners.delete(listener);
+                };
+            },
+        });
     }
     /** Contract surface consumed by the Host and the tests. */
     const api = {

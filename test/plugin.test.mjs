@@ -130,8 +130,8 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has thirteen fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 13);
+test("fine-tune page has fourteen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 14);
   const { html } = renderSlot(boot(), "settings.section");
   for (const field of FIELD_NAMES) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
@@ -332,7 +332,7 @@ test("host schema defaults match shared defaults and all fields are volatile", a
   assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("bundle patch lists all thirteen fields with the shared defaults", () => {
+test("bundle patch lists all fourteen fields with the shared defaults", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
   const values = {};
   for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
@@ -1883,4 +1883,352 @@ test("stepAutoAccordion dispose and settings toggle detach cleanly and preserve 
   face.choose("stepAutoAccordion", true);
   await tick();
   assert.equal(runtime.settings.stepAutoAccordion, true);
+});
+
+// ── Initial System Prompt (showSystemPrompt) ────────────────────────────────
+test("showSystemPrompt: boots cleanly without uiConversation (regression guard)", () => {
+  const runtime = boot();
+  assert.equal(runtime.uiConversationDefs.size, 0);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), false);
+});
+
+test("showSystemPrompt: registers definitions and slot without root store, hot-toggles and cleans up", async () => {
+  const runtime = boot({}, { uiConversation: true });
+  assert.deepEqual([...runtime.uiConversationDefs.keys()].sort(), [
+    "rs-system-prompt-msg",
+    "rs-system-prompt-req",
+  ]);
+  const slotEntry = runtime.keyedSlots.get("conversation.chat.node:rs-system-prompt");
+  assert.ok(slotEntry, "conversation.chat.node:rs-system-prompt must be registered");
+  assert.equal(slotEntry.options.store, undefined, "session-scope slot must never share root store");
+  assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
+
+  // Turning showSystemPrompt off unregisters immediately.
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("showSystemPrompt", false);
+  await tick();
+  assert.equal(runtime.settings.showSystemPrompt, false);
+  assert.equal(runtime.uiConversationDefs.size, 0);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), false);
+
+  // Turning it back on restores everything.
+  face.choose("showSystemPrompt", true);
+  await tick();
+  assert.equal(runtime.settings.showSystemPrompt, true);
+  assert.deepEqual([...runtime.uiConversationDefs.keys()].sort(), [
+    "rs-system-prompt-msg",
+    "rs-system-prompt-req",
+  ]);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), true);
+
+  // Teardown disposes definitions and slot.
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.equal(runtime.uiConversationDefs.size, 0);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), false);
+});
+
+test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, deduplicates and skips updates", () => {
+  const runtime = boot({}, { uiConversation: true });
+  const msgDef = runtime.uiConversationDefs.get("rs-system-prompt-msg");
+  const reqDef = runtime.uiConversationDefs.get("rs-system-prompt-req");
+
+  const turnLoc = {
+    kind: "step",
+    turn: { turn: 1, start: { seq: 1 } },
+    step: { turn: 1, step: 1, start: { seq: 3 } },
+  };
+  const emptyReader = { previous: () => undefined };
+
+  // 1. Initial system/message (Turn 1, Step 1, seq 4; user/message at seq 2)
+  const sysEvent1 = {
+    seq: 4,
+    time: 1000,
+    type: "system/message",
+    surfaceOp: "append",
+    data: {
+      turn: 1,
+      step: 1,
+      message: {
+        role: "system",
+        content: [{ type: "text", text: "You are a helpful coding assistant." }],
+        source: { kind: "system-prompt" },
+      },
+    },
+  };
+  const match1 = msgDef.match(sysEvent1);
+  assert.deepEqual(match1, { id: "4", role: "start" });
+  const startMatch1 = { event: sysEvent1, role: "start", location: turnLoc };
+  const state1 = msgDef.start(
+    { key: "k1", kind: msgDef.kind, id: "4", matches: [startMatch1], start: startMatch1, state: undefined, current: new Map() },
+    startMatch1,
+    emptyReader,
+  );
+  const node1 = msgDef.buildViewNode({
+    key: "k1",
+    kind: msgDef.kind,
+    id: "4",
+    matches: [startMatch1],
+    start: startMatch1,
+    state: state1,
+    current: new Map(),
+  });
+  assert.equal(node1.kind, "rs-system-prompt");
+  assert.equal(node1.groupTree, "turn");
+  assert.equal(node1.visibility, "visible");
+  assert.equal(node1.anchorSeq, 0.5);
+  assert.ok(node1.anchorSeq < 1, "anchorSeq must precede Turn 1 start and user/message");
+  assert.equal(node1.data.text, "You are a helpful coding assistant.");
+
+  // 2. Same-(turn, step) request/header does NOT duplicate.
+  const reqEvent1 = {
+    seq: 5,
+    time: 1001,
+    type: "request/header",
+    data: { reason: "initial", header: { config: { provider: "ds", model: "v3" }, tools: [] } },
+  };
+  const reqMatch1 = { event: reqEvent1, role: "start", location: turnLoc };
+  const reqState1 = reqDef.start(
+    { key: "r1", kind: reqDef.kind, id: "5", matches: [reqMatch1], start: reqMatch1, state: undefined, current: new Map() },
+    reqMatch1,
+    {
+      previous: (kind) =>
+        kind === "rs-system-prompt-msg"
+          ? { key: "k1", kind, id: "4", startSeq: 4, state: state1, matches: [startMatch1] }
+          : undefined,
+    },
+  );
+  const reqNode1 = reqDef.buildViewNode({
+    key: "r1",
+    kind: reqDef.kind,
+    id: "5",
+    matches: [reqMatch1],
+    start: reqMatch1,
+    state: reqState1,
+    current: new Map(),
+  });
+  assert.equal(reqNode1, null);
+
+  // 3. Sectioned / in-history update (update: true, message: {...}) is skipped.
+  const sysUpdateEvent = {
+    seq: 12,
+    time: 2000,
+    type: "system/message",
+    surfaceOp: "append",
+    data: {
+      turn: 2,
+      step: 1,
+      message: {
+        role: "system",
+        content: [{ type: "text", text: "Updated skill section" }],
+        source: { kind: "system-prompt", sections: [] },
+      },
+    },
+  };
+  const turn2Loc = {
+    kind: "step",
+    turn: { turn: 2, start: { seq: 10 } },
+    step: { turn: 2, step: 1, start: { seq: 11 } },
+  };
+  const updateMatch = { event: sysUpdateEvent, role: "start", location: turn2Loc };
+  const updateState = msgDef.start(
+    { key: "k2", kind: msgDef.kind, id: "12", matches: [updateMatch], start: updateMatch, state: undefined, current: new Map() },
+    updateMatch,
+    {
+      previous: (kind) =>
+        kind === "rs-system-prompt-msg"
+          ? { key: "k1", kind, id: "4", startSeq: 4, state: state1, matches: [startMatch1] }
+          : undefined,
+    },
+  );
+  assert.equal(updateState.introduced.update, true);
+  assert.equal(
+    msgDef.buildViewNode({
+      key: "k2",
+      kind: msgDef.kind,
+      id: "12",
+      matches: [updateMatch],
+      start: updateMatch,
+      state: updateState,
+      current: new Map(),
+    }),
+    null,
+  );
+
+  // If an already-published node becomes empty/skipped on re-evaluation, it emits visibility: "hidden".
+  const hiddenNode = msgDef.buildViewNode({
+    key: "k2",
+    kind: msgDef.kind,
+    id: "12",
+    matches: [updateMatch],
+    start: updateMatch,
+    state: updateState,
+    current: new Map([["chat", node1]]),
+  });
+  assert.equal(hiddenNode.visibility, "hidden");
+  assert.equal(hiddenNode.kind, "rs-system-prompt");
+
+  // 4. Fallback via request/header when system/message was a non-append replacement.
+  const replacedSysEvent = {
+    seq: 0,
+    time: 500,
+    type: "system/message",
+    surfaceOp: { kind: "replace", startSeq: 0, endSeq: 0 },
+    data: {
+      turn: 0,
+      step: 0,
+      message: {
+        role: "system",
+        content: [{ type: "text", text: "Rebuilt system prompt" }],
+        source: { kind: "system-prompt" },
+      },
+    },
+  };
+  const replacedMatch = { event: replacedSysEvent, role: "start", location: { kind: "session" } };
+  const replacedState = msgDef.start(
+    { key: "k0", kind: msgDef.kind, id: "0", matches: [replacedMatch], start: replacedMatch, state: undefined, current: new Map() },
+    replacedMatch,
+    emptyReader,
+  );
+  assert.equal(
+    msgDef.buildViewNode({
+      key: "k0",
+      kind: msgDef.kind,
+      id: "0",
+      matches: [replacedMatch],
+      start: replacedMatch,
+      state: replacedState,
+      current: new Map(),
+    }),
+    null,
+  );
+
+  const fallbackReqState = reqDef.start(
+    { key: "r-fb", kind: reqDef.kind, id: "5", matches: [reqMatch1], start: reqMatch1, state: undefined, current: new Map() },
+    reqMatch1,
+    {
+      previous: (kind) =>
+        kind === "rs-system-prompt-msg"
+          ? { key: "k0", kind, id: "0", startSeq: 0, state: replacedState, matches: [replacedMatch] }
+          : undefined,
+    },
+  );
+  const fallbackNode = reqDef.buildViewNode({
+    key: "r-fb",
+    kind: reqDef.kind,
+    id: "5",
+    matches: [reqMatch1],
+    start: reqMatch1,
+    state: fallbackReqState,
+    current: new Map(),
+  });
+  assert.equal(fallbackNode.kind, "rs-system-prompt");
+  assert.equal(fallbackNode.groupTree, "turn");
+  assert.equal(fallbackNode.visibility, "visible");
+  assert.equal(fallbackNode.anchorSeq, 0.5);
+  assert.equal(fallbackNode.data.text, "Rebuilt system prompt");
+
+  // Turn 2 request/header (previous !== undefined) does not emit a second prompt node.
+  const reqEvent2 = {
+    seq: 13,
+    time: 2001,
+    type: "request/header",
+    data: { reason: "change", header: { config: { provider: "ds", model: "v3" }, tools: [] } },
+  };
+  const reqMatch2 = { event: reqEvent2, role: "start", location: turn2Loc };
+  const reqState2 = reqDef.start(
+    { key: "r-fb2", kind: reqDef.kind, id: "13", matches: [reqMatch2], start: reqMatch2, state: undefined, current: new Map() },
+    reqMatch2,
+    {
+      previous: (kind) =>
+        kind === "rs-system-prompt-req"
+          ? { key: "r-fb", kind, id: "5", startSeq: 5, state: fallbackReqState, matches: [reqMatch1] }
+          : undefined,
+    },
+  );
+  assert.equal(
+    reqDef.buildViewNode({
+      key: "r-fb2",
+      kind: reqDef.kind,
+      id: "13",
+      matches: [reqMatch2],
+      start: reqMatch2,
+      state: reqState2,
+      current: new Map(),
+    }),
+    null,
+  );
+});
+
+test("SystemPromptView defaults collapsed, expands full text, copies to clipboard, and uses official scrollbar CSS", async () => {
+  const hookRuntime = createHookRuntime();
+  const hookedClient = materialize(registered, hookRuntime.reactHooks);
+  const runtime = createRuntime({}, { uiConversation: true });
+  hookedClient.apply(runtime.ctx);
+
+  const slotEntry = runtime.keyedSlots.get("conversation.chat.node:rs-system-prompt");
+  assert.ok(slotEntry);
+
+  const promptText = "Line 1: System rules\nLine 2: Keep output concise.";
+  const mounted = hookRuntime.mount(slotEntry.Component, () => ({
+    node: { data: { text: promptText } },
+    t: translate,
+  }));
+
+  // Collapsed by default.
+  assert.ok(mounted.html.includes(zhSettings["systemPrompt.title"]));
+  assert.ok(mounted.html.includes(zhSettings["systemPrompt.chars"].replace("{count}", String(promptText.length))));
+  assert.ok(!mounted.html.includes("data-rs-system-prompt-body"), "must start collapsed");
+
+  const toggleBtn = findElement(
+    mounted.tree,
+    (el) => el.type === "button" && el.props?.["data-rs-system-prompt-toggle"] === "true",
+  );
+  assert.ok(toggleBtn);
+  assert.equal(toggleBtn.props["aria-expanded"], false);
+
+  // Click to expand.
+  toggleBtn.props.onClick();
+  assert.ok(mounted.html.includes('data-rs-system-prompt-body="true"'));
+  assert.ok(mounted.html.includes(`<pre class="rs-sysprompt-pre">${promptText}</pre>`));
+  const expandedToggle = findElement(
+    mounted.tree,
+    (el) => el.type === "button" && el.props?.["data-rs-system-prompt-toggle"] === "true",
+  );
+  assert.equal(expandedToggle.props["aria-expanded"], true);
+
+  // Click copy button.
+  const copiedValues = [];
+  const prevNavigator = globalThis.navigator;
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      clipboard: {
+        writeText: async (value) => {
+          copiedValues.push(value);
+        },
+      },
+    },
+  });
+  try {
+    const copyBtn = findElement(
+      mounted.tree,
+      (el) => el.type === "button" && el.props?.["data-rs-system-prompt-copy"] === "true",
+    );
+    assert.ok(copyBtn);
+    copyBtn.props.onClick();
+    await tick();
+    assert.deepEqual(copiedValues, [promptText]);
+    assert.ok(mounted.html.includes(zhSettings["systemPrompt.copied"]));
+    mounted.unmount();
+  } finally {
+    if (prevNavigator === undefined) delete globalThis.navigator;
+    else Object.defineProperty(globalThis, "navigator", { configurable: true, value: prevNavigator });
+  }
+
+  // CSS verification: official scrollbar variables and zero bare scrollbar-width / scrollbar-color.
+  const css = runtime.styles[0].textContent;
+  assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
+  assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
+  assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}max-height: 280px/);
+  assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}--dsh-scrollbar-width: 4px/);
 });

@@ -15,6 +15,7 @@ import { installWorkspaceSessionAutoExpand } from "./workspace-scroll.ts";
 import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
 import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
+import { registerSystemPrompt } from "./system-prompt.ts";
 import type {
   ClientContext,
   ConfigForm,
@@ -103,6 +104,8 @@ export function apply(ctx: ClientContext): void {
   const subagentRoutesBySession = new Map<string, SubagentRoute[]>();
   const subagentListeners = new Set<() => void>();
   let lastSubagentEnabled = current.subagentModel === true;
+  const showSystemPromptListeners = new Set<() => void>();
+  let lastShowSystemPrompt = current.showSystemPrompt === true;
   let pendingWrites = 0;
   let layer: Disposer | null = null;
   let destroyed = false;
@@ -146,6 +149,19 @@ export function apply(ctx: ClientContext): void {
         listener();
       } catch (error) {
         console.error("dsh-ui-mod: subagent-model listener failed", error);
+      }
+    }
+  };
+
+  const notifyShowSystemPrompt = (): void => {
+    const enabled = current.showSystemPrompt === true;
+    if (enabled === lastShowSystemPrompt) return;
+    lastShowSystemPrompt = enabled;
+    for (const listener of Array.from(showSystemPromptListeners)) {
+      try {
+        listener();
+      } catch (error) {
+        console.error("dsh-ui-mod: show-system-prompt listener failed", error);
       }
     }
   };
@@ -197,6 +213,7 @@ export function apply(ctx: ClientContext): void {
   const syncStore = (snapshot: ConfigSnapshot): void => {
     if (destroyed) return;
     notifySubagentModel();
+    notifyShowSystemPrompt();
     const next = storeState(snapshot);
     for (const face of faces.values()) {
       try {
@@ -333,6 +350,7 @@ export function apply(ctx: ClientContext): void {
     const snapshot = form.getSnapshot();
     if (force === true || pendingWrites === 0) current = readSettings(snapshot.value);
     notifySubagentModel();
+    notifyShowSystemPrompt();
     syncStore(snapshot);
     if (force === true || pendingWrites === 0) applySurface();
   };
@@ -410,6 +428,7 @@ export function apply(ctx: ClientContext): void {
     notice = null;
     current = { ...current, [field]: nextValue } as Settings;
     notifySubagentModel();
+    notifyShowSystemPrompt();
     publish(field, nextValue);
     applySurface();
     commit(field as SettingsField, nextValue as FieldValue).then(settle, fail);
@@ -429,6 +448,7 @@ export function apply(ctx: ClientContext): void {
     }
     current = next as unknown as Settings;
     notifySubagentModel();
+    notifyShowSystemPrompt();
     applySurface();
 
     for (const field of fields) {
@@ -512,6 +532,7 @@ export function apply(ctx: ClientContext): void {
       document.documentElement.removeAttribute(ATTR.hideNewSession);
       faces.clear();
       subagentListeners.clear();
+      showSystemPromptListeners.clear();
     },
     "dsh-ui-mod: surface teardown",
   );
@@ -603,6 +624,19 @@ export function apply(ctx: ClientContext): void {
   );
 
   registerSidebarPanels(ctx, LOCALE_NS, t, sidebarPanels);
+  registerSystemPrompt({
+    ctx,
+    localeNs: LOCALE_NS,
+    h,
+    hooks: { useState: React.useState, useEffect: React.useEffect },
+    getEnabled: () => current.showSystemPrompt === true,
+    subscribeEnabled: (listener: () => void) => {
+      showSystemPromptListeners.add(listener);
+      return () => {
+        showSystemPromptListeners.delete(listener);
+      };
+    },
+  });
 }
 
 /** Contract surface consumed by the Host and the tests. */

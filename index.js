@@ -21,7 +21,7 @@ const INK_IDS = ["soft", "medium", "deep"];
 const LEADING_IDS = ["compact", "normal", "loose"];
 const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
 const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-/** The single source of truth for the plugin's thirteen settings. */
+/** The single source of truth for the plugin's fourteen settings. */
 const FIELD_OPTIONS = Object.freeze({
     light: LIGHT_IDS,
     dark: DARK_IDS,
@@ -32,6 +32,7 @@ const FIELD_OPTIONS = Object.freeze({
     composerHeight: COMPOSER_HEIGHT_IDS,
     subagentModel: null,
     stepAutoAccordion: null,
+    showSystemPrompt: null,
     workspaceSessionScroll: null,
     sidebarDirectSettings: null,
     hideSidebarNewSession: null,
@@ -47,6 +48,7 @@ const DEFAULTS = Object.freeze({
     composerHeight: "default",
     subagentModel: true,
     stepAutoAccordion: true,
+    showSystemPrompt: true,
     workspaceSessionScroll: true,
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
@@ -119,6 +121,7 @@ function readSettings(raw) {
         composerHeight: readField(raw, "composerHeight"),
         subagentModel: readField(raw, "subagentModel"),
         stepAutoAccordion: readField(raw, "stepAutoAccordion"),
+        showSystemPrompt: readField(raw, "showSystemPrompt"),
         workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
         sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
         hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),

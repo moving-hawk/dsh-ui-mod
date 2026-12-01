@@ -29,6 +29,7 @@ const CLIENT_MODULES = [
   "sidebar-cleanup.ts",
   "ui.ts",
   "sidebar-panels.ts",
+  "system-prompt.ts",
   "client-main.ts",
 ];
 

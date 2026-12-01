@@ -15,7 +15,7 @@ export type LeadingLevel = "compact" | "normal" | "loose";
 export type ReasoningScrollLevel = "off" | "compact" | "medium" | "tall";
 export type ComposerHeightLevel = "compact" | "medium" | "default" | "tall";
 
-/** The thirteen orthogonal settings persisted by the Host. */
+/** The fourteen orthogonal settings persisted by the Host. */
 export interface Settings {
   light: LightPreset;
   dark: DarkPreset;
@@ -26,6 +26,7 @@ export interface Settings {
   composerHeight: ComposerHeightLevel;
   subagentModel: boolean;
   stepAutoAccordion: boolean;
+  showSystemPrompt: boolean;
   workspaceSessionScroll: boolean;
   sidebarDirectSettings: boolean;
   hideSidebarNewSession: boolean;
@@ -246,6 +247,158 @@ export interface ClientContext {
   slots: SlotsService;
   inject?(deps: readonly string[], callback: (subCtx: ClientContext) => void): unknown;
   sidebarRightTabs?: SidebarRightTabsService;
+  uiConversation?: UiConversationService;
+}
+
+// ── UI Conversation & System Prompt ─────────────────────────────────────────
+export type ConversationMatchRole = "start" | "update";
+
+export interface ConversationMatchResultLike {
+  readonly id: string;
+  readonly role: ConversationMatchRole;
+  readonly exclusive?: true;
+}
+
+export interface SessionEventLike {
+  readonly seq: number;
+  readonly time: number;
+  readonly type: string;
+  readonly surfaceOp?: unknown;
+  readonly data?: unknown;
+}
+
+export interface ConversationTurnLocationLike {
+  readonly turn: number;
+  readonly start?: { readonly seq: number } | undefined;
+}
+
+export interface ConversationStepLocationLike {
+  readonly turn: number;
+  readonly step: number;
+  readonly start?: { readonly seq: number } | undefined;
+}
+
+export type ConversationLocationLike =
+  | { readonly kind: "session" }
+  | { readonly kind: "unresolved" }
+  | { readonly kind: "turn"; readonly turn: ConversationTurnLocationLike }
+  | { readonly kind: "step"; readonly turn: ConversationTurnLocationLike; readonly step: ConversationStepLocationLike };
+
+export interface ConversationMatchLike {
+  readonly event: SessionEventLike;
+  readonly role: ConversationMatchRole;
+  readonly location: ConversationLocationLike;
+}
+
+export interface ConversationStartMatchLike extends ConversationMatchLike {
+  readonly role: "start";
+}
+
+export interface ConversationPreviousContextLike<State = unknown> {
+  readonly key: string;
+  readonly kind: string;
+  readonly id: string;
+  readonly startSeq: number;
+  readonly state: Readonly<State>;
+  readonly matches: readonly ConversationMatchLike[];
+}
+
+export interface ConversationContextReaderLike {
+  previous<State>(kind: string): ConversationPreviousContextLike<State> | undefined;
+}
+
+export interface SystemPromptNodeLike {
+  readonly seq: number;
+  readonly time: number;
+  readonly turn: number;
+  readonly step: number;
+  readonly text: string;
+  readonly update: boolean;
+  readonly rebuilt?: true;
+  readonly message?: unknown;
+}
+
+export interface SystemPromptStateLike {
+  readonly firstSeq: number;
+  readonly uncertain: boolean;
+  readonly effective?: SystemPromptNodeLike | undefined;
+  readonly introduced?: SystemPromptNodeLike | undefined;
+}
+
+export interface ConversationPromptSnapshotLike {
+  readonly config: unknown;
+  readonly system: string;
+  readonly tools: readonly unknown[];
+}
+
+export interface RequestPromptChangeLike {
+  readonly seq: number;
+  readonly time: number;
+  readonly kind: "initial" | "system" | "tools" | "system-and-tools";
+}
+
+export interface RequestPromptInspectionLike {
+  readonly prompt: ConversationPromptSnapshotLike;
+  readonly change?: RequestPromptChangeLike | undefined;
+}
+
+export interface ChatFlowNodeLike {
+  readonly key: string;
+  readonly kind: string;
+  readonly id: string;
+  readonly target: "chat";
+  readonly anchorSeq: number;
+  readonly location: ConversationLocationLike;
+  readonly visibility: "visible" | "hidden";
+  readonly groupTree?: "turn";
+  readonly data: { readonly text: string };
+}
+
+export interface ConversationNodeContextLike<State = unknown> {
+  readonly key: string;
+  readonly kind: string;
+  readonly id: string;
+  readonly matches: readonly ConversationMatchLike[];
+  readonly start: ConversationStartMatchLike | undefined;
+  readonly state: State | undefined;
+  readonly current: ReadonlyMap<string, unknown>;
+}
+
+export interface ConversationNodeDefinitionLike<State = unknown> {
+  readonly kind: string;
+  readonly target?: string;
+  match(event: SessionEventLike): ConversationMatchResultLike | null;
+  start(
+    context: ConversationNodeContextLike<State>,
+    match: ConversationStartMatchLike,
+    reader: ConversationContextReaderLike,
+  ): State;
+  update(
+    context: ConversationNodeContextLike<State> & { readonly state: State },
+    match: ConversationMatchLike,
+  ): State;
+  buildViewNode?(context: ConversationNodeContextLike<State>): ChatFlowNodeLike | null;
+}
+
+export interface UiConversationService {
+  readonly events: {
+    register<State = unknown>(definition: ConversationNodeDefinitionLike<State>): () => void;
+  };
+  inspectSystemPrompt(previous: SystemPromptStateLike | undefined, event: SessionEventLike): SystemPromptStateLike;
+  inspectRequestPrompt(
+    previous: ConversationPromptSnapshotLike | undefined,
+    event: SessionEventLike,
+    system: SystemPromptNodeLike | undefined,
+  ): RequestPromptInspectionLike;
+}
+
+export interface SystemPromptNodeViewProps {
+  readonly node?: {
+    readonly data?: {
+      readonly text?: unknown;
+    };
+  } | null;
+  readonly t: Translate;
 }
 
 // ── UI ──────────────────────────────────────────────────────────────────────
