@@ -71,7 +71,7 @@
 | `dark` | `soft` \| `midnight` \| `dusk` \| `stock` | `soft` | 深色主题页面底色 |
 | `accent` | `blue` \| `teal` \| `emerald` \| `amber` \| `plum` \| `neutral` | `blue` | 结构强调色：引用线、列表符号、表头分割线、行内代码与用户气泡染色；`neutral` 全部退回中性灰 |
 
-`stock` 表示「原版」：不发布自定义表面预设，交回 DSH 自带值（唯一的例外是链接色，官方值在纯白上只有 4.23:1，被校正为 `#2F5FD0` / `#8AB4FF`）。
+`stock` 表示「原版」：不发布自定义表面预设，交回 DSH 自带值。但仍有两处必要校正：链接色（官方值在纯白上只有 4.23:1，被校正为 `#2F5FD0` / `#8AB4FF`），以及显式发布 `--dsw-specific-input-major` 以维持输入卡浮起层深（见 [`src/palettes.ts`](../src/palettes.ts)）。
 
 ### 阅读（2 项）
 
@@ -84,7 +84,7 @@
 
 | 键名 | 类型 / 取值 | 默认 | 效果 |
 | :--- | :--- | :--- | :--- |
-| `reasoningScroll` | `off` \| `compact` \| `medium` \| `tall` | `medium` | 展开的思考正文最大高度 240 / 360 / 520px；`off` 不输出规则，恢复官方不限高 |
+| `reasoningScroll` | `off` \| `compact` \| `medium` \| `tall` | `medium` | 展开的思考正文最大高度 240 / 360 / 520px；`off` 仅关闭内层单条思考正文限高，外层步骤组仍保留 6px 官方协议滚动条皮肤 |
 | `composerHeight` | `compact` \| `medium` \| `default` \| `tall` | `default` | 输入框文本区最大高度 144 / 240 / 480px；`default` 不输出规则，保持官方 336px（14 行 × 24px） |
 | `subagentModel` | 布尔 | `true` | 子代理 HoverCard 只读模型行 + 子代理会话输入栏的 `provider/model` 与 effort |
 | `showModelProvider` | 布尔 | `true` | 主会话输入框模型名称前显示 Provider |
@@ -98,16 +98,16 @@
 | `sidebarDirectSettings` | 布尔 | `true` | 左侧栏底部「更多」菜单替换为直达设置按钮 |
 | `hideSidebarNewSession` | 布尔 | `true` | 隐藏左侧栏顶部「新会话」大按钮区域，不留空白间距 |
 | `hiddenSidebarPanels` | 字符串（逗号分隔面板 ID） | `""` | 隐藏左侧栏顶部功能项；空字符串表示不隐藏任何项 |
-| `workspaceSessionScroll` | 布尔 | `true` | 工作目录下会话超过 5 条时自动展开，并在左沟槽挂载独立滚动条 |
+| `workspaceSessionScroll` | 布尔 | `true` | 工作目录下会话超过 5 条时自动展开，并在左沟槽挂载独立滚动条；有意隐藏常规 `Show more / Show less` 按钮，仅在超过 30 次自动展开上限（约 155 条会话）仍有未展开项时保留残余折叠态按钮（`data-rs-ws-overflow-visible` 逃生门） |
 
 ## `hiddenSidebarPanels` 的面板 ID
 
-取值是**逗号分隔的面板 ID 列表**，例如 `more`（只隐藏「更多」按钮）或 `some-panel,another-panel`。规则：
+取值是**逗号分隔的面板 ID 列表**，例如 `more`（只隐藏顶部导航「更多」菜单项）或 `some-panel,another-panel`。规则：
 
 1. 写入前统一归一化：按 `,` 切分、逐项 `trim`、丢弃空串与含空白的非法 token、去重，再以 `,` 重新拼接（`normalizeHiddenSidebarPanels`）。
 2. 设置页不要求手写：`PanelHideRow` 会调用 `discoverSidebarPanels()`，从 `sidebar.panellist` 槽位当前注册的条目动态列出可隐藏项（按 `order` 排序，标签优先取 `label`），并在末尾追加一个合成项 `more` 代表「更多」按钮。
 3. 提交时通过 `toggleHiddenSidebarPanel()` 增删单个 ID，因此配置值始终是合法 ID 的集合。
-4. 生效方式是纯 DOM 标记：匹配到的条目（以及全部条目都隐藏时的 `<nav>` 容器）被加上 `data-rs-hidden-panel="true"`，具体样式见插件自带样式表；`more` 对应隐藏底部「更多」按钮。
+4. 生效方式是纯 DOM 标记：匹配到的条目（以及全部条目都隐藏时的 `<nav>` 容器）被加上 `data-rs-hidden-panel="true"`，具体样式见插件自带样式表；`more` 匹配 `[data-slot="sidebar"] nav` 中的**顶部导航「更多」菜单项**，不是底部入口——底部入口由 `sidebarDirectSettings` / `settings.launcher` 控制。
 
 > 面板 ID 由宿主与其它插件注册，不是固定枚举。发现结果随 `sidebar.panellist` 槽位和语言变化自动刷新（`ctx.slots.subscribe("sidebar.panellist")` 与 `ctx.locale.subscribe`）。
 
@@ -145,7 +145,7 @@
 | :--- | :--- |
 | `ink` | `soft` → `#23272C`（深色 `#DDE1E7`）；`medium` → `#1B1F24`（`#E9ECF1`）；`deep` → `#0F1115`（`#F9FAFB`） |
 | `leading` | `compact` 21px / `normal` 24px / `loose` 28px（均加 `--dsh-content-font-delta`） |
-| `reasoningScroll` | `off` 不限高 / `compact` 240px / `medium` 360px / `tall` 520px |
+| `reasoningScroll` | `off` 内层不限高 / `compact` 240px / `medium` 360px / `tall` 520px |
 | `composerHeight` | `compact` 144px / `medium` 240px / `default` 336px / `tall` 480px |
 
 ## 兼容与迁移

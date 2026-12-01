@@ -101,7 +101,8 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 
 - 一切滚动条外观都通过官方 `--dsh-scrollbar-*` 变量声明：`--dsh-scrollbar-width`、`--dsh-scrollbar-thumb-border`、`--dsh-scrollbar-track-margin`、`--dsh-scrollbar-thumb`、`--dsh-scrollbar-thumb-hover`。
 - **禁止**写原生 `scrollbar-width` / `scrollbar-color`：一旦出现，Chromium 会丢弃官方 `::-webkit-scrollbar` 皮肤，整块样式失效。测试对此有显式断言。
-- 思考链内层正文 4px、外层步骤组 6px，两级视觉可区分；输入框滚轴只在 `compact/medium/tall` 输出规则。
+- 思考链内层正文 4px、外层步骤组 `[data-step-process-body]` 6px，两级视觉可区分；输入框滚轴只在 `compact/medium/tall` 输出规则。
+- `reasoningScroll: "off"` 只停用内层单条思考正文的限高（不输出 `max-height` 规则）；外层步骤组的 6px 官方协议滚动条皮肤仍保留，这是有意设计，不是遗漏。
 
 ### `step-accordion`
 
@@ -112,8 +113,11 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 
 ### `workspace-scroll`
 
-- 触发条件：单个工作目录下直接会话超过 5 条，且存在 `button[data-row-key^="overflow:"][aria-expanded="false"]`。
-- 自动点击该 overflow 按钮展开（每组上限 30 次），随后在左沟槽挂载 `[data-rs-ws-rail]` 与 `[data-rs-ws-thumb]`，组上标 `data-rs-ws-group="scrollable"`，头部标 `data-rs-ws-header="true"` 以保持 sticky。
+- 触发条件拆成两条互不耦合的路径：左沟槽 rail 挂载只看该工作目录下的**直接会话 `> 5` 条**；自动展开只由折叠态 `button[data-row-key^="overflow:"][aria-expanded="false"]` 触发。因此没有折叠按钮但有超过 5 条会话时，轨道仍会挂载。
+- 自动点击该 overflow 按钮展开（每组上限 30 次，约 155 条会话），随后在左沟槽挂载 `[data-rs-ws-rail]` 与 `[data-rs-ws-thumb]`，组上标 `data-rs-ws-group="scrollable"`，头部标 `data-rs-ws-header="true"` 以保持 sticky。
+- 达到 30 次上限后若按钮仍是折叠态，给它打 `data-rs-ws-overflow-visible="true"`，豁免常规隐藏规则，让用户仍可手动继续展开；按钮展开或未达上限时移除该属性，`dispose()` 时统一清除所有标记。
+- 常规 `Show more / Show less`（`button[data-row-key^="overflow:"]`）在 `workspaceSessionScroll` 开启时有意 `display: none`，只有上述逃生门例外。
+- 左沟槽宽 10px，严格落在会话行左侧 `+0..+10px` 的纯空白沟槽内：会话行 `border 3px + padding-inline-start 9px`，leading 槽从 `+12px` 起、状态点中心约 `+20px`，因此轨道与 hover 加宽态（右边缘 9.5px）都不遮挡图标，也不会被 `overflow-x: hidden` 裁切。
 - **FLIP 兼容**：纵向位置一律用直接子元素的布局属性 `offsetTop` 计算，再减去 `matrix/matrix3d` 的 translateY；`offsetTop` 不受 CSS transform 影响，因此 AnimatedRows 的 FLIP `translateY` 不会让轨道漂移。
 - 滚轮与拖拽只绑定在左沟槽轨道上，在会话标题区域滚动仍然驱动外层侧边栏；`overflow-y` 交给轨道而不是标题容器。
 
@@ -133,10 +137,10 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **79** 项、0 失败，覆盖：
+当前测试套件共 **80** 项、0 失败，覆盖：
 
-- 契约：模块形状与 7 个常驻槽位、`one handle, one scope`、15 项 schema / patch / locale 一致性、版本与 `files` 元数据。
-- 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组，正文 / 链接 / 行内代码 / 语法 ≥ 4.5:1，结构线 ≥ 3:1。
+- 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、15 项 schema / patch / locale 一致性、版本与 `files` 元数据。
+- 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
 - 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区滚动、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。
 

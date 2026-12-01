@@ -9,8 +9,8 @@
 ## 设计原则
 
 - **只走官方出口**：颜色一律发布为 design token，结构色与排版落在作用域限定的样式表，关闭或卸载插件即完整还原官方外观。
-- **几乎不碰 DOM**：新增节点只有两处——官方 HoverCard 里的只读模型行、工作区会话的左沟槽滚动条轨道；其余全是 token 与 CSS。
-- **默认即最佳**：没有零碎开关，15 项设置彼此正交；`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组组合全部通过 WCAG 对比度校验。
+- **几乎不碰 DOM**：槽位外主动插入的节点只有两处（HoverCard 只读模型行、工作区左沟槽滚动条轨道，另注入一份作用域 `<style>`），其余 UI 均通过官方槽位与 design token 接入。
+- **默认即最佳**：没有零碎开关，15 项设置彼此正交；`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组组合在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上均通过 WCAG 对比度校验。
 
 ## 核心特性
 
@@ -42,10 +42,10 @@
 在 DSH 侧边栏 **插件 → 添加插件** 输入本目录绝对路径：
 
 ```text
-/home/zjh/Code/agent/dsh-ui-mod
+/path/to/dsh-ui-mod
 ```
 
-包内的 `cordis.patch.yml` 会自动插入插件行：
+包内的 `cordis.patch.yml` 会自动插入插件行。下面是**最小配置示例**（完整 15 项默认值见包内 `cordis.patch.yml`）：
 
 ```yaml
 - insert:
@@ -56,7 +56,7 @@
         reasoningScroll: tall
 ```
 
-`config` 中未写出的字段使用 schema 默认值，因此上面的最小示例是完整可用的。
+`config` 中未写出的字段使用 schema 默认值，因此上面的最小示例开箱即可用。
 
 安装后有两种设置入口：
 
@@ -82,8 +82,8 @@ npm run preview   # 生成静态预览 preview.html
 
 ## 测试状态
 
-- `npm run verify`：`tsc --noEmit` 0 错误、`eslint .` 0 警告、`build --check` 与 `src/` 同步、`node --test` 79 项全过。
-- 覆盖 288 组对比度、15 项 schema/patch/locale 一致性、旧配置映射，以及每个运行时功能的行为测试。
+- `npm run verify`：`tsc --noEmit` 0 错误、`eslint .` 0 警告、`build --check` 与 `src/` 同步、`node --test` 80 项全过。
+- 覆盖 288 组页面底色/浮层/代码基线对比度、15 项 schema/patch/locale 一致性、旧配置映射，以及每个运行时功能的行为测试。
 - 已知边界：HoverCard 模型行依赖官方 `data-session-panel-details`；宿主缺少 `uiConversation` 时不显示系统提示词。两者都只降级，不报错。
 
 ## 版本
