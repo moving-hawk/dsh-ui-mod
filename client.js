@@ -1059,6 +1059,9 @@ window.__ModuleLoader__.load({
         modelSep: "rs-model-sep",
         modelName: "rs-model-name",
         modelBadge: "rs-model-badge",
+        modelMenu: "rs-model-menu",
+        modelMenuName: "rs-model-menu-name",
+        modelMenuProvider: "rs-model-menu-provider",
         preview: "rs-preview",
         previewLabel: "rs-previewLabel",
         previewBody: "rs-previewBody",
@@ -1439,7 +1442,39 @@ window.__ModuleLoader__.load({
             "  line-height: 16px;",
             "  font-weight: 500;",
             "  white-space: nowrap;",
-        ].join("\n")), rule(`.${CLASS.modelBadge}:first-child`, "  margin-right: 4px;"), rule(`.${CLASS.modelBadge}:last-child`, "  margin-left: 4px;"), 
+        ].join("\n")), rule(`.${CLASS.modelBadge}:first-child`, "  margin-right: 4px;"), rule(`.${CLASS.modelBadge}:last-child`, "  margin-left: 4px;"), rule(`.${CLASS.modelMenu}`, [
+            "  display: inline-flex;",
+            "  flex-direction: column;",
+            "  align-items: flex-end;",
+            "  justify-content: center;",
+            "  gap: 2px;",
+            "  max-width: 100%;",
+            "  min-width: 0;",
+            "  vertical-align: middle;",
+            "  text-align: right;",
+        ].join("\n")), rule(`.${CLASS.modelMenuName}`, [
+            "  display: inline-flex;",
+            "  align-items: baseline;",
+            "  max-width: 100%;",
+            "  min-width: 0;",
+            "  font-size: 12.5px;",
+            "  line-height: 16px;",
+            "  color: var(--dsw-alias-label-secondary);",
+        ].join("\n")), rule(`.${CLASS.modelMenuProvider}`, [
+            "  max-width: 100%;",
+            "  min-width: 0;",
+            "  overflow: hidden;",
+            "  text-overflow: ellipsis;",
+            "  white-space: nowrap;",
+            "  font-size: 11px;",
+            "  line-height: 14px;",
+            "  color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary));",
+        ].join("\n")), rule('button:has([data-rs-model-placement="menu"])', [
+            "  height: auto !important;",
+            "  min-height: 44px;",
+            "  padding-top: 6px !important;",
+            "  padding-bottom: 6px !important;",
+        ].join("\n")), 
         // Live preview card. It renders with the real tokens, so it needs no state
         // of its own; the Markdown rules inside it come from buildSurfaceCss().
         rule(`.${CLASS.preview}`, [
@@ -3641,12 +3676,21 @@ window.__ModuleLoader__.load({
                     ...(badgeTone !== "" ? { "data-tone": badgeTone } : {}),
                 }, badgeText)
                 : null;
-            if ((placement === "trigger" || placement === "menu") && providerName !== "") {
+            if (placement === "trigger" && providerName !== "") {
                 return h("span", {
                     className: CLASS.modelLabel,
+                    "data-rs-model-placement": "trigger",
                     "data-rs-model-provider": providerId || providerName,
                     title: `${providerName} / ${modelName}`,
-                }, placement === "trigger" ? badgeEl : null, h("span", { className: CLASS.modelProvider }, providerName), h("span", { className: CLASS.modelSep, "aria-hidden": "true" }, "/"), h("span", { className: CLASS.modelName }, modelName), placement !== "trigger" ? badgeEl : null);
+                }, badgeEl, h("span", { className: CLASS.modelProvider }, providerName), h("span", { className: CLASS.modelSep, "aria-hidden": "true" }, "/"), h("span", { className: CLASS.modelName }, modelName));
+            }
+            if (placement === "menu" && providerName !== "") {
+                return h("span", {
+                    className: CLASS.modelMenu,
+                    "data-rs-model-placement": "menu",
+                    "data-rs-model-provider": providerId || providerName,
+                    title: `${providerName} / ${modelName}`,
+                }, h("span", { className: CLASS.modelMenuName }, h("span", { className: CLASS.modelName }, modelName), badgeEl), h("span", { className: CLASS.modelMenuProvider }, providerName));
             }
             return h("span", { className: CLASS.modelLabel }, h("span", { className: CLASS.modelName }, modelName), badgeEl);
         }

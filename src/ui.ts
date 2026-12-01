@@ -549,19 +549,38 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           )
         : null;
 
-    if ((placement === "trigger" || placement === "menu") && providerName !== "") {
+    if (placement === "trigger" && providerName !== "") {
       return h(
         "span",
         {
           className: CLASS.modelLabel,
+          "data-rs-model-placement": "trigger",
           "data-rs-model-provider": providerId || providerName,
           title: `${providerName} / ${modelName}`,
         },
-        placement === "trigger" ? badgeEl : null,
+        badgeEl,
         h("span", { className: CLASS.modelProvider }, providerName),
         h("span", { className: CLASS.modelSep, "aria-hidden": "true" }, "/"),
         h("span", { className: CLASS.modelName }, modelName),
-        placement !== "trigger" ? badgeEl : null,
+      );
+    }
+
+    if (placement === "menu" && providerName !== "") {
+      return h(
+        "span",
+        {
+          className: CLASS.modelMenu,
+          "data-rs-model-placement": "menu",
+          "data-rs-model-provider": providerId || providerName,
+          title: `${providerName} / ${modelName}`,
+        },
+        h(
+          "span",
+          { className: CLASS.modelMenuName },
+          h("span", { className: CLASS.modelName }, modelName),
+          badgeEl,
+        ),
+        h("span", { className: CLASS.modelMenuProvider }, providerName),
       );
     }
 

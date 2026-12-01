@@ -506,6 +506,10 @@ test("component CSS includes namespaced surface dots, input badge and hover row"
   assert.match(css, /\.rs-model-sep \{[\s\S]{0,200}opacity: 0\.55/);
   assert.match(css, /\.rs-model-name \{[\s\S]{0,200}text-overflow: ellipsis/);
   assert.match(css, /\.rs-model-badge \{[\s\S]{0,300}border-radius: 999px/);
+  assert.match(css, /\.rs-model-menu \{[\s\S]{0,300}flex-direction: column/);
+  assert.match(css, /\.rs-model-menu-name \{[\s\S]{0,200}font-size: 12\.5px/);
+  assert.match(css, /\.rs-model-menu-provider \{[\s\S]{0,200}font-size: 11px/);
+  assert.match(css, /button:has\(\[data-rs-model-placement="menu"\]\) \{[\s\S]{0,200}min-height: 44px/);
   assert.ok(css.includes(":focus-visible"));
   assert.ok(css.includes("@media (max-width: 560px)"));
 });
@@ -2280,7 +2284,7 @@ test("showModelProvider: registers conversation.input.model.label without root s
   assert.equal(disabledRuntime.slots["conversation.input.model.label"], undefined);
 });
 
-test("MainModelProviderLabel: renders provider / model in trigger and menu, and concise modelName in option", () => {
+test("MainModelProviderLabel: renders single-line trigger, two-line menu, and concise modelName in option", () => {
   const runtime = boot();
 
   // Trigger placement with provider.name + string badge (badge precedes provider).
@@ -2292,7 +2296,7 @@ test("MainModelProviderLabel: renders provider / model in trigger and menu, and 
   });
   assert.equal(
     triggerRender.html,
-    '<span class="rs-model-label" data-rs-model-provider="openrouter" title="OpenRouter / DeepSeek-R1">' +
+    '<span class="rs-model-label" data-rs-model-placement="trigger" data-rs-model-provider="openrouter" title="OpenRouter / DeepSeek-R1">' +
       '<span class="rs-model-badge" data-tone="accent">New</span>' +
       '<span class="rs-model-provider">OpenRouter</span>' +
       '<span class="rs-model-sep" aria-hidden="true">/</span>' +
@@ -2300,7 +2304,7 @@ test("MainModelProviderLabel: renders provider / model in trigger and menu, and 
       "</span>",
   );
 
-  // Menu placement with provider.id fallback + localized badge object (badge follows model).
+  // Menu placement renders right-aligned two-line stack: model (+ badge) on line 1, provider on line 2, no slash.
   const menuRender = renderSlot(runtime, "conversation.input.model.label", {
     provider: { id: "siliconflow" },
     model: { id: "deepseek-ai/DeepSeek-V3", badge: { text: { en: "Fast", zh: "极速" } } },
@@ -2309,13 +2313,15 @@ test("MainModelProviderLabel: renders provider / model in trigger and menu, and 
   });
   assert.equal(
     menuRender.html,
-    '<span class="rs-model-label" data-rs-model-provider="siliconflow" title="siliconflow / deepseek-ai/DeepSeek-V3">' +
-      '<span class="rs-model-provider">siliconflow</span>' +
-      '<span class="rs-model-sep" aria-hidden="true">/</span>' +
+    '<span class="rs-model-menu" data-rs-model-placement="menu" data-rs-model-provider="siliconflow" title="siliconflow / deepseek-ai/DeepSeek-V3">' +
+      '<span class="rs-model-menu-name">' +
       '<span class="rs-model-name">deepseek-ai/DeepSeek-V3</span>' +
       '<span class="rs-model-badge">极速</span>' +
+      "</span>" +
+      '<span class="rs-model-menu-provider">siliconflow</span>' +
       "</span>",
   );
+  assert.ok(!menuRender.html.includes("rs-model-sep"));
 
   // Localized badge fallback to en / first non-empty string when zh is absent.
   const menuEnBadge = renderSlot(runtime, "conversation.input.model.label", {
