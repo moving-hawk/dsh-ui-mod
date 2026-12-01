@@ -15,6 +15,7 @@
         reasoningScroll: medium
         composerHeight: default
         subagentModel: true
+        showModelProvider: true
         stepAutoAccordion: true
         showSystemPrompt: true
         workspaceSessionScroll: true

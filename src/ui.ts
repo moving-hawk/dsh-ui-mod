@@ -25,6 +25,7 @@ import { parseHiddenSidebarPanels, toggleHiddenSidebarPanel } from "./sidebar-cl
 import type {
   ComponentHooks,
   CreateElement,
+  ModelLabelOwnerProps,
   ModelRoute,
   ModelSelection,
   SessionProjection,
@@ -507,6 +508,71 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     return null;
   }
 
+  function resolveModelBadgeText(raw: string | Readonly<Record<string, string>> | undefined): string {
+    if (typeof raw === "string") return raw.trim();
+    if (raw !== null && typeof raw === "object") {
+      for (const key of ["zh", "en"]) {
+        const value = raw[key];
+        if (typeof value === "string" && value.trim() !== "") return value.trim();
+      }
+      for (const value of Object.values(raw)) {
+        if (typeof value === "string" && value.trim() !== "") return value.trim();
+      }
+    }
+    return "";
+  }
+
+  /**
+   * Inline model label for `conversation.input.model.label`.
+   *
+   * Shows `provider / model` in the composer trigger and root menu current
+   * value so identical open-weight model names across providers stay
+   * distinguishable at a glance, while leaving per-provider option rows concise.
+   */
+  function MainModelProviderLabel({ provider, model, placement }: ModelLabelOwnerProps) {
+    const providerId = typeof provider?.id === "string" ? provider.id.trim() : "";
+    const providerName = (typeof provider?.name === "string" ? provider.name.trim() : "") || providerId;
+    const modelName =
+      (typeof model?.name === "string" ? model.name.trim() : "") ||
+      (typeof model?.id === "string" ? model.id.trim() : "");
+    const badgeText = resolveModelBadgeText(model?.badge?.text);
+    const badgeTone = typeof model?.badge?.tone === "string" ? model.badge.tone.trim() : "";
+    const badgeEl =
+      badgeText !== ""
+        ? h(
+            "span",
+            {
+              className: CLASS.modelBadge,
+              ...(badgeTone !== "" ? { "data-tone": badgeTone } : {}),
+            },
+            badgeText,
+          )
+        : null;
+
+    if ((placement === "trigger" || placement === "menu") && providerName !== "") {
+      return h(
+        "span",
+        {
+          className: CLASS.modelLabel,
+          "data-rs-model-provider": providerId || providerName,
+          title: `${providerName} / ${modelName}`,
+        },
+        placement === "trigger" ? badgeEl : null,
+        h("span", { className: CLASS.modelProvider }, providerName),
+        h("span", { className: CLASS.modelSep, "aria-hidden": "true" }, "/"),
+        h("span", { className: CLASS.modelName }, modelName),
+        placement !== "trigger" ? badgeEl : null,
+      );
+    }
+
+    return h(
+      "span",
+      { className: CLASS.modelLabel },
+      h("span", { className: CLASS.modelName }, modelName),
+      badgeEl,
+    );
+  }
+
   /**
    * The live preview card. It reads no local state beyond the labels in its
    * table: the tokens are already global, so every rule that repaints the
@@ -678,6 +744,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     const reasoningScroll = useStore((state: StoreState) => state.reasoningScroll);
     const composerHeight = useStore((state: StoreState) => state.composerHeight);
     const subagentModel = useStore((state: StoreState) => state.subagentModel);
+    const showModelProvider = useStore((state: StoreState) => state.showModelProvider);
     const stepAutoAccordion = useStore((state: StoreState) => state.stepAutoAccordion);
     const showSystemPrompt = useStore((state: StoreState) => state.showSystemPrompt);
     const workspaceSessionScroll = useStore((state: StoreState) => state.workspaceSessionScroll);
@@ -802,6 +869,13 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
         }),
         h(SwitchRow, {
           t,
+          labelKey: "showModelProvider",
+          checked: showModelProvider,
+          onChange: (v: boolean) => choose("showModelProvider", v),
+          disabled,
+        }),
+        h(SwitchRow, {
+          t,
           labelKey: "stepAutoAccordion",
           checked: stepAutoAccordion,
           onChange: (v: boolean) => choose("stepAutoAccordion", v),
@@ -861,6 +935,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     LivePreview,
     SubagentModelBadge,
     SubagentModelBridge,
+    MainModelProviderLabel,
     DirectSettingsLauncher,
     HideNewSessionAction,
     QuickRow,

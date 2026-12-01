@@ -115,6 +115,7 @@ export function apply(ctx: ClientContext): void {
   let workspaceScrollDispose: ReturnType<typeof installWorkspaceSessionAutoExpand> | null = null;
   let directSettingsDispose: Disposer | null = null;
   let hideNewSessionDispose: Disposer | null = null;
+  let modelProviderLabelDispose: Disposer | null = null;
   let panelHiderDispose: ReturnType<typeof installSidebarPanelHider> | null = null;
   const faces = new Map<string, FaceActions>();
 
@@ -316,6 +317,23 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  const syncModelProviderLabel = (): void => {
+    if (destroyed) return;
+    if (current.showModelProvider === true) {
+      if (modelProviderLabelDispose === null) {
+        modelProviderLabelDispose = injectSlot("conversation.input.model.label", () =>
+          ctx.slots.register(
+            { name: "conversation.input.model.label" },
+            ui.MainModelProviderLabel,
+          ),
+        );
+      }
+    } else if (modelProviderLabelDispose !== null) {
+      modelProviderLabelDispose();
+      modelProviderLabelDispose = null;
+    }
+  };
+
   const syncHiddenSidebarPanels = (): void => {
     if (destroyed) return;
     if (current.hiddenSidebarPanels !== "") {
@@ -342,6 +360,7 @@ export function apply(ctx: ClientContext): void {
     syncWorkspaceSessionScroll();
     syncDirectSettings();
     syncHideNewSession();
+    syncModelProviderLabel();
     syncHiddenSidebarPanels();
   };
 
@@ -520,6 +539,10 @@ export function apply(ctx: ClientContext): void {
       if (hideNewSessionDispose !== null) {
         hideNewSessionDispose();
         hideNewSessionDispose = null;
+      }
+      if (modelProviderLabelDispose !== null) {
+        modelProviderLabelDispose();
+        modelProviderLabelDispose = null;
       }
       if (panelHiderDispose !== null) {
         panelHiderDispose();

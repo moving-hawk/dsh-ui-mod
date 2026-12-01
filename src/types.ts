@@ -15,7 +15,7 @@ export type LeadingLevel = "compact" | "normal" | "loose";
 export type ReasoningScrollLevel = "off" | "compact" | "medium" | "tall";
 export type ComposerHeightLevel = "compact" | "medium" | "default" | "tall";
 
-/** The fourteen orthogonal settings persisted by the Host. */
+/** The fifteen orthogonal settings persisted by the Host. */
 export interface Settings {
   light: LightPreset;
   dark: DarkPreset;
@@ -25,6 +25,7 @@ export interface Settings {
   reasoningScroll: ReasoningScrollLevel;
   composerHeight: ComposerHeightLevel;
   subagentModel: boolean;
+  showModelProvider: boolean;
   stepAutoAccordion: boolean;
   showSystemPrompt: boolean;
   workspaceSessionScroll: boolean;
@@ -185,7 +186,7 @@ export interface SlotOptions {
   order?: number;
   priority?: number;
   label?: () => string;
-  locale: string;
+  locale?: string;
   store?: unknown;
   inject?: (...args: never[]) => unknown;
 }
@@ -412,6 +413,20 @@ export interface SidebarPanelOption {
   readonly order: number;
 }
 
+export interface ModelLabelOwnerProps {
+  readonly provider?: { readonly id?: string; readonly name?: string };
+  readonly model?: {
+    readonly id?: string;
+    readonly name?: string;
+    readonly badge?: {
+      readonly text?: string | Readonly<Record<string, string>>;
+      readonly tone?: string;
+    };
+  };
+  readonly placement?: "trigger" | "menu" | "option";
+  readonly selected?: boolean;
+}
+
 /** Components returned by `createComponents`. */
 export interface UiComponents {
   Group: ComponentFn;
@@ -422,6 +437,7 @@ export interface UiComponents {
   LivePreview: ComponentFn;
   SubagentModelBadge: ComponentFn;
   SubagentModelBridge: ComponentFn;
+  MainModelProviderLabel: ComponentFn;
   DirectSettingsLauncher: ComponentFn;
   HideNewSessionAction: ComponentFn;
   QuickRow: ComponentFn;

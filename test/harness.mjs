@@ -185,6 +185,7 @@ export function createRuntime(overrides = {}, options = {}) {
     reasoningScroll: "medium",
     composerHeight: "default",
     subagentModel: true,
+    showModelProvider: true,
     stepAutoAccordion: true,
     showSystemPrompt: true,
     workspaceSessionScroll: true,
@@ -209,8 +210,11 @@ export function createRuntime(overrides = {}, options = {}) {
   const settingsSections = Array.isArray(options.settingsSections) ? [...options.settingsSections] : [];
   const sidebarPanels = Array.isArray(options.sidebarPanels) ? [...options.sidebarPanels] : [];
   /** Slot scopes mirror DSH `SlotCore`: settings are root, session panels and right-sidebar tabs are session. */
+  const SLOT_SCOPES = {
+    "conversation.input.model.label": "session",
+  };
   const slotScope = (name) =>
-    name.startsWith("conversation.") || name.startsWith("sidebar.right.") ? "session" : "root";
+    SLOT_SCOPES[name] ?? (name.startsWith("conversation.") || name.startsWith("sidebar.right.") ? "session" : "root");
   /** `SlotCore` allows one store handle under exactly one scope. */
   const handleScopes = new Map();
 

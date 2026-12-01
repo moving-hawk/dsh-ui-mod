@@ -71,6 +71,11 @@ export const CLASS = Object.freeze({
   hoverModel: "rs-hoverModel",
   hoverModelLabel: "rs-hoverModelLabel",
   hoverModelValue: "rs-hoverModelValue",
+  modelLabel: "rs-model-label",
+  modelProvider: "rs-model-provider",
+  modelSep: "rs-model-sep",
+  modelName: "rs-model-name",
+  modelBadge: "rs-model-badge",
   preview: "rs-preview",
   previewLabel: "rs-previewLabel",
   previewBody: "rs-previewBody",
@@ -652,6 +657,66 @@ export function buildUiCss(): string {
         "  overflow-wrap: anywhere;",
       ].join("\n"),
     ),
+    // Inline provider / model label contributed to `conversation.input.model.label`.
+    rule(
+      `.${CLASS.modelLabel}`,
+      [
+        "  display: inline-flex;",
+        "  align-items: baseline;",
+        "  min-width: 0;",
+        "  max-width: 100%;",
+        "  vertical-align: baseline;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${CLASS.modelProvider}`,
+      [
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font-weight: 400;",
+        "  flex-shrink: 1;",
+        "  min-width: 0;",
+        "  overflow: hidden;",
+        "  text-overflow: ellipsis;",
+        "  white-space: nowrap;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${CLASS.modelSep}`,
+      [
+        "  margin: 0 3px;",
+        "  opacity: 0.55;",
+        "  flex-shrink: 0;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${CLASS.modelName}`,
+      [
+        "  min-width: 0;",
+        "  flex-shrink: 1;",
+        "  overflow: hidden;",
+        "  text-overflow: ellipsis;",
+        "  white-space: nowrap;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${CLASS.modelBadge}`,
+      [
+        "  flex: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  padding: 0 5px;",
+        "  border-radius: 999px;",
+        "  border: 0.5px solid var(--dsw-alias-border-l2);",
+        "  background: var(--dsw-alias-bg-module-platform);",
+        "  color: var(--dsw-alias-label-secondary);",
+        "  font-size: 11px;",
+        "  line-height: 16px;",
+        "  font-weight: 500;",
+        "  white-space: nowrap;",
+      ].join("\n"),
+    ),
+    rule(`.${CLASS.modelBadge}:first-child`, "  margin-right: 4px;"),
+    rule(`.${CLASS.modelBadge}:last-child`, "  margin-left: 4px;"),
     // Live preview card. It renders with the real tokens, so it needs no state
     // of its own; the Markdown rules inside it come from buildSurfaceCss().
     rule(

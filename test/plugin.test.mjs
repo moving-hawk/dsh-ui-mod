@@ -82,9 +82,10 @@ test("requires nothing outside the two documented seeds", () => {
   assert.ok(materialize(registered).apply);
 });
 
-test("registers six slots without sharing a store across scopes", () => {
+test("registers seven slots without sharing a store across scopes", () => {
   const runtime = boot();
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
+    "conversation.input.model.label",
     "conversation.input.right",
     "conversation.session.panel.section",
     "settings.general.item",
@@ -92,6 +93,7 @@ test("registers six slots without sharing a store across scopes", () => {
     "settings.section",
     "sidebar.session.action",
   ]);
+  const modelLabel = runtime.slots["conversation.input.model.label"].options;
   const input = runtime.slots["conversation.input.right"].options;
   const panel = runtime.slots["conversation.session.panel.section"].options;
   const launcher = runtime.slots["settings.launcher"].options;
@@ -100,6 +102,7 @@ test("registers six slots without sharing a store across scopes", () => {
   assert.equal(panel.order, 205);
   assert.equal(launcher.priority, -10);
   assert.equal(newSessionAction.id, "dsh-ui-mod");
+  assert.equal(modelLabel.store, undefined);
   assert.equal(input.store, undefined);
   assert.equal(panel.store, undefined);
   assert.equal(launcher.store, undefined);
@@ -130,8 +133,8 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has fourteen fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 14);
+test("fine-tune page has fifteen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 15);
   const { html } = renderSlot(boot(), "settings.section");
   for (const field of FIELD_NAMES) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
@@ -310,6 +313,7 @@ test("teardown removes stylesheet, scroll attributes and listeners", () => {
   assert.ok(!runtime.attributes.has("data-rs-hide-new-session"));
   assert.equal(runtime.slots["settings.launcher"], undefined);
   assert.equal(runtime.slots["sidebar.session.action"], undefined);
+  assert.equal(runtime.slots["conversation.input.model.label"], undefined);
 });
 
 // ── Compatibility and metadata ──────────────────────────────────────────────
@@ -332,7 +336,7 @@ test("host schema defaults match shared defaults and all fields are volatile", a
   assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("bundle patch lists all fourteen fields with the shared defaults", () => {
+test("bundle patch lists all fifteen fields with the shared defaults", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
   const values = {};
   for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
@@ -497,6 +501,11 @@ test("component CSS includes namespaced surface dots, input badge and hover row"
   for (const [name] of Object.entries(ACCENT_SWATCHES)) assert.ok(css.includes(`.rs-dot-${name}`));
   assert.match(css, /\.rs-subagentBadge \{[\s\S]{0,500}height: 28px/);
   assert.match(css, /\.rs-hoverModel \{[\s\S]{0,200}--dsw-alias-hovercard-label-secondary/);
+  assert.match(css, /\.rs-model-label \{[\s\S]{0,200}display: inline-flex/);
+  assert.match(css, /\.rs-model-provider \{[\s\S]{0,200}--dsw-alias-label-tertiary/);
+  assert.match(css, /\.rs-model-sep \{[\s\S]{0,200}opacity: 0\.55/);
+  assert.match(css, /\.rs-model-name \{[\s\S]{0,200}text-overflow: ellipsis/);
+  assert.match(css, /\.rs-model-badge \{[\s\S]{0,300}border-radius: 999px/);
   assert.ok(css.includes(":focus-visible"));
   assert.ok(css.includes("@media (max-width: 560px)"));
 });
@@ -933,6 +942,7 @@ test("sidebar tab: boots cleanly without sidebarRightTabs (regression guard)", (
   assert.equal(runtime.sidebarTabs.size, 0);
   assert.equal(runtime.keyedSlots.size, 0);
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
+    "conversation.input.model.label",
     "conversation.input.right",
     "conversation.session.panel.section",
     "settings.general.item",
@@ -2231,4 +2241,128 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
   assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
   assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}max-height: 280px/);
   assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}--dsh-scrollbar-width: 4px/);
+});
+
+// ── Main Composer Model Provider Label (showModelProvider) ──────────────────
+test("showModelProvider: registers conversation.input.model.label without root store, hot-toggles and cleans up", async () => {
+  const runtime = boot();
+  assert.equal(runtime.slotScope("conversation.input.model.label"), "session");
+  const entry = runtime.slots["conversation.input.model.label"];
+  assert.ok(entry, "conversation.input.model.label must be registered by default");
+  assert.equal(entry.options.store, undefined, "session-scope model label must never carry root store");
+  assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
+
+  const rootStore = runtime.slots["settings.section"].options.store;
+  assert.throws(
+    () => runtime.ctx.slots.register({ name: "conversation.input.model.label", store: rootStore }, () => null),
+    /one handle, one scope/,
+  );
+
+  // Toggling showModelProvider off immediately disposes the slot registration.
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("showModelProvider", false);
+  await tick();
+  assert.equal(runtime.settings.showModelProvider, false);
+  assert.equal(runtime.slots["conversation.input.model.label"], undefined);
+
+  // Toggling back on re-registers the slot.
+  face.choose("showModelProvider", true);
+  await tick();
+  assert.equal(runtime.settings.showModelProvider, true);
+  assert.ok(runtime.slots["conversation.input.model.label"]);
+
+  // Teardown also unregisters the slot cleanly.
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.equal(runtime.slots["conversation.input.model.label"], undefined);
+
+  // Booting with showModelProvider disabled does not register the slot.
+  const disabledRuntime = boot({ showModelProvider: false });
+  assert.equal(disabledRuntime.slots["conversation.input.model.label"], undefined);
+});
+
+test("MainModelProviderLabel: renders provider / model in trigger and menu, and concise modelName in option", () => {
+  const runtime = boot();
+
+  // Trigger placement with provider.name + string badge (badge precedes provider).
+  const triggerRender = renderSlot(runtime, "conversation.input.model.label", {
+    provider: { id: "openrouter", name: "OpenRouter" },
+    model: { id: "deepseek/deepseek-r1", name: "DeepSeek-R1", badge: { text: "New", tone: "accent" } },
+    placement: "trigger",
+    selected: true,
+  });
+  assert.equal(
+    triggerRender.html,
+    '<span class="rs-model-label" data-rs-model-provider="openrouter" title="OpenRouter / DeepSeek-R1">' +
+      '<span class="rs-model-badge" data-tone="accent">New</span>' +
+      '<span class="rs-model-provider">OpenRouter</span>' +
+      '<span class="rs-model-sep" aria-hidden="true">/</span>' +
+      '<span class="rs-model-name">DeepSeek-R1</span>' +
+      "</span>",
+  );
+
+  // Menu placement with provider.id fallback + localized badge object (badge follows model).
+  const menuRender = renderSlot(runtime, "conversation.input.model.label", {
+    provider: { id: "siliconflow" },
+    model: { id: "deepseek-ai/DeepSeek-V3", badge: { text: { en: "Fast", zh: "极速" } } },
+    placement: "menu",
+    selected: true,
+  });
+  assert.equal(
+    menuRender.html,
+    '<span class="rs-model-label" data-rs-model-provider="siliconflow" title="siliconflow / deepseek-ai/DeepSeek-V3">' +
+      '<span class="rs-model-provider">siliconflow</span>' +
+      '<span class="rs-model-sep" aria-hidden="true">/</span>' +
+      '<span class="rs-model-name">deepseek-ai/DeepSeek-V3</span>' +
+      '<span class="rs-model-badge">极速</span>' +
+      "</span>",
+  );
+
+  // Localized badge fallback to en / first non-empty string when zh is absent.
+  const menuEnBadge = renderSlot(runtime, "conversation.input.model.label", {
+    provider: { id: "together", name: "Together AI" },
+    model: { id: "qwen-2.5", name: "Qwen 2.5", badge: { text: { jp: "推奨", en: "Pro" } } },
+    placement: "menu",
+  });
+  assert.ok(menuEnBadge.html.includes('<span class="rs-model-badge">Pro</span>'));
+
+  const menuFirstNonEmptyBadge = renderSlot(runtime, "conversation.input.model.label", {
+    provider: { id: "together", name: "Together AI" },
+    model: { id: "qwen-2.5", name: "Qwen 2.5", badge: { text: { zh: "  ", fr: "Nouveau" } } },
+    placement: "menu",
+  });
+  assert.ok(menuFirstNonEmptyBadge.html.includes('<span class="rs-model-badge">Nouveau</span>'));
+
+  // Option placement omits provider (options are already grouped under provider headings) and appends optional badge.
+  const optionRender = renderSlot(runtime, "conversation.input.model.label", {
+    provider: { id: "openrouter", name: "OpenRouter" },
+    model: { id: "deepseek/deepseek-r1", name: "DeepSeek-R1", badge: { text: "Beta" } },
+    placement: "option",
+    selected: false,
+  });
+  assert.equal(
+    optionRender.html,
+    '<span class="rs-model-label"><span class="rs-model-name">DeepSeek-R1</span><span class="rs-model-badge">Beta</span></span>',
+  );
+
+  // Option without badge renders only modelName without provider.
+  const plainOptionRender = renderSlot(runtime, "conversation.input.model.label", {
+    provider: { id: "openrouter", name: "OpenRouter" },
+    model: { id: "deepseek/deepseek-r1", name: "DeepSeek-R1" },
+    placement: "option",
+  });
+  assert.equal(
+    plainOptionRender.html,
+    '<span class="rs-model-label"><span class="rs-model-name">DeepSeek-R1</span></span>',
+  );
+
+  // Empty provider in trigger falls back to rendering modelName only.
+  const emptyProviderTrigger = renderSlot(runtime, "conversation.input.model.label", {
+    provider: { id: "", name: "   " },
+    model: { id: "local-model", name: "Local Model" },
+    placement: "trigger",
+  });
+  assert.equal(
+    emptyProviderTrigger.html,
+    '<span class="rs-model-label"><span class="rs-model-name">Local Model</span></span>',
+  );
 });

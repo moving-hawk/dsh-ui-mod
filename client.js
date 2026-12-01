@@ -104,6 +104,10 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "不限高",
           "reasoningScroll.tall": "宽松",
           "reset": "恢复默认",
+          "showModelProvider": "模型显示 Provider",
+          "showModelProvider.desc": "在主会话输入框右下角模型名称前显示对应的 Provider，便于区分不同来源的同名模型",
+          "showModelProvider.off": "关",
+          "showModelProvider.on": "开",
           "showSystemPrompt": "显示系统提示词",
           "showSystemPrompt.desc": "在会话开头以默认折叠行展示初始完整系统提示词，支持点击展开查看与复制。",
           "showSystemPrompt.off": "关",
@@ -218,6 +222,10 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "Off",
           "reasoningScroll.tall": "Tall",
           "reset": "Reset to defaults",
+          "showModelProvider": "Show model provider",
+          "showModelProvider.desc": "Prefix the model name in the main composer with its provider to distinguish open-weight models across providers",
+          "showModelProvider.off": "Off",
+          "showModelProvider.on": "On",
           "showSystemPrompt": "Show system prompt",
           "showSystemPrompt.desc": "Show the initial full system prompt at the start of the conversation as a collapsed row with expand and copy.",
           "showSystemPrompt.off": "Off",
@@ -269,7 +277,7 @@ window.__ModuleLoader__.load({
     const LEADING_IDS = ["compact", "normal", "loose"];
     const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
     const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-    /** The single source of truth for the plugin's fourteen settings. */
+    /** The single source of truth for the plugin's fifteen settings. */
     const FIELD_OPTIONS = Object.freeze({
         light: LIGHT_IDS,
         dark: DARK_IDS,
@@ -279,6 +287,7 @@ window.__ModuleLoader__.load({
         reasoningScroll: REASONING_SCROLL_IDS,
         composerHeight: COMPOSER_HEIGHT_IDS,
         subagentModel: null,
+        showModelProvider: null,
         stepAutoAccordion: null,
         showSystemPrompt: null,
         workspaceSessionScroll: null,
@@ -295,6 +304,7 @@ window.__ModuleLoader__.load({
         reasoningScroll: "medium",
         composerHeight: "default",
         subagentModel: true,
+        showModelProvider: true,
         stepAutoAccordion: true,
         showSystemPrompt: true,
         workspaceSessionScroll: true,
@@ -368,6 +378,7 @@ window.__ModuleLoader__.load({
             reasoningScroll: readField(raw, "reasoningScroll"),
             composerHeight: readField(raw, "composerHeight"),
             subagentModel: readField(raw, "subagentModel"),
+            showModelProvider: readField(raw, "showModelProvider"),
             stepAutoAccordion: readField(raw, "stepAutoAccordion"),
             showSystemPrompt: readField(raw, "showSystemPrompt"),
             workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
@@ -1043,6 +1054,11 @@ window.__ModuleLoader__.load({
         hoverModel: "rs-hoverModel",
         hoverModelLabel: "rs-hoverModelLabel",
         hoverModelValue: "rs-hoverModelValue",
+        modelLabel: "rs-model-label",
+        modelProvider: "rs-model-provider",
+        modelSep: "rs-model-sep",
+        modelName: "rs-model-name",
+        modelBadge: "rs-model-badge",
         preview: "rs-preview",
         previewLabel: "rs-previewLabel",
         previewBody: "rs-previewBody",
@@ -1385,6 +1401,45 @@ window.__ModuleLoader__.load({
             "  font-size: 11px;",
             "  overflow-wrap: anywhere;",
         ].join("\n")), 
+        // Inline provider / model label contributed to `conversation.input.model.label`.
+        rule(`.${CLASS.modelLabel}`, [
+            "  display: inline-flex;",
+            "  align-items: baseline;",
+            "  min-width: 0;",
+            "  max-width: 100%;",
+            "  vertical-align: baseline;",
+        ].join("\n")), rule(`.${CLASS.modelProvider}`, [
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font-weight: 400;",
+            "  flex-shrink: 1;",
+            "  min-width: 0;",
+            "  overflow: hidden;",
+            "  text-overflow: ellipsis;",
+            "  white-space: nowrap;",
+        ].join("\n")), rule(`.${CLASS.modelSep}`, [
+            "  margin: 0 3px;",
+            "  opacity: 0.55;",
+            "  flex-shrink: 0;",
+        ].join("\n")), rule(`.${CLASS.modelName}`, [
+            "  min-width: 0;",
+            "  flex-shrink: 1;",
+            "  overflow: hidden;",
+            "  text-overflow: ellipsis;",
+            "  white-space: nowrap;",
+        ].join("\n")), rule(`.${CLASS.modelBadge}`, [
+            "  flex: none;",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  padding: 0 5px;",
+            "  border-radius: 999px;",
+            "  border: 0.5px solid var(--dsw-alias-border-l2);",
+            "  background: var(--dsw-alias-bg-module-platform);",
+            "  color: var(--dsw-alias-label-secondary);",
+            "  font-size: 11px;",
+            "  line-height: 16px;",
+            "  font-weight: 500;",
+            "  white-space: nowrap;",
+        ].join("\n")), rule(`.${CLASS.modelBadge}:first-child`, "  margin-right: 4px;"), rule(`.${CLASS.modelBadge}:last-child`, "  margin-left: 4px;"), 
         // Live preview card. It renders with the real tokens, so it needs no state
         // of its own; the Markdown rules inside it come from buildSurfaceCss().
         rule(`.${CLASS.preview}`, [
@@ -3550,6 +3605,51 @@ window.__ModuleLoader__.load({
             }
             return null;
         }
+        function resolveModelBadgeText(raw) {
+            if (typeof raw === "string")
+                return raw.trim();
+            if (raw !== null && typeof raw === "object") {
+                for (const key of ["zh", "en"]) {
+                    const value = raw[key];
+                    if (typeof value === "string" && value.trim() !== "")
+                        return value.trim();
+                }
+                for (const value of Object.values(raw)) {
+                    if (typeof value === "string" && value.trim() !== "")
+                        return value.trim();
+                }
+            }
+            return "";
+        }
+        /**
+         * Inline model label for `conversation.input.model.label`.
+         *
+         * Shows `provider / model` in the composer trigger and root menu current
+         * value so identical open-weight model names across providers stay
+         * distinguishable at a glance, while leaving per-provider option rows concise.
+         */
+        function MainModelProviderLabel({ provider, model, placement }) {
+            const providerId = typeof provider?.id === "string" ? provider.id.trim() : "";
+            const providerName = (typeof provider?.name === "string" ? provider.name.trim() : "") || providerId;
+            const modelName = (typeof model?.name === "string" ? model.name.trim() : "") ||
+                (typeof model?.id === "string" ? model.id.trim() : "");
+            const badgeText = resolveModelBadgeText(model?.badge?.text);
+            const badgeTone = typeof model?.badge?.tone === "string" ? model.badge.tone.trim() : "";
+            const badgeEl = badgeText !== ""
+                ? h("span", {
+                    className: CLASS.modelBadge,
+                    ...(badgeTone !== "" ? { "data-tone": badgeTone } : {}),
+                }, badgeText)
+                : null;
+            if ((placement === "trigger" || placement === "menu") && providerName !== "") {
+                return h("span", {
+                    className: CLASS.modelLabel,
+                    "data-rs-model-provider": providerId || providerName,
+                    title: `${providerName} / ${modelName}`,
+                }, placement === "trigger" ? badgeEl : null, h("span", { className: CLASS.modelProvider }, providerName), h("span", { className: CLASS.modelSep, "aria-hidden": "true" }, "/"), h("span", { className: CLASS.modelName }, modelName), placement !== "trigger" ? badgeEl : null);
+            }
+            return h("span", { className: CLASS.modelLabel }, h("span", { className: CLASS.modelName }, modelName), badgeEl);
+        }
         /**
          * The live preview card. It reads no local state beyond the labels in its
          * table: the tokens are already global, so every rule that repaints the
@@ -3612,6 +3712,7 @@ window.__ModuleLoader__.load({
             const reasoningScroll = useStore((state) => state.reasoningScroll);
             const composerHeight = useStore((state) => state.composerHeight);
             const subagentModel = useStore((state) => state.subagentModel);
+            const showModelProvider = useStore((state) => state.showModelProvider);
             const stepAutoAccordion = useStore((state) => state.stepAutoAccordion);
             const showSystemPrompt = useStore((state) => state.showSystemPrompt);
             const workspaceSessionScroll = useStore((state) => state.workspaceSessionScroll);
@@ -3700,6 +3801,12 @@ window.__ModuleLoader__.load({
                 disabled,
             }), h(SwitchRow, {
                 t,
+                labelKey: "showModelProvider",
+                checked: showModelProvider,
+                onChange: (v) => choose("showModelProvider", v),
+                disabled,
+            }), h(SwitchRow, {
+                t,
                 labelKey: "stepAutoAccordion",
                 checked: stepAutoAccordion,
                 onChange: (v) => choose("stepAutoAccordion", v),
@@ -3746,6 +3853,7 @@ window.__ModuleLoader__.load({
             LivePreview,
             SubagentModelBadge,
             SubagentModelBridge,
+            MainModelProviderLabel,
             DirectSettingsLauncher,
             HideNewSessionAction,
             QuickRow,
@@ -4318,6 +4426,7 @@ window.__ModuleLoader__.load({
         let workspaceScrollDispose = null;
         let directSettingsDispose = null;
         let hideNewSessionDispose = null;
+        let modelProviderLabelDispose = null;
         let panelHiderDispose = null;
         const faces = new Map();
         const injectSlot = (owner, register) => {
@@ -4512,6 +4621,19 @@ window.__ModuleLoader__.load({
                 }
             }
         };
+        const syncModelProviderLabel = () => {
+            if (destroyed)
+                return;
+            if (current.showModelProvider === true) {
+                if (modelProviderLabelDispose === null) {
+                    modelProviderLabelDispose = injectSlot("conversation.input.model.label", () => ctx.slots.register({ name: "conversation.input.model.label" }, ui.MainModelProviderLabel));
+                }
+            }
+            else if (modelProviderLabelDispose !== null) {
+                modelProviderLabelDispose();
+                modelProviderLabelDispose = null;
+            }
+        };
         const syncHiddenSidebarPanels = () => {
             if (destroyed)
                 return;
@@ -4541,6 +4663,7 @@ window.__ModuleLoader__.load({
             syncWorkspaceSessionScroll();
             syncDirectSettings();
             syncHideNewSession();
+            syncModelProviderLabel();
             syncHiddenSidebarPanels();
         };
         const refresh = (force) => {
@@ -4718,6 +4841,10 @@ window.__ModuleLoader__.load({
             if (hideNewSessionDispose !== null) {
                 hideNewSessionDispose();
                 hideNewSessionDispose = null;
+            }
+            if (modelProviderLabelDispose !== null) {
+                modelProviderLabelDispose();
+                modelProviderLabelDispose = null;
             }
             if (panelHiderDispose !== null) {
                 panelHiderDispose();

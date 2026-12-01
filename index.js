@@ -21,7 +21,7 @@ const INK_IDS = ["soft", "medium", "deep"];
 const LEADING_IDS = ["compact", "normal", "loose"];
 const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
 const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-/** The single source of truth for the plugin's fourteen settings. */
+/** The single source of truth for the plugin's fifteen settings. */
 const FIELD_OPTIONS = Object.freeze({
     light: LIGHT_IDS,
     dark: DARK_IDS,
@@ -31,6 +31,7 @@ const FIELD_OPTIONS = Object.freeze({
     reasoningScroll: REASONING_SCROLL_IDS,
     composerHeight: COMPOSER_HEIGHT_IDS,
     subagentModel: null,
+    showModelProvider: null,
     stepAutoAccordion: null,
     showSystemPrompt: null,
     workspaceSessionScroll: null,
@@ -47,6 +48,7 @@ const DEFAULTS = Object.freeze({
     reasoningScroll: "medium",
     composerHeight: "default",
     subagentModel: true,
+    showModelProvider: true,
     stepAutoAccordion: true,
     showSystemPrompt: true,
     workspaceSessionScroll: true,
@@ -120,6 +122,7 @@ function readSettings(raw) {
         reasoningScroll: readField(raw, "reasoningScroll"),
         composerHeight: readField(raw, "composerHeight"),
         subagentModel: readField(raw, "subagentModel"),
+        showModelProvider: readField(raw, "showModelProvider"),
         stepAutoAccordion: readField(raw, "stepAutoAccordion"),
         showSystemPrompt: readField(raw, "showSystemPrompt"),
         workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
