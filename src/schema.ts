@@ -1,5 +1,5 @@
 /**
- * The single source of truth for the plugin's nine settings.
+ * The single source of truth for the plugin's twelve settings.
  *
  * `src/host.ts` builds the Host schema from `createConfig`; `tools/build.mjs`
  * inlines it into `client.js`; the tests compare schema, bundle patch and both
@@ -30,7 +30,7 @@ export const LEADING_IDS: readonly LeadingLevel[] = ["compact", "normal", "loose
 export const REASONING_SCROLL_IDS: readonly ReasoningScrollLevel[] = ["off", "compact", "medium", "tall"];
 export const COMPOSER_HEIGHT_IDS: readonly ComposerHeightLevel[] = ["compact", "medium", "default", "tall"];
 
-/** Every field, its accepted values in display order, or `null` for boolean. */
+/** The single source of truth for the plugin's twelve settings. */
 export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   light: LIGHT_IDS,
   dark: DARK_IDS,
@@ -41,6 +41,9 @@ export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   composerHeight: COMPOSER_HEIGHT_IDS,
   subagentModel: null,
   workspaceSessionScroll: null,
+  sidebarDirectSettings: null,
+  hideSidebarNewSession: null,
+  hiddenSidebarPanels: "string",
 });
 
 export const DEFAULTS: Settings = Object.freeze({
@@ -53,6 +56,9 @@ export const DEFAULTS: Settings = Object.freeze({
   composerHeight: "default",
   subagentModel: true,
   workspaceSessionScroll: true,
+  sidebarDirectSettings: true,
+  hideSidebarNewSession: true,
+  hiddenSidebarPanels: "",
 });
 
 /** Field names in schema order; reset and tests walk this list. */
@@ -82,13 +88,30 @@ function readLegacyAccent(raw: unknown): Settings["accent"] | null {
   return unwrap(record.chrome) === false || unwrap(record.tint) === "off" ? "neutral" : null;
 }
 
+/** Normalize a comma-separated panel id list: trim, drop invalid/empty tokens, and deduplicate. */
+export function normalizeHiddenSidebarPanels(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(",")) {
+    const token = part.trim();
+    if (token === "" || /\s/.test(token) || seen.has(token)) continue;
+    seen.add(token);
+    result.push(token);
+  }
+  return result.join(",");
+}
+
 /** Read one field from a config snapshot, falling back to its default. */
 export function readField<K extends SettingsField>(raw: unknown, field: K): Settings[K] {
   const source = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>)[field] : undefined;
   const value = unwrap(source);
-  const allowed = FIELD_OPTIONS[field] as readonly Settings[K][] | null;
+  const allowed = FIELD_OPTIONS[field] as readonly Settings[K][] | null | "string";
   if (allowed === null) {
     return (typeof value === "boolean" ? value : DEFAULTS[field]) as Settings[K];
+  }
+  if (allowed === "string") {
+    return (typeof value === "string" ? normalizeHiddenSidebarPanels(value) : DEFAULTS[field]) as Settings[K];
   }
   return (allowed.includes(value as Settings[K]) ? value : DEFAULTS[field]) as Settings[K];
 }
@@ -105,6 +128,9 @@ export function readSettings(raw: unknown): Settings {
     composerHeight: readField(raw, "composerHeight"),
     subagentModel: readField(raw, "subagentModel"),
     workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
+    sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
+    hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
+    hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
   };
 }
 
@@ -123,8 +149,8 @@ export function createConfig(z: SchemasteryLike): unknown {
   const oneOf = (values: readonly unknown[]): SchemaNode => z.union(values.map((value) => z.const(value)));
   const shape: Record<string, SchemaNode> = {};
   for (const field of FIELD_NAMES) {
-    const allowed = FIELD_OPTIONS[field] as readonly unknown[] | null;
-    const base = allowed === null ? z.boolean() : oneOf(allowed);
+    const allowed = FIELD_OPTIONS[field] as readonly unknown[] | null | "string";
+    const base = allowed === null ? z.boolean() : allowed === "string" ? z.string() : oneOf(allowed);
     shape[field] = base.default(DEFAULTS[field]).volatile();
   }
   return z.object(shape);

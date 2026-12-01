@@ -6,11 +6,12 @@
  * The build script provides `React`, `storeModule`, `h` and `LOCALE` around this
  * file, and appends `return api;`.
  */
-import { DEFAULTS, FIELD_OPTIONS, readSettings, isDefaultSettings, changedFields } from "./schema.ts";
+import { DEFAULTS, FIELD_OPTIONS, normalizeHiddenSidebarPanels, readSettings, isDefaultSettings, changedFields } from "./schema.ts";
 import { buildTokenMap } from "./palettes.ts";
 import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
 import { installWorkspaceSessionAutoExpand } from "./workspace-scroll.ts";
+import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
 import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
 import type {
@@ -24,6 +25,7 @@ import type {
   ReactUseState,
   Settings,
   SettingsField,
+  SidebarPanelOption,
   StoreState,
   SubagentInjection,
   SubagentRoute,
@@ -106,7 +108,32 @@ export function apply(ctx: ClientContext): void {
   let notice: string | null = null;
   let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
   let workspaceScrollDispose: ReturnType<typeof installWorkspaceSessionAutoExpand> | null = null;
+  let directSettingsDispose: Disposer | null = null;
+  let hideNewSessionDispose: Disposer | null = null;
+  let panelHiderDispose: ReturnType<typeof installSidebarPanelHider> | null = null;
   const faces = new Map<string, FaceActions>();
+
+  const injectSlot = (owner: string, register: () => Disposer): Disposer => {
+    let innerDispose: Disposer | null = null;
+    const outerDispose = ctx.slots.inject(owner, () => {
+      innerDispose = register();
+      return () => {
+        if (innerDispose !== null) {
+          const fn = innerDispose;
+          innerDispose = null;
+          fn();
+        }
+      };
+    });
+    return () => {
+      if (typeof outerDispose === "function") outerDispose();
+      if (innerDispose !== null) {
+        const fn = innerDispose;
+        innerDispose = null;
+        fn();
+      }
+    };
+  };
 
   const notifySubagentModel = (): void => {
     const enabled = current.subagentModel === true;
@@ -211,6 +238,69 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  const syncDirectSettings = (): void => {
+    if (destroyed) return;
+    if (current.sidebarDirectSettings === true) {
+      if (directSettingsDispose === null) {
+        directSettingsDispose = injectSlot("settings.launcher", () =>
+          ctx.slots.register(
+            {
+              name: "settings.launcher",
+              priority: -10,
+              locale: LOCALE_NS,
+            },
+            ui.DirectSettingsLauncher,
+          ),
+        );
+      }
+    } else if (directSettingsDispose !== null) {
+      directSettingsDispose();
+      directSettingsDispose = null;
+    }
+  };
+
+  const syncHideNewSession = (): void => {
+    if (destroyed) return;
+    if (current.hideSidebarNewSession === true) {
+      document.documentElement.setAttribute(ATTR.hideNewSession, "on");
+      if (hideNewSessionDispose === null) {
+        hideNewSessionDispose = injectSlot("sidebar.session.action", () =>
+          ctx.slots.register(
+            {
+              name: "sidebar.session.action",
+              id: SOURCE,
+              priority: -10,
+              locale: LOCALE_NS,
+            },
+            ui.HideNewSessionAction,
+          ),
+        );
+      }
+    } else {
+      document.documentElement.removeAttribute(ATTR.hideNewSession);
+      if (hideNewSessionDispose !== null) {
+        hideNewSessionDispose();
+        hideNewSessionDispose = null;
+      }
+    }
+  };
+
+  const syncHiddenSidebarPanels = (): void => {
+    if (destroyed) return;
+    if (current.hiddenSidebarPanels !== "") {
+      if (panelHiderDispose === null) {
+        panelHiderDispose = installSidebarPanelHider({
+          getHiddenSpecs: () => resolveHiddenPanelSpecs(ctx, current.hiddenSidebarPanels),
+        });
+      } else {
+        panelHiderDispose.refresh();
+      }
+    } else if (panelHiderDispose !== null) {
+      panelHiderDispose();
+      panelHiderDispose = null;
+    }
+  };
+
   const applySurface = (): void => {
     if (destroyed) return;
     layer = ctx.theme.overrideTokens(SOURCE, buildTokenMap(current));
@@ -218,6 +308,9 @@ export function apply(ctx: ClientContext): void {
     document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
     syncHoverModels();
     syncWorkspaceSessionScroll();
+    syncDirectSettings();
+    syncHideNewSession();
+    syncHiddenSidebarPanels();
   };
 
   const refresh = (force?: boolean): void => {
@@ -284,23 +377,27 @@ export function apply(ctx: ClientContext): void {
   const choose = (field: string, value: unknown): void => {
     if (destroyed) return;
     if (!Object.prototype.hasOwnProperty.call(FIELD_OPTIONS, field)) return;
-    const allowed = (FIELD_OPTIONS as Record<string, readonly unknown[] | null>)[field];
+    const allowed = (FIELD_OPTIONS as Record<string, readonly unknown[] | null | "string">)[field];
+    let nextValue: unknown = value;
     if (Array.isArray(allowed)) {
       if (!allowed.includes(value)) return;
+    } else if (allowed === "string") {
+      if (typeof value !== "string") return;
+      nextValue = normalizeHiddenSidebarPanels(value);
     } else if (typeof value !== "boolean") {
       return;
     }
 
     const snapshot = form.getSnapshot();
     if (!writableOf(snapshot)) return;
-    if ((current as unknown as Record<string, unknown>)[field] === value) return;
+    if ((current as unknown as Record<string, unknown>)[field] === nextValue) return;
 
     notice = null;
-    current = { ...current, [field]: value } as Settings;
+    current = { ...current, [field]: nextValue } as Settings;
     notifySubagentModel();
-    publish(field, value);
+    publish(field, nextValue);
     applySurface();
-    commit(field as SettingsField, value as FieldValue).then(settle, fail);
+    commit(field as SettingsField, nextValue as FieldValue).then(settle, fail);
   };
 
   const resetAll = async (): Promise<void> => {
@@ -348,6 +445,18 @@ export function apply(ctx: ClientContext): void {
     () => form.subscribe(() => refresh()),
     "dsh-ui-mod: settings subscription",
   );
+  if (typeof ctx.slots.subscribe === "function") {
+    ctx.effect(
+      () => ctx.slots.subscribe?.("sidebar.panellist", () => panelHiderDispose?.refresh()) ?? (() => {}),
+      "dsh-ui-mod: sidebar panel list subscription",
+    );
+  }
+  if (typeof ctx.locale.subscribe === "function") {
+    ctx.effect(
+      () => ctx.locale.subscribe?.(() => panelHiderDispose?.refresh()) ?? (() => {}),
+      "dsh-ui-mod: sidebar locale subscription",
+    );
+  }
   refresh(true);
 
   ctx.effect(
@@ -365,22 +474,53 @@ export function apply(ctx: ClientContext): void {
         workspaceScrollDispose();
         workspaceScrollDispose = null;
       }
+      if (directSettingsDispose !== null) {
+        directSettingsDispose();
+        directSettingsDispose = null;
+      }
+      if (hideNewSessionDispose !== null) {
+        hideNewSessionDispose();
+        hideNewSessionDispose = null;
+      }
+      if (panelHiderDispose !== null) {
+        panelHiderDispose();
+        panelHiderDispose = null;
+      }
       subagentRoutesBySession.clear();
       document.documentElement.removeAttribute(ATTR.reasoningScroll);
       document.documentElement.removeAttribute(ATTR.composerHeight);
       document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
+      document.documentElement.removeAttribute(ATTR.hideNewSession);
       faces.clear();
       subagentListeners.clear();
     },
     "dsh-ui-mod: surface teardown",
   );
 
+  const subscribeSidebarPanels = (listener: () => void): Disposer => {
+    const unsubSlots = ctx.slots.subscribe?.("sidebar.panellist", listener) ?? (() => {});
+    const unsubLocale = ctx.locale.subscribe?.(listener) ?? (() => {});
+    return () => {
+      unsubSlots();
+      unsubLocale();
+    };
+  };
+
   const injectFace =
     (entryKey: string) =>
-    (actions: FaceActions): { choose: typeof choose; resetAll: typeof resetAll } => {
+    (actions: FaceActions) => {
       if (!destroyed) {
         faces.set(entryKey, actions);
         syncStore(form.getSnapshot());
+      }
+      if (entryKey === "settings.section") {
+        return {
+          choose,
+          resetAll,
+          getSidebarPanels: (): readonly SidebarPanelOption[] =>
+            discoverSidebarPanels(ctx, t("sidebar.hidePanels.more")),
+          subscribeSidebarPanels,
+        };
       }
       return { choose, resetAll };
     };

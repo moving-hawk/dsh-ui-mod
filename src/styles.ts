@@ -27,6 +27,8 @@ export const ATTR = Object.freeze({
   reasoningScroll: "data-rs-reasoning-scroll",
   composerHeight: "data-rs-composer-height",
   workspaceSessionScroll: "data-rs-ws-scroll",
+  hideNewSession: "data-rs-hide-new-session",
+  hiddenPanel: "data-rs-hidden-panel",
 } as const);
 
 /** Markdown containers this plugin may style: the real transcript and the preview. */
@@ -73,6 +75,9 @@ export const CLASS = Object.freeze({
   previewLabel: "rs-previewLabel",
   previewBody: "rs-previewBody",
   previewLink: "rs-previewLink",
+  directSettings: "rs-direct-settings",
+  directSettingsIcon: "rs-direct-settings-icon",
+  directSettingsLabel: "rs-direct-settings-label",
 } as const);
 
 /** Class names for the right-sidebar Settings panel. */
@@ -332,6 +337,15 @@ export function buildSurfaceCss(): string {
     ),
   );
 
+  // ── Left-sidebar cleanup ──────────────────────────────────────────────────
+  blocks.push(
+    rule(
+      `html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`,
+      "  display: none !important;",
+    ),
+    rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"),
+  );
+
   return blocks.join("\n\n");
 }
 
@@ -419,7 +433,7 @@ export function buildUiCss(): string {
       `.${CLASS.desc}`,
       "  font-size: 12px;\n  line-height: 18px;\n  font-weight: 400;\n  color: var(--dsw-alias-label-tertiary);",
     ),
-    rule(`.${CLASS.control}`, "  display: inline-flex;\n  flex: none;"),
+    rule(`.${CLASS.control}`, "  display: inline-flex;\n  flex: none;\n  max-width: 100%;"),
     rule(
       `.${CLASS.seg}`,
       [
@@ -815,6 +829,66 @@ export function buildUiCss(): string {
     rule(
       `.${SB_CLASS.empty}`,
       "  padding: 24px 12px;\n  text-align: center;\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-tertiary);",
+    ),
+  );
+
+  // Direct settings launcher in the sidebar footer.
+  blocks.push(
+    rule(
+      `.${CLASS.directSettings}`,
+      [
+        "  appearance: none;",
+        "  display: flex;",
+        "  align-items: center;",
+        "  justify-content: flex-start;",
+        "  gap: var(--dsh-sidebar-label-gap, 6px);",
+        "  flex: 1;",
+        "  width: 100%;",
+        "  min-width: 0;",
+        "  height: 36px;",
+        "  margin: 0;",
+        "  padding: 0 calc(var(--dsh-sidebar-row-padding, 12px) - var(--dsh-sidebar-paint-inset, 3px));",
+        "  box-sizing: border-box;",
+        "  border: none;",
+        "  border-inline: var(--dsh-sidebar-paint-inset, 3px) solid transparent;",
+        "  border-radius: var(--dsw-radius-md);",
+        "  background: padding-box padding-box;",
+        "  color: var(--dsw-alias-label-primary);",
+        "  font: inherit;",
+        "  font-size: 14px;",
+        "  line-height: 22px;",
+        "  text-align: left;",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${CLASS.directSettings}[data-collapsed="true"]`,
+      [
+        "  flex: none;",
+        "  justify-content: center;",
+        "  gap: 0;",
+        "  width: 36px;",
+        "  height: 36px;",
+        "  padding: 0;",
+        "  border-inline: 0;",
+        "  background-clip: border-box;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${CLASS.directSettings}:hover`,
+      "  background-color: var(--dsw-alias-interactive-bg-hover);",
+    ),
+    rule(
+      `.${CLASS.directSettings}:focus-visible`,
+      "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;",
+    ),
+    rule(
+      `.${CLASS.directSettingsIcon}`,
+      "  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;",
+    ),
+    rule(
+      `.${CLASS.directSettingsLabel}`,
+      "  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;",
     ),
   );
 

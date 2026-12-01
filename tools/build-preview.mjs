@@ -31,6 +31,8 @@ for (const arg of process.argv.slice(2)) {
   const current = DEFAULTS[key];
   if (typeof current === "boolean") {
     settings[key] = raw === undefined ? true : raw !== "false";
+  } else if (FIELD_OPTIONS[key] === "string") {
+    settings[key] = raw ?? "";
   } else {
     if (!FIELD_OPTIONS[key].includes(raw)) {
       throw new Error(`--${key}=${raw} is not one of ${FIELD_OPTIONS[key].join(", ")}`);

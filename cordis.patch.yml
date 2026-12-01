@@ -16,3 +16,6 @@
         composerHeight: default
         subagentModel: true
         workspaceSessionScroll: true
+        sidebarDirectSettings: true
+        hideSidebarNewSession: true
+        hiddenSidebarPanels: ''

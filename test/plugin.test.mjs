@@ -16,6 +16,7 @@ import {
   createRuntime,
   findElement,
   installHoverCardDom,
+  installSidebarNavDom,
   installWorkspaceOverflowDom,
   loadClient,
   materialize,
@@ -23,6 +24,11 @@ import {
 } from "./harness.mjs";
 import { installSubagentHoverModels } from "../src/hover-models.ts";
 import { installWorkspaceSessionAutoExpand } from "../src/workspace-scroll.ts";
+import {
+  installSidebarPanelHider,
+  parseHiddenSidebarPanels,
+  toggleHiddenSidebarPanel,
+} from "../src/sidebar-cleanup.ts";
 import { createComponents } from "../src/ui.ts";
 import {
   ACCENT_SWATCHES,
@@ -74,20 +80,28 @@ test("requires nothing outside the two documented seeds", () => {
   assert.ok(materialize(registered).apply);
 });
 
-test("registers four slots without sharing a store across scopes", () => {
+test("registers six slots without sharing a store across scopes", () => {
   const runtime = boot();
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
     "conversation.input.right",
     "conversation.session.panel.section",
     "settings.general.item",
+    "settings.launcher",
     "settings.section",
+    "sidebar.session.action",
   ]);
   const input = runtime.slots["conversation.input.right"].options;
   const panel = runtime.slots["conversation.session.panel.section"].options;
+  const launcher = runtime.slots["settings.launcher"].options;
+  const newSessionAction = runtime.slots["sidebar.session.action"].options;
   assert.equal(input.order, 100);
   assert.equal(panel.order, 205);
+  assert.equal(launcher.priority, -10);
+  assert.equal(newSessionAction.id, "dsh-ui-mod");
   assert.equal(input.store, undefined);
   assert.equal(panel.store, undefined);
+  assert.equal(launcher.store, undefined);
+  assert.equal(newSessionAction.store, undefined);
   assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
 });
 
@@ -114,14 +128,15 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has nine fields, three groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 9);
+test("fine-tune page has twelve fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 12);
   const { html } = renderSlot(boot(), "settings.section");
   for (const field of FIELD_NAMES) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
   const reading = html.indexOf(">group.reading<");
   const enhancement = html.indexOf(">group.enhancement<");
-  assert.ok(appearance >= 0 && reading > appearance && enhancement > reading);
+  const sidebar = html.indexOf(">group.sidebar<");
+  assert.ok(appearance >= 0 && reading > appearance && enhancement > reading && sidebar > enhancement);
   assert.ok(!html.includes("<details"), "no leftover advanced section");
   assert.ok(html.includes("rs-reset") && html.includes("rs-preview"));
 });
@@ -157,6 +172,7 @@ test("defaults publish mist/soft, bubbles, input depth and reasoning", () => {
   assert.equal(runtime.attributes.get("data-rs-reasoning-scroll"), "medium");
   assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
   assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
+  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
 });
 
 test("neutral accent turns structure grey and drops the blue", () => {
@@ -283,11 +299,15 @@ test("teardown removes stylesheet, scroll attributes and listeners", () => {
   const runtime = boot();
   assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
   assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
+  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.styles.length, 0);
   assert.ok(!runtime.attributes.has("data-rs-reasoning-scroll"));
   assert.ok(!runtime.attributes.has("data-rs-composer-height"));
   assert.ok(!runtime.attributes.has("data-rs-ws-scroll"));
+  assert.ok(!runtime.attributes.has("data-rs-hide-new-session"));
+  assert.equal(runtime.slots["settings.launcher"], undefined);
+  assert.equal(runtime.slots["sidebar.session.action"], undefined);
 });
 
 // ── Compatibility and metadata ──────────────────────────────────────────────
@@ -310,13 +330,18 @@ test("host schema defaults match shared defaults and all fields are volatile", a
   assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("bundle patch lists all nine fields with the shared defaults", () => {
+test("bundle patch lists all twelve fields with the shared defaults", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
   const values = {};
   for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
     const match = line.match(/^\s+([a-zA-Z]+):\s*(.+?)\s*$/);
     if (!match || !FIELD_NAMES.includes(match[1])) continue;
-    values[match[1]] = match[2] === "true" ? true : match[2] === "false" ? false : match[2];
+    const raw = match[2];
+    const unquoted =
+      (raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))
+        ? raw.slice(1, -1)
+        : raw;
+    values[match[1]] = unquoted === "true" ? true : unquoted === "false" ? false : unquoted;
   }
   assert.deepEqual(values, DEFAULTS);
 });
@@ -331,6 +356,8 @@ test("locale files are complete, consistent and free of removed options", () => 
       const allowed = FIELD_OPTIONS[field];
       if (allowed === null) {
         assert.ok(`${field}.on` in locale && `${field}.off` in locale);
+      } else if (allowed === "string") {
+        assert.ok(`${field}.hidden` in locale, `missing ${field}.hidden`);
       } else {
         for (const option of allowed) assert.ok(`${field}.${option}` in locale, `missing ${field}.${option}`);
       }
@@ -907,7 +934,9 @@ test("sidebar tab: boots cleanly without sidebarRightTabs (regression guard)", (
     "conversation.input.right",
     "conversation.session.panel.section",
     "settings.general.item",
+    "settings.launcher",
     "settings.section",
+    "sidebar.session.action",
   ]);
 });
 
@@ -1455,4 +1484,164 @@ test("workspace left-gutter rail falls back to getBoundingClientRect when offset
     if (prevGetComputedStyle === undefined) delete globalThis.getComputedStyle;
     else globalThis.getComputedStyle = prevGetComputedStyle;
   }
+});
+
+// ── Left-sidebar cleanup controls ───────────────────────────────────────────
+test("sidebarDirectSettings dynamically registers/unregisters settings.launcher and opens settings", async () => {
+  const runtime = boot();
+  assert.ok(runtime.slots["settings.launcher"]);
+
+  let openCalls = 0;
+  const wideRender = renderSlot(runtime, "settings.launcher", {
+    wide: true,
+    settingsOpen: false,
+    openSettings: () => {
+      openCalls += 1;
+    },
+    t: translate,
+  });
+  assert.match(wideRender.html, /class="rs-direct-settings"/);
+  assert.ok(wideRender.html.includes("设置"));
+  const btn = findElement(wideRender.tree, (node) => node.type === "button");
+  assert.ok(btn);
+  btn.props.onClick();
+  assert.equal(openCalls, 1);
+
+  const collapsedRender = renderSlot(runtime, "settings.launcher", {
+    wide: false,
+    settingsOpen: true,
+    openSettings: () => {},
+    t: translate,
+  });
+  assert.ok(collapsedRender.html.includes("data-collapsed"));
+  assert.ok(!collapsedRender.html.includes("rs-direct-settings-label"));
+
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("sidebarDirectSettings", false);
+  await tick();
+  assert.equal(runtime.settings.sidebarDirectSettings, false);
+  assert.equal(runtime.slots["settings.launcher"], undefined);
+
+  face.choose("sidebarDirectSettings", true);
+  await tick();
+  assert.ok(runtime.slots["settings.launcher"]);
+});
+
+test("hideSidebarNewSession toggles sidebar.session.action HOC and data-rs-hide-new-session attribute", async () => {
+  const runtime = boot();
+  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
+  assert.ok(runtime.slots["sidebar.session.action"]);
+  const css = runtime.styles[0].textContent;
+  assert.match(
+    css,
+    /html\[data-rs-hide-new-session="on"\] \[data-slot="sidebar"\] div:has\(> \[data-slot="sidebar\.session\.action"\]\)/,
+  );
+  assert.match(css, /\[data-rs-hidden-panel="true"\]\s*\{\s*display: none !important;/);
+
+  const rendered = renderSlot(runtime, "sidebar.session.action", { wide: true });
+  assert.equal(rendered.html, "");
+
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("hideSidebarNewSession", false);
+  await tick();
+  assert.equal(runtime.attributes.has("data-rs-hide-new-session"), false);
+  assert.equal(runtime.slots["sidebar.session.action"], undefined);
+
+  face.choose("hideSidebarNewSession", true);
+  await tick();
+  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
+  assert.ok(runtime.slots["sidebar.session.action"]);
+});
+
+test("hiddenSidebarPanels normalizes, toggles, discovers panels and persists choices", async () => {
+  assert.deepEqual(parseHiddenSidebarPanels(" schedules , more, schedules , bad token , plugins "), [
+    "schedules",
+    "more",
+    "plugins",
+  ]);
+  assert.equal(readSettings({ hiddenSidebarPanels: " schedules , more , schedules " }).hiddenSidebarPanels, "schedules,more");
+  assert.equal(toggleHiddenSidebarPanel("", "schedules"), "schedules");
+  assert.equal(toggleHiddenSidebarPanel("schedules", "more"), "schedules,more");
+  assert.equal(toggleHiddenSidebarPanel("schedules,more", "schedules"), "more");
+
+  const runtime = boot(
+    {},
+    {
+      sidebarPanels: [
+        { options: { id: "schedules", order: 20, label: () => "自动化任务" } },
+        { options: { id: "plugins", order: 10, label: "插件" } },
+      ],
+    },
+  );
+  const { html, tree, face } = renderSlot(runtime, "settings.section", { t: translate });
+  // Ordered by `order` ascending (plugins=10 before schedules=20) with `more` at the end.
+  const pluginsIdx = html.indexOf('data-rs-panel-id="plugins"');
+  const schedulesIdx = html.indexOf('data-rs-panel-id="schedules"');
+  const moreIdx = html.indexOf('data-rs-panel-id="more"');
+  assert.ok(pluginsIdx >= 0 && schedulesIdx > pluginsIdx && moreIdx > schedulesIdx);
+
+  const expandTree = (node) => {
+    if (node === null || node === undefined || typeof node !== "object") return node;
+    if (Array.isArray(node)) return node.map(expandTree);
+    if (typeof node.type === "function") {
+      const children = node.children?.length === 1 ? node.children[0] : node.children;
+      return expandTree(node.type({ ...node.props, children }));
+    }
+    return { ...node, children: (node.children ?? []).map(expandTree) };
+  };
+  const schedulesChip = findElement(expandTree(tree), (node) => node.props?.["data-rs-panel-id"] === "schedules");
+  assert.ok(schedulesChip);
+  schedulesChip.props.onClick();
+  await tick();
+  assert.deepEqual(runtime.writes.at(-1), ["hiddenSidebarPanels", "schedules"]);
+  assert.equal(runtime.settings.hiddenSidebarPanels, "schedules");
+
+  face.choose("hiddenSidebarPanels", " more , schedules , more ");
+  await tick();
+  assert.equal(runtime.settings.hiddenSidebarPanels, "more,schedules");
+
+  // Empty panellist still shows the synthetic "more" chip.
+  const emptyRuntime = boot({}, { sidebarPanels: [] });
+  const emptySection = renderSlot(emptyRuntime, "settings.section", { t: translate });
+  assert.ok(emptySection.html.includes('data-rs-panel-id="more"'));
+});
+
+test("installSidebarPanelHider marks hidden items and nav, reacts to mutations, and cleans up", async () => {
+  const dom = installSidebarNavDom();
+  const plugins = dom.addPanelItem({ label: "Plugins" });
+  const schedules = dom.addPanelItem({ label: "Automation tasks" });
+  const more = dom.addPanelItem({ label: "More", isMore: true });
+
+  let spec = { hideMore: false, hiddenLabels: new Set(["Automation tasks"]) };
+  const dispose = installSidebarPanelHider({ getHiddenSpecs: () => spec });
+
+  assert.equal(plugins.wrapper.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(schedules.wrapper.getAttribute("data-rs-hidden-panel"), "true");
+  assert.equal(more.wrapper.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), null);
+
+  // Hiding all items also hides <nav>.
+  spec = { hideMore: true, hiddenLabels: new Set(["Plugins", "Automation tasks"]) };
+  dispose.refresh();
+  assert.equal(plugins.wrapper.getAttribute("data-rs-hidden-panel"), "true");
+  assert.equal(schedules.wrapper.getAttribute("data-rs-hidden-panel"), "true");
+  assert.equal(more.wrapper.getAttribute("data-rs-hidden-panel"), "true");
+  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), "true");
+
+  // Newly added item via MutationObserver gets marked after microtask flush.
+  const review = dom.addPanelItem({ label: "Code review" });
+  spec = { hideMore: true, hiddenLabels: new Set(["Plugins", "Automation tasks", "Code review"]) };
+  dom.notify([{ target: dom.nav, addedNodes: [review.wrapper], removedNodes: [] }]);
+  await tick();
+  assert.equal(review.wrapper.getAttribute("data-rs-hidden-panel"), "true");
+  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), "true");
+
+  // Dispose strips all attributes and disconnects observer.
+  dispose();
+  assert.equal(plugins.wrapper.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(schedules.wrapper.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(more.wrapper.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(review.wrapper.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(dom.observers[0].disconnected, true);
 });

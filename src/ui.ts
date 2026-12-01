@@ -21,6 +21,7 @@ import {
   REASONING_SCROLL_IDS,
 } from "./schema.ts";
 import { CLASS } from "./styles.ts";
+import { parseHiddenSidebarPanels, toggleHiddenSidebarPanel } from "./sidebar-cleanup.ts";
 import type {
   ComponentHooks,
   CreateElement,
@@ -29,6 +30,7 @@ import type {
   SessionProjection,
   SessionSummary,
   Settings,
+  SidebarPanelOption,
   StoreState,
   SubagentCatalogEntry,
   SubagentRoute,
@@ -219,6 +221,120 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
         ),
       ),
     );
+  }
+
+  /** Multi-select chip row for toggling which top sidebar panels are hidden. */
+  function PanelHideRow({
+    t,
+    labelKey,
+    options,
+    current,
+    onToggle,
+    disabled,
+  }: {
+    t: Translate;
+    labelKey: string;
+    options: readonly SidebarPanelOption[];
+    current: string;
+    onToggle: (panelId: string) => void;
+    disabled?: boolean;
+  }) {
+    const descId = `rs-${labelKey}-desc`;
+    const hiddenSet = new Set(parseHiddenSidebarPanels(current));
+    const buttons = options.map((item) => {
+      const isHidden = hiddenSet.has(item.id);
+      return h(
+        "button",
+        {
+          key: item.id,
+          type: "button",
+          className: isHidden ? `${CLASS.segBtn} ${CLASS.segBtnOn}` : CLASS.segBtn,
+          "aria-pressed": isHidden,
+          "aria-describedby": descId,
+          "aria-disabled": disabled === true,
+          "data-rs-panel-id": item.id,
+          disabled: disabled === true,
+          onClick: () => onToggle(item.id),
+        },
+        item.label,
+        isHidden ? h("span", { className: CLASS.segMark }, `· ${t(`${labelKey}.hidden`)}`) : null,
+      );
+    });
+    return h(
+      "div",
+      { className: CLASS.group },
+      h(
+        "div",
+        { className: CLASS.groupText },
+        h("div", { className: CLASS.title }, t(labelKey)),
+        h("div", { className: CLASS.desc, id: descId }, t(`${labelKey}.desc`)),
+      ),
+      h(
+        "div",
+        { className: CLASS.control },
+        h(
+          "div",
+          { className: CLASS.seg, role: "group", "aria-label": t(labelKey), "aria-describedby": descId },
+          buttons,
+        ),
+      ),
+    );
+  }
+
+  /** Direct Settings button replacing the bottom "... More" account launcher. */
+  function DirectSettingsLauncher({
+    t,
+    wide,
+    settingsOpen,
+    openSettings,
+    settingsShortcut,
+  }: {
+    t: Translate;
+    wide?: boolean;
+    settingsOpen?: boolean;
+    openSettings?: (sectionId?: string) => void;
+    settingsShortcut?: { readonly keys: readonly string[]; readonly aria?: string };
+  }) {
+    const collapsed = wide === false;
+    const label = t("sidebar.directSettings.button");
+    return h(
+      "button",
+      {
+        type: "button",
+        className: CLASS.directSettings,
+        "data-collapsed": collapsed,
+        "aria-label": label,
+        "aria-expanded": settingsOpen,
+        "aria-keyshortcuts": settingsShortcut?.aria,
+        title: label,
+        onClick: () => openSettings?.(),
+      },
+      h(
+        "svg",
+        {
+          width: 16,
+          height: 16,
+          viewBox: "0 0 16 16",
+          fill: "none",
+          stroke: "currentColor",
+          strokeWidth: 1.5,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          className: CLASS.directSettingsIcon,
+          "aria-hidden": "true",
+        },
+        h("circle", { cx: 8, cy: 8, r: 2.25 }),
+        h("path", {
+          d: "M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9",
+        }),
+      ),
+      collapsed ? null : h("span", { className: CLASS.directSettingsLabel }, label),
+    );
+  }
+
+  /** HOC wrapper for `sidebar.session.action` that suppresses the New Session button. */
+  function HideNewSessionAction() {
+    return null;
   }
 
   /** Visible, non-colour-only status for loading, read-only and failed writes. */
@@ -541,11 +657,15 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     useStore,
     choose,
     resetAll,
+    getSidebarPanels,
+    subscribeSidebarPanels,
   }: {
     t: Translate;
     useStore: UseStore;
     choose: (field: string, value: unknown) => void;
     resetAll: () => void;
+    getSidebarPanels?: () => readonly SidebarPanelOption[];
+    subscribeSidebarPanels?: (listener: () => void) => () => void;
   }) {
     // Select primitives rather than the whole state object: the store snapshot
     // identity changes on every write, so `(state) => state` would re-render on
@@ -559,12 +679,27 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     const composerHeight = useStore((state: StoreState) => state.composerHeight);
     const subagentModel = useStore((state: StoreState) => state.subagentModel);
     const workspaceSessionScroll = useStore((state: StoreState) => state.workspaceSessionScroll);
+    const sidebarDirectSettings = useStore((state: StoreState) => state.sidebarDirectSettings);
+    const hideSidebarNewSession = useStore((state: StoreState) => state.hideSidebarNewSession);
+    const hiddenSidebarPanels = useStore((state: StoreState) => state.hiddenSidebarPanels);
     const status = useStore((state: StoreState) => state.status);
     const writable = useStore((state: StoreState) => state.writable);
     const atDefaults = useStore((state: StoreState) => state.atDefaults);
     const notice = useStore((state: StoreState) => state.notice);
     const disabled = status !== "ready" || writable === false;
     const settings = { light, dark, accent };
+
+    if (typeof useState === "function" && typeof useEffect === "function") {
+      const [, setPanelRevision] = useState(0);
+      useEffect(() => {
+        if (typeof subscribeSidebarPanels !== "function") return undefined;
+        return subscribeSidebarPanels(() => setPanelRevision((prev) => prev + 1));
+      }, [subscribeSidebarPanels]);
+    }
+    const panelOptions: readonly SidebarPanelOption[] =
+      typeof getSidebarPanels === "function"
+        ? getSidebarPanels()
+        : [{ id: "more", label: t("sidebar.hidePanels.more"), order: Number.POSITIVE_INFINITY }];
 
     return h(
       "div",
@@ -663,6 +798,33 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           onChange: (v: boolean) => choose("subagentModel", v),
           disabled,
         }),
+      ),
+      h(
+        Group,
+        { t, titleKey: "group.sidebar" },
+        h(SwitchRow, {
+          t,
+          labelKey: "sidebarDirectSettings",
+          checked: sidebarDirectSettings,
+          onChange: (v: boolean) => choose("sidebarDirectSettings", v),
+          disabled,
+        }),
+        h(SwitchRow, {
+          t,
+          labelKey: "hideSidebarNewSession",
+          checked: hideSidebarNewSession,
+          onChange: (v: boolean) => choose("hideSidebarNewSession", v),
+          disabled,
+        }),
+        h(PanelHideRow, {
+          t,
+          labelKey: "hiddenSidebarPanels",
+          options: panelOptions,
+          current: hiddenSidebarPanels,
+          onToggle: (panelId: string) =>
+            choose("hiddenSidebarPanels", toggleHiddenSidebarPanel(hiddenSidebarPanels, panelId)),
+          disabled,
+        }),
         h(SwitchRow, {
           t,
           labelKey: "workspaceSessionScroll",
@@ -678,10 +840,13 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     Group,
     ControlRow,
     SwitchRow,
+    PanelHideRow,
     Notice,
     LivePreview,
     SubagentModelBadge,
     SubagentModelBridge,
+    DirectSettingsLauncher,
+    HideNewSessionAction,
     QuickRow,
     FineTuneSection,
   };

@@ -15,7 +15,7 @@ export type LeadingLevel = "compact" | "normal" | "loose";
 export type ReasoningScrollLevel = "off" | "compact" | "medium" | "tall";
 export type ComposerHeightLevel = "compact" | "medium" | "default" | "tall";
 
-/** The nine orthogonal settings persisted by the Host. */
+/** The twelve orthogonal settings persisted by the Host. */
 export interface Settings {
   light: LightPreset;
   dark: DarkPreset;
@@ -26,14 +26,21 @@ export interface Settings {
   composerHeight: ComposerHeightLevel;
   subagentModel: boolean;
   workspaceSessionScroll: boolean;
+  sidebarDirectSettings: boolean;
+  hideSidebarNewSession: boolean;
+  hiddenSidebarPanels: string;
 }
 
 export type SettingsField = keyof Settings;
 export type FieldValue = Settings[SettingsField];
 
-/** Accepted values per field, or `null` for a boolean field. */
+/** Accepted values per field, `"string"` for free-form text, or `null` for a boolean field. */
 export type FieldOptions = {
-  [K in SettingsField]: Settings[K] extends boolean ? null : readonly Settings[K][];
+  [K in SettingsField]: Settings[K] extends boolean
+    ? null
+    : string extends Settings[K]
+      ? "string"
+      : readonly Settings[K][];
 };
 
 export interface SchemaNode {
@@ -46,6 +53,7 @@ export interface SchemasteryLike {
   union(items: SchemaNode[]): SchemaNode;
   const(value: unknown): SchemaNode;
   boolean(): SchemaNode;
+  string(): SchemaNode;
   object(shape: Record<string, SchemaNode>): unknown;
 }
 
@@ -173,15 +181,16 @@ export interface SlotOptions {
   id?: string;
   key?: string;
   order?: number;
+  priority?: number;
   label?: () => string;
   locale: string;
   store?: unknown;
-  inject: (...args: never[]) => unknown;
+  inject?: (...args: never[]) => unknown;
 }
 
 export interface SlotsService {
-  inject(owner: string, register: () => unknown): void;
-  register(options: SlotOptions, component: ComponentFn): unknown;
+  inject(owner: string, register: () => unknown): (() => void) | void;
+  register(options: SlotOptions, component: ComponentFn): () => void;
   entries?(name: string): readonly StoredSlotEntry[];
   entriesOfSlot?(name: string): readonly StoredSlotEntry[];
   subscribe?(name: string, listener: () => void): () => void;
@@ -243,15 +252,24 @@ export type Translate = (key: string) => string;
 export type CreateElement = (type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]) => unknown;
 export type ComponentFn = (props: never) => unknown;
 
+export interface SidebarPanelOption {
+  readonly id: string;
+  readonly label: string;
+  readonly order: number;
+}
+
 /** Components returned by `createComponents`. */
 export interface UiComponents {
   Group: ComponentFn;
   ControlRow: ComponentFn;
   SwitchRow: ComponentFn;
+  PanelHideRow: ComponentFn;
   Notice: ComponentFn;
   LivePreview: ComponentFn;
   SubagentModelBadge: ComponentFn;
   SubagentModelBridge: ComponentFn;
+  DirectSettingsLauncher: ComponentFn;
+  HideNewSessionAction: ComponentFn;
   QuickRow: ComponentFn;
   FineTuneSection: ComponentFn;
 }

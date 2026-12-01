@@ -186,6 +186,9 @@ export function createRuntime(overrides = {}, options = {}) {
     composerHeight: "default",
     subagentModel: true,
     workspaceSessionScroll: true,
+    sidebarDirectSettings: true,
+    hideSidebarNewSession: true,
+    hiddenSidebarPanels: "",
     ...overrides,
   };
   const status = options.status ?? "ready";
@@ -201,6 +204,7 @@ export function createRuntime(overrides = {}, options = {}) {
   const slotListeners = new Map();
   const localeListeners = new Set();
   const settingsSections = Array.isArray(options.settingsSections) ? [...options.settingsSections] : [];
+  const sidebarPanels = Array.isArray(options.sidebarPanels) ? [...options.sidebarPanels] : [];
   /** Slot scopes mirror DSH `SlotCore`: settings are root, session panels and right-sidebar tabs are session. */
   const slotScope = (name) =>
     name.startsWith("conversation.") || name.startsWith("sidebar.right.") ? "session" : "root";
@@ -292,7 +296,11 @@ export function createRuntime(overrides = {}, options = {}) {
     slots: {
       inject: (_key, register) => {
         const dispose = register();
-        if (typeof dispose === "function") effects.push(dispose);
+        if (typeof dispose === "function") {
+          effects.push(dispose);
+          return dispose;
+        }
+        return () => {};
       },
       register: (options_, Component) => {
         if (options_.store) {
@@ -320,6 +328,12 @@ export function createRuntime(overrides = {}, options = {}) {
       },
       entries: (name) => {
         if (name === "settings.section") return settingsSections;
+        if (name === "sidebar.panellist") return sidebarPanels;
+        return [];
+      },
+      entriesOfSlot: (name) => {
+        if (name === "settings.section") return settingsSections;
+        if (name === "sidebar.panellist") return sidebarPanels;
         return [];
       },
       subscribe: (name, fn) => {
@@ -431,12 +445,22 @@ export function renderSlot(runtime, slotName, scope = {}) {
   const useSessions = (selector) => selector(sessions);
   const t = scope.t ?? ((key) => key);
   const actions = instance.actions;
-  const face = entry.options.inject(actions);
+  const face = typeof entry.options.inject === "function" ? entry.options.inject(actions) : {};
   // Let a test wrap injected callbacks (for example to capture route snapshots)
   // before the component receives them.
   if (typeof scope.decorateFace === "function") scope.decorateFace(face);
-  const tree = entry.Component({ t, useStore, useSession, useProjection, useSessions, sessionId, close() {}, ...face });
-  return { html: render(tree), face, actions, state };
+  const tree = entry.Component({
+    ...scope,
+    t,
+    useStore,
+    useSession,
+    useProjection,
+    useSessions,
+    sessionId,
+    close() {},
+    ...face,
+  });
+  return { html: render(tree), tree, face, actions, state };
 }
 
 // ── Official HoverCard DOM fixture ──────────────────────────────────────────
@@ -909,6 +933,151 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
     observers,
     addButton,
     addWorkspaceGroup,
+    createElement,
+    notify: (records = []) => {
+      for (const observer of observers) if (!observer.disconnected) observer.callback(records);
+    },
+  };
+}
+
+/**
+ * Minimal DOM fixture for `installSidebarPanelHider()`.
+ *
+ * Models `[data-slot="sidebar"] > nav` with panel entry wrappers containing
+ * `button[aria-label]` and an optional More menu wrapper containing
+ * `button[aria-haspopup="menu"]`.
+ */
+export function installSidebarNavDom() {
+  const observers = [];
+
+  function hasAncestorAttr(node, attrName, attrVal) {
+    let cursor = node.parentNode;
+    while (cursor) {
+      if (cursor.nodeType === 1 && cursor.getAttribute?.(attrName) === attrVal) return true;
+      cursor = cursor.parentNode;
+    }
+    return false;
+  }
+
+  function matchesSelector(node, selector) {
+    if (node.nodeType !== 1) return false;
+    if (selector === '[data-slot="sidebar"] nav') {
+      return node.tagName === "NAV" && hasAncestorAttr(node, "data-slot", "sidebar");
+    }
+    if (selector === "nav") return node.tagName === "NAV";
+    if (selector === '[data-slot="sidebar"]') return node.getAttribute("data-slot") === "sidebar";
+    if (selector === 'button[aria-haspopup="menu"]') {
+      return node.tagName === "BUTTON" && node.getAttribute("aria-haspopup") === "menu";
+    }
+    if (selector === "button[aria-label]") {
+      return node.tagName === "BUTTON" && node.getAttribute("aria-label") !== null;
+    }
+    if (selector === "button") return node.tagName === "BUTTON";
+    if (selector === "[data-rs-hidden-panel]") return node.hasAttribute("data-rs-hidden-panel");
+    return false;
+  }
+
+  function createElement(tag) {
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      childNodes: [],
+      parentNode: null,
+      attributes: {},
+      textContent: "",
+    };
+    Object.defineProperty(el, "children", {
+      get: () => el.childNodes.filter((node) => node.nodeType === 1),
+    });
+    Object.defineProperty(el, "parentElement", {
+      get: () => (el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null),
+    });
+    el.appendChild = (node) => {
+      if (node.parentNode) node.parentNode.removeChild(node);
+      node.parentNode = el;
+      el.childNodes.push(node);
+      return node;
+    };
+    el.removeChild = (node) => {
+      const idx = el.childNodes.indexOf(node);
+      if (idx >= 0) el.childNodes.splice(idx, 1);
+      node.parentNode = null;
+    };
+    el.setAttribute = (name, value) => {
+      el.attributes[name] = String(value);
+    };
+    el.getAttribute = (name) => (name in el.attributes ? el.attributes[name] : null);
+    el.hasAttribute = (name) => name in el.attributes;
+    el.removeAttribute = (name) => {
+      delete el.attributes[name];
+    };
+    const walk = (node, visit) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType !== 1) continue;
+        visit(child);
+        walk(child, visit);
+      }
+    };
+    el.querySelectorAll = (selector) => {
+      const found = [];
+      walk(el, (node) => {
+        if (matchesSelector(node, selector)) found.push(node);
+      });
+      return found;
+    };
+    el.querySelector = (selector) => el.querySelectorAll(selector)[0] ?? null;
+    return el;
+  }
+
+  const body = createElement("body");
+  const documentElement = createElement("html");
+  const head = createElement("head");
+  const sidebar = createElement("div");
+  sidebar.setAttribute("data-slot", "sidebar");
+  const nav = createElement("nav");
+  sidebar.appendChild(nav);
+  body.appendChild(sidebar);
+
+  const addPanelItem = ({ label, isMore = false }) => {
+    const wrapper = createElement("div");
+    const btn = createElement("button");
+    btn.setAttribute("aria-label", label);
+    if (isMore) btn.setAttribute("aria-haspopup", "menu");
+    btn.textContent = label;
+    wrapper.appendChild(btn);
+    nav.appendChild(wrapper);
+    return { wrapper, btn };
+  };
+
+  globalThis.document = {
+    documentElement,
+    body,
+    head,
+    createElement,
+    querySelectorAll: (selector) => body.querySelectorAll(selector),
+    querySelector: (selector) => body.querySelector(selector),
+  };
+  globalThis.MutationObserver = class MutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.disconnected = false;
+      this.observed = null;
+      observers.push(this);
+    }
+    observe(target, options) {
+      this.observed = { target, options };
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+  };
+
+  return {
+    body,
+    sidebar,
+    nav,
+    observers,
+    addPanelItem,
     createElement,
     notify: (records = []) => {
       for (const observer of observers) if (!observer.disconnected) observer.callback(records);

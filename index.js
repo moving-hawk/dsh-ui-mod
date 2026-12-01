@@ -21,7 +21,7 @@ const INK_IDS = ["soft", "medium", "deep"];
 const LEADING_IDS = ["compact", "normal", "loose"];
 const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
 const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-/** Every field, its accepted values in display order, or `null` for boolean. */
+/** The single source of truth for the plugin's twelve settings. */
 const FIELD_OPTIONS = Object.freeze({
     light: LIGHT_IDS,
     dark: DARK_IDS,
@@ -32,6 +32,9 @@ const FIELD_OPTIONS = Object.freeze({
     composerHeight: COMPOSER_HEIGHT_IDS,
     subagentModel: null,
     workspaceSessionScroll: null,
+    sidebarDirectSettings: null,
+    hideSidebarNewSession: null,
+    hiddenSidebarPanels: "string",
 });
 const DEFAULTS = Object.freeze({
     light: "mist",
@@ -43,6 +46,9 @@ const DEFAULTS = Object.freeze({
     composerHeight: "default",
     subagentModel: true,
     workspaceSessionScroll: true,
+    sidebarDirectSettings: true,
+    hideSidebarNewSession: true,
+    hiddenSidebarPanels: "",
 });
 /** Field names in schema order; reset and tests walk this list. */
 const FIELD_NAMES = Object.freeze(Object.keys(DEFAULTS));
@@ -71,6 +77,21 @@ function readLegacyAccent(raw) {
         return null;
     return unwrap(record.chrome) === false || unwrap(record.tint) === "off" ? "neutral" : null;
 }
+/** Normalize a comma-separated panel id list: trim, drop invalid/empty tokens, and deduplicate. */
+function normalizeHiddenSidebarPanels(raw) {
+    if (typeof raw !== "string")
+        return "";
+    const seen = new Set();
+    const result = [];
+    for (const part of raw.split(",")) {
+        const token = part.trim();
+        if (token === "" || /\s/.test(token) || seen.has(token))
+            continue;
+        seen.add(token);
+        result.push(token);
+    }
+    return result.join(",");
+}
 /** Read one field from a config snapshot, falling back to its default. */
 function readField(raw, field) {
     const source = raw !== null && typeof raw === "object" ? raw[field] : undefined;
@@ -78,6 +99,9 @@ function readField(raw, field) {
     const allowed = FIELD_OPTIONS[field];
     if (allowed === null) {
         return (typeof value === "boolean" ? value : DEFAULTS[field]);
+    }
+    if (allowed === "string") {
+        return (typeof value === "string" ? normalizeHiddenSidebarPanels(value) : DEFAULTS[field]);
     }
     return (allowed.includes(value) ? value : DEFAULTS[field]);
 }
@@ -93,6 +117,9 @@ function readSettings(raw) {
         composerHeight: readField(raw, "composerHeight"),
         subagentModel: readField(raw, "subagentModel"),
         workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
+        sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
+        hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
+        hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
     };
 }
 /** True when every field still equals its default. */
@@ -109,7 +136,7 @@ function createConfig(z) {
     const shape = {};
     for (const field of FIELD_NAMES) {
         const allowed = FIELD_OPTIONS[field];
-        const base = allowed === null ? z.boolean() : oneOf(allowed);
+        const base = allowed === null ? z.boolean() : allowed === "string" ? z.string() : oneOf(allowed);
         shape[field] = base.default(DEFAULTS[field]).volatile();
     }
     return z.object(shape);

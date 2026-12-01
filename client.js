@@ -1,7 +1,7 @@
 /**
  * Client half of `dsh-ui-mod` — GENERATED FILE, do not edit.
  *
- * Source: src/{schema,palettes,styles,hover-models,workspace-scroll,ui,sidebar-panels,client-main}.ts
+ * Source: src/{schema,palettes,styles,hover-models,workspace-scroll,sidebar-cleanup,ui,sidebar-panels,client-main}.ts
  *         locale/{zh,en}.json
  * Build:  npm run build      Check: node tools/build.mjs --check
  *
@@ -59,6 +59,14 @@ window.__ModuleLoader__.load({
           "group.appearance": "外观",
           "group.enhancement": "增强",
           "group.reading": "阅读",
+          "group.sidebar": "侧边栏",
+          "hiddenSidebarPanels": "隐藏顶部功能项",
+          "hiddenSidebarPanels.desc": "选择要在左侧栏顶部功能列表中隐藏的条目（实时生效）。",
+          "hiddenSidebarPanels.hidden": "已隐藏",
+          "hideSidebarNewSession": "隐藏新会话按钮",
+          "hideSidebarNewSession.desc": "隐藏左侧栏顶部的「新会话」大按钮区域，不留空白间距。",
+          "hideSidebarNewSession.off": "关",
+          "hideSidebarNewSession.on": "开",
           "ink": "正文墨色",
           "ink.deep": "浓黑",
           "ink.desc": "只改正文与次要文字的深浅，标题不受影响。",
@@ -96,11 +104,17 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "不限高",
           "reasoningScroll.tall": "宽松",
           "reset": "恢复默认",
+          "sidebar.directSettings.button": "设置",
+          "sidebar.hidePanels.more": "更多",
           "sidebar.settings.desc": "在右侧栏调整 DSH 全部设置，对照当前对话即时生效",
           "sidebar.settings.empty": "暂无可用的设置分组",
           "sidebar.settings.navLabel": "设置分组",
           "sidebar.settings.title": "设置",
           "sidebar.settings.unavailable": "当前宿主暂不支持内嵌渲染设置视图",
+          "sidebarDirectSettings": "底部仅显示设置",
+          "sidebarDirectSettings.desc": "将左侧栏底部「更多」菜单替换为直接打开设置的按钮，点击即弹出设置弹窗。",
+          "sidebarDirectSettings.off": "关",
+          "sidebarDirectSettings.on": "开",
           "status.loading": "正在读取已保存的设置…",
           "status.readOnly": "当前为只读状态，修改不会写入。",
           "subagentModel": "子代理模型显示",
@@ -147,6 +161,14 @@ window.__ModuleLoader__.load({
           "group.appearance": "Appearance",
           "group.enhancement": "Enhancements",
           "group.reading": "Reading",
+          "group.sidebar": "Sidebar",
+          "hiddenSidebarPanels": "Hide top sidebar items",
+          "hiddenSidebarPanels.desc": "Choose items to hide from the top navigation list in the left sidebar (applies immediately).",
+          "hiddenSidebarPanels.hidden": "Hidden",
+          "hideSidebarNewSession": "Hide New Session button",
+          "hideSidebarNewSession.desc": "Hide the New Session button area at the top of the left sidebar without leaving blank space.",
+          "hideSidebarNewSession.off": "Off",
+          "hideSidebarNewSession.on": "On",
           "ink": "Body ink",
           "ink.deep": "Deep",
           "ink.desc": "Changes body and secondary text only; headings are unaffected.",
@@ -184,11 +206,17 @@ window.__ModuleLoader__.load({
           "reasoningScroll.off": "Off",
           "reasoningScroll.tall": "Tall",
           "reset": "Reset to defaults",
+          "sidebar.directSettings.button": "Settings",
+          "sidebar.hidePanels.more": "More",
           "sidebar.settings.desc": "Adjust all DSH settings in the right sidebar alongside the current conversation",
           "sidebar.settings.empty": "No settings sections available",
           "sidebar.settings.navLabel": "Settings sections",
           "sidebar.settings.title": "Settings",
           "sidebar.settings.unavailable": "Embedded settings rendering is unavailable in this host",
+          "sidebarDirectSettings": "Direct Settings button",
+          "sidebarDirectSettings.desc": "Replace the bottom More menu in the left sidebar with a direct button that opens Settings.",
+          "sidebarDirectSettings.off": "Off",
+          "sidebarDirectSettings.on": "On",
           "status.loading": "Loading your saved settings…",
           "status.readOnly": "This namespace is read-only; changes will not be written.",
           "subagentModel": "Subagent model badge",
@@ -217,7 +245,7 @@ window.__ModuleLoader__.load({
     const LEADING_IDS = ["compact", "normal", "loose"];
     const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
     const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-    /** Every field, its accepted values in display order, or `null` for boolean. */
+    /** The single source of truth for the plugin's twelve settings. */
     const FIELD_OPTIONS = Object.freeze({
         light: LIGHT_IDS,
         dark: DARK_IDS,
@@ -228,6 +256,9 @@ window.__ModuleLoader__.load({
         composerHeight: COMPOSER_HEIGHT_IDS,
         subagentModel: null,
         workspaceSessionScroll: null,
+        sidebarDirectSettings: null,
+        hideSidebarNewSession: null,
+        hiddenSidebarPanels: "string",
     });
     const DEFAULTS = Object.freeze({
         light: "mist",
@@ -239,6 +270,9 @@ window.__ModuleLoader__.load({
         composerHeight: "default",
         subagentModel: true,
         workspaceSessionScroll: true,
+        sidebarDirectSettings: true,
+        hideSidebarNewSession: true,
+        hiddenSidebarPanels: "",
     });
     /** Field names in schema order; reset and tests walk this list. */
     const FIELD_NAMES = Object.freeze(Object.keys(DEFAULTS));
@@ -267,6 +301,21 @@ window.__ModuleLoader__.load({
             return null;
         return unwrap(record.chrome) === false || unwrap(record.tint) === "off" ? "neutral" : null;
     }
+    /** Normalize a comma-separated panel id list: trim, drop invalid/empty tokens, and deduplicate. */
+    function normalizeHiddenSidebarPanels(raw) {
+        if (typeof raw !== "string")
+            return "";
+        const seen = new Set();
+        const result = [];
+        for (const part of raw.split(",")) {
+            const token = part.trim();
+            if (token === "" || /\s/.test(token) || seen.has(token))
+                continue;
+            seen.add(token);
+            result.push(token);
+        }
+        return result.join(",");
+    }
     /** Read one field from a config snapshot, falling back to its default. */
     function readField(raw, field) {
         const source = raw !== null && typeof raw === "object" ? raw[field] : undefined;
@@ -274,6 +323,9 @@ window.__ModuleLoader__.load({
         const allowed = FIELD_OPTIONS[field];
         if (allowed === null) {
             return (typeof value === "boolean" ? value : DEFAULTS[field]);
+        }
+        if (allowed === "string") {
+            return (typeof value === "string" ? normalizeHiddenSidebarPanels(value) : DEFAULTS[field]);
         }
         return (allowed.includes(value) ? value : DEFAULTS[field]);
     }
@@ -289,6 +341,9 @@ window.__ModuleLoader__.load({
             composerHeight: readField(raw, "composerHeight"),
             subagentModel: readField(raw, "subagentModel"),
             workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
+            sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
+            hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
+            hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
         };
     }
     /** True when every field still equals its default. */
@@ -305,7 +360,7 @@ window.__ModuleLoader__.load({
         const shape = {};
         for (const field of FIELD_NAMES) {
             const allowed = FIELD_OPTIONS[field];
-            const base = allowed === null ? z.boolean() : oneOf(allowed);
+            const base = allowed === null ? z.boolean() : allowed === "string" ? z.string() : oneOf(allowed);
             shape[field] = base.default(DEFAULTS[field]).volatile();
         }
         return z.object(shape);
@@ -917,6 +972,8 @@ window.__ModuleLoader__.load({
         reasoningScroll: "data-rs-reasoning-scroll",
         composerHeight: "data-rs-composer-height",
         workspaceSessionScroll: "data-rs-ws-scroll",
+        hideNewSession: "data-rs-hide-new-session",
+        hiddenPanel: "data-rs-hidden-panel",
     });
     /** Markdown containers this plugin may style: the real transcript and the preview. */
     const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .rs-previewBody)';
@@ -960,6 +1017,9 @@ window.__ModuleLoader__.load({
         previewLabel: "rs-previewLabel",
         previewBody: "rs-previewBody",
         previewLink: "rs-previewLink",
+        directSettings: "rs-direct-settings",
+        directSettingsIcon: "rs-direct-settings-icon",
+        directSettingsLabel: "rs-direct-settings-label",
     });
     /** Class names for the right-sidebar Settings panel. */
     const SB_CLASS = Object.freeze({
@@ -1095,6 +1155,8 @@ window.__ModuleLoader__.load({
             "  cursor: grabbing;",
             "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
         ].join("\n")));
+        // ── Left-sidebar cleanup ──────────────────────────────────────────────────
+        blocks.push(rule(`html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`, "  display: none !important;"), rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"));
         return blocks.join("\n\n");
     }
     function buildUiCss() {
@@ -1143,7 +1205,7 @@ window.__ModuleLoader__.load({
             "  padding: 14px 0;",
             "  border-bottom: .5px solid var(--dsw-alias-border-l2);",
             "  min-width: 0;",
-        ].join("\n")), rule(`.${CLASS.group}:last-child`, "  border-bottom: 0;"), rule(`.${CLASS.groupText}`, "  display: flex;\n  flex-direction: column;\n  flex: 1 1 200px;\n  gap: 4px;\n  min-width: 0;\n  padding-right: 16px;"), rule(`.${CLASS.title}`, "  font-size: 14px;\n  line-height: 22px;\n  font-weight: 400;"), rule(`.${CLASS.desc}`, "  font-size: 12px;\n  line-height: 18px;\n  font-weight: 400;\n  color: var(--dsw-alias-label-tertiary);"), rule(`.${CLASS.control}`, "  display: inline-flex;\n  flex: none;"), rule(`.${CLASS.seg}`, [
+        ].join("\n")), rule(`.${CLASS.group}:last-child`, "  border-bottom: 0;"), rule(`.${CLASS.groupText}`, "  display: flex;\n  flex-direction: column;\n  flex: 1 1 200px;\n  gap: 4px;\n  min-width: 0;\n  padding-right: 16px;"), rule(`.${CLASS.title}`, "  font-size: 14px;\n  line-height: 22px;\n  font-weight: 400;"), rule(`.${CLASS.desc}`, "  font-size: 12px;\n  line-height: 18px;\n  font-weight: 400;\n  color: var(--dsw-alias-label-tertiary);"), rule(`.${CLASS.control}`, "  display: inline-flex;\n  flex: none;\n  max-width: 100%;"), rule(`.${CLASS.seg}`, [
             "  display: flex;",
             "  flex-wrap: wrap;",
             "  justify-content: flex-end;",
@@ -1389,6 +1451,40 @@ window.__ModuleLoader__.load({
             "  padding: 12px 14px;",
             "  box-sizing: border-box;",
         ].join("\n")), rule(`.${SB_CLASS.empty}`, "  padding: 24px 12px;\n  text-align: center;\n  font-size: 12px;\n  line-height: 18px;\n  color: var(--dsw-alias-label-tertiary);"));
+        // Direct settings launcher in the sidebar footer.
+        blocks.push(rule(`.${CLASS.directSettings}`, [
+            "  appearance: none;",
+            "  display: flex;",
+            "  align-items: center;",
+            "  justify-content: flex-start;",
+            "  gap: var(--dsh-sidebar-label-gap, 6px);",
+            "  flex: 1;",
+            "  width: 100%;",
+            "  min-width: 0;",
+            "  height: 36px;",
+            "  margin: 0;",
+            "  padding: 0 calc(var(--dsh-sidebar-row-padding, 12px) - var(--dsh-sidebar-paint-inset, 3px));",
+            "  box-sizing: border-box;",
+            "  border: none;",
+            "  border-inline: var(--dsh-sidebar-paint-inset, 3px) solid transparent;",
+            "  border-radius: var(--dsw-radius-md);",
+            "  background: padding-box padding-box;",
+            "  color: var(--dsw-alias-label-primary);",
+            "  font: inherit;",
+            "  font-size: 14px;",
+            "  line-height: 22px;",
+            "  text-align: left;",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`.${CLASS.directSettings}[data-collapsed="true"]`, [
+            "  flex: none;",
+            "  justify-content: center;",
+            "  gap: 0;",
+            "  width: 36px;",
+            "  height: 36px;",
+            "  padding: 0;",
+            "  border-inline: 0;",
+            "  background-clip: border-box;",
+        ].join("\n")), rule(`.${CLASS.directSettings}:hover`, "  background-color: var(--dsw-alias-interactive-bg-hover);"), rule(`.${CLASS.directSettings}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`.${CLASS.directSettingsIcon}`, "  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;"), rule(`.${CLASS.directSettingsLabel}`, "  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;"));
         // Narrow settings pages: the row becomes a stack, controls go full width.
         blocks.push(`@media (max-width: 560px) {\n${[
             rule(`.${CLASS.group}`, "    flex-direction: column;\n    align-items: stretch;\n    gap: 8px;"),
@@ -2213,6 +2309,252 @@ window.__ModuleLoader__.load({
         return dispose;
     }
 
+    // ── src/sidebar-cleanup.ts ────────────────────────────────────────────
+
+    /**
+     * Left-sidebar cleanup helpers: dynamic discovery of `sidebar.panellist`
+     * items and non-destructive DOM hiding of selected top navigation items and
+     * the "More" button.
+     */
+    const SIDEBAR_NAV_SELECTOR = '[data-slot="sidebar"] nav';
+    const MORE_BUTTON_SELECTOR = 'button[aria-haspopup="menu"]';
+    /** Parse a comma-separated list of hidden panel ids into normalized unique tokens. */
+    function parseHiddenSidebarPanels(value) {
+        if (typeof value !== "string" || value === "")
+            return [];
+        const seen = new Set();
+        const tokens = [];
+        for (const part of value.split(",")) {
+            const token = part.trim();
+            if (token === "" || /\s/.test(token) || seen.has(token))
+                continue;
+            seen.add(token);
+            tokens.push(token);
+        }
+        return tokens;
+    }
+    /** Toggle one panel id inside the comma-separated `hiddenSidebarPanels` string. */
+    function toggleHiddenSidebarPanel(current, panelId) {
+        const id = typeof panelId === "string" ? panelId.trim() : "";
+        if (id === "" || /\s/.test(id))
+            return parseHiddenSidebarPanels(current).join(",");
+        const list = parseHiddenSidebarPanels(current);
+        const index = list.indexOf(id);
+        if (index >= 0) {
+            list.splice(index, 1);
+        }
+        else {
+            list.push(id);
+        }
+        return list.join(",");
+    }
+    function readSlotEntries(ctx, name) {
+        return ctx.slots.entriesOfSlot?.(name) ?? ctx.slots.entries?.(name) ?? [];
+    }
+    function resolveEntryLabel(entry, fallbackId) {
+        const rawLabel = entry.options?.label;
+        if (typeof rawLabel === "function") {
+            try {
+                const resolved = rawLabel();
+                if (typeof resolved === "string" && resolved.trim() !== "")
+                    return resolved.trim();
+            }
+            catch {
+                return fallbackId;
+            }
+        }
+        else if (typeof rawLabel === "string" && rawLabel.trim() !== "") {
+            return rawLabel.trim();
+        }
+        return fallbackId;
+    }
+    /**
+     * Discover all currently registered top sidebar panel entries in display order,
+     * appending the synthetic `"more"` entry at the end.
+     */
+    function discoverSidebarPanels(ctx, moreLabel) {
+        const rawEntries = readSlotEntries(ctx, "sidebar.panellist");
+        const collected = [];
+        const seen = new Set();
+        for (let index = 0; index < rawEntries.length; index += 1) {
+            const entry = rawEntries[index];
+            if (!entry)
+                continue;
+            const id = entry.options?.id;
+            if (typeof id !== "string" || id === "" || id === "more" || seen.has(id))
+                continue;
+            seen.add(id);
+            const order = typeof entry.options?.order === "number" ? entry.options.order : 0;
+            collected.push({
+                id,
+                label: resolveEntryLabel(entry, id),
+                order,
+                index,
+            });
+        }
+        collected.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.index - b.index));
+        const result = collected.map(({ id, label, order }) => ({ id, label, order }));
+        result.push({
+            id: "more",
+            label: typeof moreLabel === "string" && moreLabel.trim() !== "" ? moreLabel.trim() : "More",
+            order: Number.POSITIVE_INFINITY,
+        });
+        return result;
+    }
+    /** Resolve hidden panel ids into the active-locale labels and More flag. */
+    function resolveHiddenPanelSpecs(ctx, hiddenCsv) {
+        const hiddenIds = new Set(parseHiddenSidebarPanels(hiddenCsv));
+        const hideMore = hiddenIds.has("more");
+        const hiddenLabels = new Set();
+        if (hiddenIds.size > 0) {
+            for (const entry of readSlotEntries(ctx, "sidebar.panellist")) {
+                const id = entry?.options?.id;
+                if (typeof id !== "string" || id === "" || !hiddenIds.has(id))
+                    continue;
+                hiddenLabels.add(resolveEntryLabel(entry, id));
+            }
+        }
+        return { hideMore, hiddenLabels };
+    }
+    function getElementChildren(el) {
+        if (el.children)
+            return Array.from(el.children);
+        return Array.from(el.childNodes ?? []).filter((node) => node.nodeType === 1);
+    }
+    function isMoreMenuItem(el) {
+        if (el.tagName === "BUTTON" && el.getAttribute?.("aria-haspopup") === "menu")
+            return true;
+        return typeof el.querySelector === "function" && el.querySelector(MORE_BUTTON_SELECTOR) !== null;
+    }
+    function readItemLabel(el) {
+        const btn = el.tagName === "BUTTON"
+            ? el
+            : typeof el.querySelector === "function"
+                ? (el.querySelector("button[aria-label]") ?? el.querySelector("button"))
+                : null;
+        if (!btn)
+            return "";
+        const ariaLabel = btn.getAttribute?.("aria-label");
+        if (typeof ariaLabel === "string" && ariaLabel.trim() !== "")
+            return ariaLabel.trim();
+        return (btn.textContent ?? "").trim();
+    }
+    function isInsideSidebarSlot(node) {
+        let cursor = node;
+        while (cursor) {
+            if (cursor.nodeType === 1 && cursor.getAttribute?.("data-slot") === "sidebar") {
+                return true;
+            }
+            cursor = cursor.parentNode;
+        }
+        return false;
+    }
+    function nodeMatchesOrContainsSidebarNav(node) {
+        if (node.nodeType !== 1)
+            return false;
+        const el = node;
+        if (el.tagName === "NAV")
+            return true;
+        if (el.getAttribute?.("data-slot") === "sidebar")
+            return true;
+        if (typeof el.querySelector === "function") {
+            return el.querySelector(SIDEBAR_NAV_SELECTOR) !== null || el.querySelector("nav") !== null;
+        }
+        return false;
+    }
+    function hasRelevantSidebarNavMutation(records) {
+        for (const record of records) {
+            if (isInsideSidebarSlot(record.target))
+                return true;
+            for (const node of Array.from(record.addedNodes ?? [])) {
+                if (nodeMatchesOrContainsSidebarNav(node))
+                    return true;
+            }
+            for (const node of Array.from(record.removedNodes ?? [])) {
+                if (nodeMatchesOrContainsSidebarNav(node))
+                    return true;
+            }
+        }
+        return false;
+    }
+    /**
+     * Mark hidden top sidebar panel items (and the `<nav>` container when every
+     * item is hidden) with `data-rs-hidden-panel="true"`, without wrapping or
+     * reparenting React-owned DOM nodes.
+     */
+    function installSidebarPanelHider({ getHiddenSpecs, }) {
+        if (typeof document === "undefined" ||
+            typeof MutationObserver === "undefined" ||
+            !document.body ||
+            typeof document.querySelectorAll !== "function") {
+            return Object.assign(() => { }, { refresh: () => { } });
+        }
+        let disposed = false;
+        let scheduled = false;
+        const setHiddenAttr = (el, hidden) => {
+            if (hidden) {
+                if (el.getAttribute?.(ATTR.hiddenPanel) !== "true") {
+                    el.setAttribute?.(ATTR.hiddenPanel, "true");
+                }
+            }
+            else if (el.hasAttribute?.(ATTR.hiddenPanel)) {
+                el.removeAttribute?.(ATTR.hiddenPanel);
+            }
+        };
+        const apply = () => {
+            if (disposed)
+                return;
+            const { hideMore, hiddenLabels } = getHiddenSpecs();
+            const navs = Array.from(document.querySelectorAll(SIDEBAR_NAV_SELECTOR));
+            for (const nav of navs) {
+                const children = getElementChildren(nav);
+                let hiddenCount = 0;
+                for (const child of children) {
+                    const shouldHide = isMoreMenuItem(child)
+                        ? hideMore === true
+                        : (() => {
+                            const label = readItemLabel(child);
+                            return label !== "" && hiddenLabels.has(label);
+                        })();
+                    setHiddenAttr(child, shouldHide);
+                    if (shouldHide)
+                        hiddenCount += 1;
+                }
+                setHiddenAttr(nav, children.length > 0 && hiddenCount === children.length);
+            }
+        };
+        const scheduleRefresh = () => {
+            if (disposed || scheduled)
+                return;
+            scheduled = true;
+            queueMicrotask(() => {
+                scheduled = false;
+                if (!disposed)
+                    apply();
+            });
+        };
+        const observer = new MutationObserver((records) => {
+            if (disposed)
+                return;
+            if (records.length === 0 || hasRelevantSidebarNavMutation(records)) {
+                scheduleRefresh();
+            }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        apply();
+        const dispose = () => {
+            if (disposed)
+                return;
+            disposed = true;
+            scheduled = false;
+            observer.disconnect();
+            for (const el of Array.from(document.querySelectorAll(`[${ATTR.hiddenPanel}]`))) {
+                el.removeAttribute?.(ATTR.hiddenPanel);
+            }
+        };
+        return Object.assign(dispose, { refresh: apply });
+    }
+
     // ── src/ui.ts ─────────────────────────────────────────────────────────
 
     /**
@@ -2316,6 +2658,58 @@ window.__ModuleLoader__.load({
                 className: checked === true ? `${CLASS.switch} ${CLASS.switchOn}` : CLASS.switch,
                 onClick: () => onChange(checked !== true),
             }, h("span", { className: CLASS.switchTrack, "aria-hidden": "true" }, h("span", { className: CLASS.switchKnob })), h("span", { className: CLASS.switchText }, t(`${labelKey}.${checked === true ? "on" : "off"}`)))));
+        }
+        /** Multi-select chip row for toggling which top sidebar panels are hidden. */
+        function PanelHideRow({ t, labelKey, options, current, onToggle, disabled, }) {
+            const descId = `rs-${labelKey}-desc`;
+            const hiddenSet = new Set(parseHiddenSidebarPanels(current));
+            const buttons = options.map((item) => {
+                const isHidden = hiddenSet.has(item.id);
+                return h("button", {
+                    key: item.id,
+                    type: "button",
+                    className: isHidden ? `${CLASS.segBtn} ${CLASS.segBtnOn}` : CLASS.segBtn,
+                    "aria-pressed": isHidden,
+                    "aria-describedby": descId,
+                    "aria-disabled": disabled === true,
+                    "data-rs-panel-id": item.id,
+                    disabled: disabled === true,
+                    onClick: () => onToggle(item.id),
+                }, item.label, isHidden ? h("span", { className: CLASS.segMark }, `· ${t(`${labelKey}.hidden`)}`) : null);
+            });
+            return h("div", { className: CLASS.group }, h("div", { className: CLASS.groupText }, h("div", { className: CLASS.title }, t(labelKey)), h("div", { className: CLASS.desc, id: descId }, t(`${labelKey}.desc`))), h("div", { className: CLASS.control }, h("div", { className: CLASS.seg, role: "group", "aria-label": t(labelKey), "aria-describedby": descId }, buttons)));
+        }
+        /** Direct Settings button replacing the bottom "... More" account launcher. */
+        function DirectSettingsLauncher({ t, wide, settingsOpen, openSettings, settingsShortcut, }) {
+            const collapsed = wide === false;
+            const label = t("sidebar.directSettings.button");
+            return h("button", {
+                type: "button",
+                className: CLASS.directSettings,
+                "data-collapsed": collapsed,
+                "aria-label": label,
+                "aria-expanded": settingsOpen,
+                "aria-keyshortcuts": settingsShortcut?.aria,
+                title: label,
+                onClick: () => openSettings?.(),
+            }, h("svg", {
+                width: 16,
+                height: 16,
+                viewBox: "0 0 16 16",
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 1.5,
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+                className: CLASS.directSettingsIcon,
+                "aria-hidden": "true",
+            }, h("circle", { cx: 8, cy: 8, r: 2.25 }), h("path", {
+                d: "M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9",
+            })), collapsed ? null : h("span", { className: CLASS.directSettingsLabel }, label));
+        }
+        /** HOC wrapper for `sidebar.session.action` that suppresses the New Session button. */
+        function HideNewSessionAction() {
+            return null;
         }
         /** Visible, non-colour-only status for loading, read-only and failed writes. */
         function Notice({ t, status, writable, notice, }) {
@@ -2489,7 +2883,7 @@ window.__ModuleLoader__.load({
          * Owner props carry `close`; this page never leaves Settings, so it does not
          * use it — the shell still owns dismissal.
          */
-        function FineTuneSection({ t, useStore, choose, resetAll, }) {
+        function FineTuneSection({ t, useStore, choose, resetAll, getSidebarPanels, subscribeSidebarPanels, }) {
             // Select primitives rather than the whole state object: the store snapshot
             // identity changes on every write, so `(state) => state` would re-render on
             // unrelated fields and the default `Object.is` comparison would never help.
@@ -2502,12 +2896,26 @@ window.__ModuleLoader__.load({
             const composerHeight = useStore((state) => state.composerHeight);
             const subagentModel = useStore((state) => state.subagentModel);
             const workspaceSessionScroll = useStore((state) => state.workspaceSessionScroll);
+            const sidebarDirectSettings = useStore((state) => state.sidebarDirectSettings);
+            const hideSidebarNewSession = useStore((state) => state.hideSidebarNewSession);
+            const hiddenSidebarPanels = useStore((state) => state.hiddenSidebarPanels);
             const status = useStore((state) => state.status);
             const writable = useStore((state) => state.writable);
             const atDefaults = useStore((state) => state.atDefaults);
             const notice = useStore((state) => state.notice);
             const disabled = status !== "ready" || writable === false;
             const settings = { light, dark, accent };
+            if (typeof useState === "function" && typeof useEffect === "function") {
+                const [, setPanelRevision] = useState(0);
+                useEffect(() => {
+                    if (typeof subscribeSidebarPanels !== "function")
+                        return undefined;
+                    return subscribeSidebarPanels(() => setPanelRevision((prev) => prev + 1));
+                }, [subscribeSidebarPanels]);
+            }
+            const panelOptions = typeof getSidebarPanels === "function"
+                ? getSidebarPanels()
+                : [{ id: "more", label: t("sidebar.hidePanels.more"), order: Number.POSITIVE_INFINITY }];
             return h("div", { className: CLASS.page }, h("div", { className: CLASS.head }, h("p", { className: CLASS.lead }, t("page.lead")), h("button", {
                 type: "button",
                 className: CLASS.reset,
@@ -2571,6 +2979,25 @@ window.__ModuleLoader__.load({
                 checked: subagentModel,
                 onChange: (v) => choose("subagentModel", v),
                 disabled,
+            })), h(Group, { t, titleKey: "group.sidebar" }, h(SwitchRow, {
+                t,
+                labelKey: "sidebarDirectSettings",
+                checked: sidebarDirectSettings,
+                onChange: (v) => choose("sidebarDirectSettings", v),
+                disabled,
+            }), h(SwitchRow, {
+                t,
+                labelKey: "hideSidebarNewSession",
+                checked: hideSidebarNewSession,
+                onChange: (v) => choose("hideSidebarNewSession", v),
+                disabled,
+            }), h(PanelHideRow, {
+                t,
+                labelKey: "hiddenSidebarPanels",
+                options: panelOptions,
+                current: hiddenSidebarPanels,
+                onToggle: (panelId) => choose("hiddenSidebarPanels", toggleHiddenSidebarPanel(hiddenSidebarPanels, panelId)),
+                disabled,
             }), h(SwitchRow, {
                 t,
                 labelKey: "workspaceSessionScroll",
@@ -2583,10 +3010,13 @@ window.__ModuleLoader__.load({
             Group,
             ControlRow,
             SwitchRow,
+            PanelHideRow,
             Notice,
             LivePreview,
             SubagentModelBadge,
             SubagentModelBridge,
+            DirectSettingsLauncher,
+            HideNewSessionAction,
             QuickRow,
             FineTuneSection,
         };
@@ -2826,7 +3256,32 @@ window.__ModuleLoader__.load({
         let notice = null;
         let hoverDispose = null;
         let workspaceScrollDispose = null;
+        let directSettingsDispose = null;
+        let hideNewSessionDispose = null;
+        let panelHiderDispose = null;
         const faces = new Map();
+        const injectSlot = (owner, register) => {
+            let innerDispose = null;
+            const outerDispose = ctx.slots.inject(owner, () => {
+                innerDispose = register();
+                return () => {
+                    if (innerDispose !== null) {
+                        const fn = innerDispose;
+                        innerDispose = null;
+                        fn();
+                    }
+                };
+            });
+            return () => {
+                if (typeof outerDispose === "function")
+                    outerDispose();
+                if (innerDispose !== null) {
+                    const fn = innerDispose;
+                    innerDispose = null;
+                    fn();
+                }
+            };
+        };
         const notifySubagentModel = () => {
             const enabled = current.subagentModel === true;
             if (enabled === lastSubagentEnabled)
@@ -2930,6 +3385,63 @@ window.__ModuleLoader__.load({
                 }
             }
         };
+        const syncDirectSettings = () => {
+            if (destroyed)
+                return;
+            if (current.sidebarDirectSettings === true) {
+                if (directSettingsDispose === null) {
+                    directSettingsDispose = injectSlot("settings.launcher", () => ctx.slots.register({
+                        name: "settings.launcher",
+                        priority: -10,
+                        locale: LOCALE_NS,
+                    }, ui.DirectSettingsLauncher));
+                }
+            }
+            else if (directSettingsDispose !== null) {
+                directSettingsDispose();
+                directSettingsDispose = null;
+            }
+        };
+        const syncHideNewSession = () => {
+            if (destroyed)
+                return;
+            if (current.hideSidebarNewSession === true) {
+                document.documentElement.setAttribute(ATTR.hideNewSession, "on");
+                if (hideNewSessionDispose === null) {
+                    hideNewSessionDispose = injectSlot("sidebar.session.action", () => ctx.slots.register({
+                        name: "sidebar.session.action",
+                        id: SOURCE,
+                        priority: -10,
+                        locale: LOCALE_NS,
+                    }, ui.HideNewSessionAction));
+                }
+            }
+            else {
+                document.documentElement.removeAttribute(ATTR.hideNewSession);
+                if (hideNewSessionDispose !== null) {
+                    hideNewSessionDispose();
+                    hideNewSessionDispose = null;
+                }
+            }
+        };
+        const syncHiddenSidebarPanels = () => {
+            if (destroyed)
+                return;
+            if (current.hiddenSidebarPanels !== "") {
+                if (panelHiderDispose === null) {
+                    panelHiderDispose = installSidebarPanelHider({
+                        getHiddenSpecs: () => resolveHiddenPanelSpecs(ctx, current.hiddenSidebarPanels),
+                    });
+                }
+                else {
+                    panelHiderDispose.refresh();
+                }
+            }
+            else if (panelHiderDispose !== null) {
+                panelHiderDispose();
+                panelHiderDispose = null;
+            }
+        };
         const applySurface = () => {
             if (destroyed)
                 return;
@@ -2938,6 +3450,9 @@ window.__ModuleLoader__.load({
             document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
             syncHoverModels();
             syncWorkspaceSessionScroll();
+            syncDirectSettings();
+            syncHideNewSession();
+            syncHiddenSidebarPanels();
         };
         const refresh = (force) => {
             if (destroyed)
@@ -3009,9 +3524,15 @@ window.__ModuleLoader__.load({
             if (!Object.prototype.hasOwnProperty.call(FIELD_OPTIONS, field))
                 return;
             const allowed = FIELD_OPTIONS[field];
+            let nextValue = value;
             if (Array.isArray(allowed)) {
                 if (!allowed.includes(value))
                     return;
+            }
+            else if (allowed === "string") {
+                if (typeof value !== "string")
+                    return;
+                nextValue = normalizeHiddenSidebarPanels(value);
             }
             else if (typeof value !== "boolean") {
                 return;
@@ -3019,14 +3540,14 @@ window.__ModuleLoader__.load({
             const snapshot = form.getSnapshot();
             if (!writableOf(snapshot))
                 return;
-            if (current[field] === value)
+            if (current[field] === nextValue)
                 return;
             notice = null;
-            current = { ...current, [field]: value };
+            current = { ...current, [field]: nextValue };
             notifySubagentModel();
-            publish(field, value);
+            publish(field, nextValue);
             applySurface();
-            commit(field, value).then(settle, fail);
+            commit(field, nextValue).then(settle, fail);
         };
         const resetAll = async () => {
             if (destroyed)
@@ -3073,6 +3594,12 @@ window.__ModuleLoader__.load({
             }
         };
         ctx.effect(() => form.subscribe(() => refresh()), "dsh-ui-mod: settings subscription");
+        if (typeof ctx.slots.subscribe === "function") {
+            ctx.effect(() => ctx.slots.subscribe?.("sidebar.panellist", () => panelHiderDispose?.refresh()) ?? (() => { }), "dsh-ui-mod: sidebar panel list subscription");
+        }
+        if (typeof ctx.locale.subscribe === "function") {
+            ctx.effect(() => ctx.locale.subscribe?.(() => panelHiderDispose?.refresh()) ?? (() => { }), "dsh-ui-mod: sidebar locale subscription");
+        }
         refresh(true);
         ctx.effect(() => () => {
             destroyed = true;
@@ -3088,17 +3615,46 @@ window.__ModuleLoader__.load({
                 workspaceScrollDispose();
                 workspaceScrollDispose = null;
             }
+            if (directSettingsDispose !== null) {
+                directSettingsDispose();
+                directSettingsDispose = null;
+            }
+            if (hideNewSessionDispose !== null) {
+                hideNewSessionDispose();
+                hideNewSessionDispose = null;
+            }
+            if (panelHiderDispose !== null) {
+                panelHiderDispose();
+                panelHiderDispose = null;
+            }
             subagentRoutesBySession.clear();
             document.documentElement.removeAttribute(ATTR.reasoningScroll);
             document.documentElement.removeAttribute(ATTR.composerHeight);
             document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
+            document.documentElement.removeAttribute(ATTR.hideNewSession);
             faces.clear();
             subagentListeners.clear();
         }, "dsh-ui-mod: surface teardown");
+        const subscribeSidebarPanels = (listener) => {
+            const unsubSlots = ctx.slots.subscribe?.("sidebar.panellist", listener) ?? (() => { });
+            const unsubLocale = ctx.locale.subscribe?.(listener) ?? (() => { });
+            return () => {
+                unsubSlots();
+                unsubLocale();
+            };
+        };
         const injectFace = (entryKey) => (actions) => {
             if (!destroyed) {
                 faces.set(entryKey, actions);
                 syncStore(form.getSnapshot());
+            }
+            if (entryKey === "settings.section") {
+                return {
+                    choose,
+                    resetAll,
+                    getSidebarPanels: () => discoverSidebarPanels(ctx, t("sidebar.hidePanels.more")),
+                    subscribeSidebarPanels,
+                };
             }
             return { choose, resetAll };
         };
