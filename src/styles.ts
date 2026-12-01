@@ -234,6 +234,7 @@ export function buildSurfaceCss(): string {
   // outer sidebar scrollbar while JS scrolls `groupEl.scrollTop` from the rail.
   const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
   const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
+  const wsRail = `${wsGroup} > .rs-ws-rail`;
   blocks.push(
     rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"),
     rule(
@@ -255,40 +256,78 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
-      `${wsGroup} > .rs-ws-rail`,
+      wsRail,
       [
         "  position: absolute;",
-        "  left: calc(var(--dsh-workspace-indent, 0px) + 2px);",
-        "  width: 20px;",
+        "  left: calc(var(--dsh-workspace-indent, 0px) + 0px);",
+        "  width: 32px;",
         "  margin-top: 0 !important;",
         "  z-index: 2;",
         "  box-sizing: border-box;",
-        "  cursor: ns-resize;",
-        "  background: transparent;",
-        "  border-radius: 999px;",
-        "  transition: background-color 120ms ease;",
+        "  cursor: default;",
+        "  background: transparent !important;",
       ].join("\n"),
     ),
     rule(
-      `${wsGroup} > .rs-ws-rail:hover,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"]`,
-      "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 10%, transparent);",
+      `${wsRail}::before`,
+      [
+        '  content: "";',
+        "  position: absolute;",
+        "  top: 0;",
+        "  bottom: 0;",
+        "  left: 12px;",
+        "  width: 3px;",
+        "  border-radius: 999px;",
+        "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
+        "  opacity: 0;",
+        "  pointer-events: none;",
+        "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
+      ].join("\n"),
     ),
     rule(
-      `${wsGroup} > .rs-ws-rail > .rs-ws-thumb`,
+      `${wsRail}:hover::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`,
+      "  opacity: 1;",
+    ),
+    rule(
+      `${wsRail} > .rs-ws-thumb`,
       [
         "  position: absolute;",
-        "  left: 5px;",
-        "  width: 3.5px;",
+        "  top: 0;",
+        "  left: 12px;",
+        "  width: 3px;",
         "  border-radius: 999px;",
-        "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
-        "  transition: width 120ms ease, background-color 120ms ease;",
+        "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
+        "  opacity: 0;",
+        "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
       ].join("\n"),
     ),
     rule(
-      `${wsGroup} > .rs-ws-rail:hover > .rs-ws-thumb,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
+      `${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
+      "  opacity: 1;",
+    ),
+    rule(
+      `${wsRail}:hover > .rs-ws-thumb`,
       [
-        "  width: 5px;",
-        "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 75%, transparent);",
+        "  left: 11.5px;",
+        "  width: 4px;",
+        "  cursor: grab;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsRail} > .rs-ws-thumb:hover`,
+      "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
+    ),
+    rule(
+      `${wsRail}[data-rs-ws-dragging="true"]`,
+      "  cursor: grabbing;",
+    ),
+    rule(
+      `${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
+      [
+        "  left: 11.5px;",
+        "  width: 4px;",
+        "  cursor: grabbing;",
+        "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
       ].join("\n"),
     ),
   );

@@ -14,9 +14,12 @@ const WS_GROUP_ATTR = "data-rs-ws-group";
 const WS_HEADER_ATTR = "data-rs-ws-header";
 const WS_RAIL_ATTR = "data-rs-ws-rail";
 const WS_THUMB_ATTR = "data-rs-ws-thumb";
+const WS_ACTIVE_ATTR = "data-rs-ws-active";
 const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
 const WS_VISIBLE_SESSION_COUNT = 5;
 const WS_DEFAULT_ROW_STEP = 34;
+const WS_RAIL_INSET = 6;
+const WS_ACTIVE_TIMEOUT_MS = 700;
 const WS_MIN_THUMB_HEIGHT = 24;
 const MAX_CLICKS_PER_GROUP = 30;
 
@@ -268,6 +271,23 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
     groupEl.appendChild(rail);
 
     let stopActiveDrag: (() => void) | null = null;
+    let activeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearActiveTimer = (): void => {
+      if (activeTimer !== null) {
+        clearTimeout(activeTimer);
+        activeTimer = null;
+      }
+    };
+
+    const markScrollActive = (): void => {
+      clearActiveTimer();
+      rail.setAttribute(WS_ACTIVE_ATTR, "true");
+      activeTimer = setTimeout(() => {
+        activeTimer = null;
+        rail.removeAttribute(WS_ACTIVE_ATTR);
+      }, WS_ACTIVE_TIMEOUT_MS);
+    };
 
     const managed: ManagedWorkspaceGroup = {
       groupEl,
@@ -291,11 +311,17 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
       return Math.max(0, (managed.sessionCount - WS_VISIBLE_SESSION_COUNT) * managed.rowStep);
     };
 
+    const getTrackHeight = (): number => Math.max(0, managed.visibleSessionsHeight - WS_RAIL_INSET * 2);
+
     const getThumbMetrics = (maxScroll: number): { thumbHeight: number; maxThumbTravel: number } => {
-      const trackHeight = managed.visibleSessionsHeight;
-      const thumbHeight = Math.max(
-        WS_MIN_THUMB_HEIGHT,
-        Math.round(trackHeight * (trackHeight / Math.max(1, trackHeight + maxScroll))),
+      const trackHeight = getTrackHeight();
+      const visibleHeight = Math.max(1, managed.visibleSessionsHeight);
+      const thumbHeight = Math.min(
+        trackHeight,
+        Math.max(
+          WS_MIN_THUMB_HEIGHT,
+          Math.round(trackHeight * (visibleHeight / Math.max(1, visibleHeight + maxScroll))),
+        ),
       );
       const maxThumbTravel = Math.max(0, trackHeight - thumbHeight);
       return { thumbHeight, maxThumbTravel };
@@ -309,8 +335,8 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
         groupEl.scrollTop = clamped;
       }
 
-      const trackHeight = managed.visibleSessionsHeight;
-      rail.style.top = `${managed.sessionsTop + clamped}px`;
+      const trackHeight = getTrackHeight();
+      rail.style.top = `${managed.sessionsTop + clamped + WS_RAIL_INSET}px`;
       rail.style.height = `${trackHeight}px`;
 
       const { thumbHeight, maxThumbTravel } = getThumbMetrics(maxScroll);
@@ -327,6 +353,7 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
       const currentScroll = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
       const deltaY = typeof wheelEvent.deltaY === "number" ? wheelEvent.deltaY : 0;
       groupEl.scrollTop = clampScroll(currentScroll + deltaY, 0, maxScroll);
+      markScrollActive();
       updateRail();
     };
 
@@ -346,7 +373,7 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
         const rect =
           typeof rail.getBoundingClientRect === "function"
             ? rail.getBoundingClientRect()
-            : { top: 0, height: managed.visibleSessionsHeight };
+            : { top: 0, height: getTrackHeight() };
         const clickOffset = clientY - rect.top - thumbHeight / 2;
         const ratio = maxThumbTravel > 0 ? clampScroll(clickOffset / maxThumbTravel, 0, 1) : 0;
         groupEl.scrollTop = Math.round(ratio * maxScroll);
@@ -394,6 +421,8 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
 
     managed.updateRail = updateRail;
     managed.cleanup = () => {
+      clearActiveTimer();
+      rail.removeAttribute(WS_ACTIVE_ATTR);
       if (stopActiveDrag) stopActiveDrag();
       if (typeof rail.removeEventListener === "function") {
         rail.removeEventListener("wheel", onWheel);

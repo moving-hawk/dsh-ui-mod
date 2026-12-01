@@ -31,8 +31,8 @@ window.__ModuleLoader__.load({
     const LOCALE = {
       "zh": {
         "meta": {
-          "title": "阅读底色",
-          "description": "为 DSH 网页界面提供顺势而为的阅读底色：八种表面、含素雅无色的六种点缀色、官方 token 四层景深、可调思考链滚轴与子代理模型只读显示，全部组合通过 WCAG 对比度校验。"
+          "title": "UI 修改",
+          "description": "为 DSH 网页界面提供克制顺势的 UI 增强修改：八种表面底色、六种点缀色（含素雅无色）、四层景深、思考链/输入框/工作目录会话滚轴、右侧栏设置页与子代理模型只读显示，全部组合通过 WCAG 对比度校验。"
         },
         "settings": {
           "accent": "点缀色系",
@@ -110,7 +110,7 @@ window.__ModuleLoader__.load({
           "subagentModel.off": "关",
           "subagentModel.on": "开",
           "subagentModel.panelTitle": "子代理模型",
-          "title": "阅读底色",
+          "title": "UI 修改",
           "workspaceSessionScroll": "工作目录会话滚轴",
           "workspaceSessionScroll.desc": "展开工作目录下全部会话并在左侧显示滚轴，替代超过 5 条后的折叠隐藏",
           "workspaceSessionScroll.off": "关",
@@ -119,8 +119,8 @@ window.__ModuleLoader__.load({
       },
       "en": {
         "meta": {
-          "title": "Reading surface",
-          "description": "A DSH reading surface built on official tokens: eight surfaces, six accents including plain neutral, input and bubble depth, adjustable reasoning scroll, and read-only subagent model display."
+          "title": "UI Mod",
+          "description": "A DSH web UI enhancement suite built on official tokens: eight surfaces, six accents including plain neutral, layered depth, reasoning/composer/workspace session scrollbars, right-sidebar settings tab, and read-only subagent model display."
         },
         "settings": {
           "accent": "Accent colour",
@@ -198,7 +198,7 @@ window.__ModuleLoader__.load({
           "subagentModel.off": "Off",
           "subagentModel.on": "On",
           "subagentModel.panelTitle": "Subagent models",
-          "title": "Reading surface",
+          "title": "UI Mod",
           "workspaceSessionScroll": "Workspace session scrollbar",
           "workspaceSessionScroll.desc": "Show all sessions under each workspace with a left-side scrollbar instead of collapsing past five",
           "workspaceSessionScroll.off": "Off",
@@ -1044,6 +1044,7 @@ window.__ModuleLoader__.load({
         // outer sidebar scrollbar while JS scrolls `groupEl.scrollTop` from the rail.
         const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
         const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
+        const wsRail = `${wsGroup} > .rs-ws-rail`;
         blocks.push(rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"), rule(wsGroup, [
             "  position: relative;",
             "  overflow-x: hidden;",
@@ -1054,27 +1055,45 @@ window.__ModuleLoader__.load({
             "  z-index: 3;",
             "  display: block;",
             "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
-        ].join("\n")), rule(`${wsGroup} > .rs-ws-rail`, [
+        ].join("\n")), rule(wsRail, [
             "  position: absolute;",
-            "  left: calc(var(--dsh-workspace-indent, 0px) + 2px);",
-            "  width: 20px;",
+            "  left: calc(var(--dsh-workspace-indent, 0px) + 0px);",
+            "  width: 32px;",
             "  margin-top: 0 !important;",
             "  z-index: 2;",
             "  box-sizing: border-box;",
-            "  cursor: ns-resize;",
-            "  background: transparent;",
-            "  border-radius: 999px;",
-            "  transition: background-color 120ms ease;",
-        ].join("\n")), rule(`${wsGroup} > .rs-ws-rail:hover,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"]`, "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 10%, transparent);"), rule(`${wsGroup} > .rs-ws-rail > .rs-ws-thumb`, [
+            "  cursor: default;",
+            "  background: transparent !important;",
+        ].join("\n")), rule(`${wsRail}::before`, [
+            '  content: "";',
             "  position: absolute;",
-            "  left: 5px;",
-            "  width: 3.5px;",
+            "  top: 0;",
+            "  bottom: 0;",
+            "  left: 12px;",
+            "  width: 3px;",
             "  border-radius: 999px;",
-            "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
-            "  transition: width 120ms ease, background-color 120ms ease;",
-        ].join("\n")), rule(`${wsGroup} > .rs-ws-rail:hover > .rs-ws-thumb,\n${wsGroup} > .rs-ws-rail[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
-            "  width: 5px;",
-            "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 75%, transparent);",
+            "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
+            "  opacity: 0;",
+            "  pointer-events: none;",
+            "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
+        ].join("\n")), rule(`${wsRail}:hover::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`, "  opacity: 1;"), rule(`${wsRail} > .rs-ws-thumb`, [
+            "  position: absolute;",
+            "  top: 0;",
+            "  left: 12px;",
+            "  width: 3px;",
+            "  border-radius: 999px;",
+            "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
+            "  opacity: 0;",
+            "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
+        ].join("\n")), rule(`${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, "  opacity: 1;"), rule(`${wsRail}:hover > .rs-ws-thumb`, [
+            "  left: 11.5px;",
+            "  width: 4px;",
+            "  cursor: grab;",
+        ].join("\n")), rule(`${wsRail} > .rs-ws-thumb:hover`, "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);"), rule(`${wsRail}[data-rs-ws-dragging="true"]`, "  cursor: grabbing;"), rule(`${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
+            "  left: 11.5px;",
+            "  width: 4px;",
+            "  cursor: grabbing;",
+            "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
         ].join("\n")));
         return blocks.join("\n\n");
     }
@@ -1598,9 +1617,12 @@ window.__ModuleLoader__.load({
     const WS_HEADER_ATTR = "data-rs-ws-header";
     const WS_RAIL_ATTR = "data-rs-ws-rail";
     const WS_THUMB_ATTR = "data-rs-ws-thumb";
+    const WS_ACTIVE_ATTR = "data-rs-ws-active";
     const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
     const WS_VISIBLE_SESSION_COUNT = 5;
     const WS_DEFAULT_ROW_STEP = 34;
+    const WS_RAIL_INSET = 6;
+    const WS_ACTIVE_TIMEOUT_MS = 700;
     const WS_MIN_THUMB_HEIGHT = 24;
     const MAX_CLICKS_PER_GROUP = 30;
     function clampScroll(value, min, max) {
@@ -1816,6 +1838,21 @@ window.__ModuleLoader__.load({
             rail.appendChild(thumb);
             groupEl.appendChild(rail);
             let stopActiveDrag = null;
+            let activeTimer = null;
+            const clearActiveTimer = () => {
+                if (activeTimer !== null) {
+                    clearTimeout(activeTimer);
+                    activeTimer = null;
+                }
+            };
+            const markScrollActive = () => {
+                clearActiveTimer();
+                rail.setAttribute(WS_ACTIVE_ATTR, "true");
+                activeTimer = setTimeout(() => {
+                    activeTimer = null;
+                    rail.removeAttribute(WS_ACTIVE_ATTR);
+                }, WS_ACTIVE_TIMEOUT_MS);
+            };
             const managed = {
                 groupEl,
                 headerChild,
@@ -1836,9 +1873,11 @@ window.__ModuleLoader__.load({
                 }
                 return Math.max(0, (managed.sessionCount - WS_VISIBLE_SESSION_COUNT) * managed.rowStep);
             };
+            const getTrackHeight = () => Math.max(0, managed.visibleSessionsHeight - WS_RAIL_INSET * 2);
             const getThumbMetrics = (maxScroll) => {
-                const trackHeight = managed.visibleSessionsHeight;
-                const thumbHeight = Math.max(WS_MIN_THUMB_HEIGHT, Math.round(trackHeight * (trackHeight / Math.max(1, trackHeight + maxScroll))));
+                const trackHeight = getTrackHeight();
+                const visibleHeight = Math.max(1, managed.visibleSessionsHeight);
+                const thumbHeight = Math.min(trackHeight, Math.max(WS_MIN_THUMB_HEIGHT, Math.round(trackHeight * (visibleHeight / Math.max(1, visibleHeight + maxScroll)))));
                 const maxThumbTravel = Math.max(0, trackHeight - thumbHeight);
                 return { thumbHeight, maxThumbTravel };
             };
@@ -1849,8 +1888,8 @@ window.__ModuleLoader__.load({
                 if (groupEl.scrollTop !== clamped) {
                     groupEl.scrollTop = clamped;
                 }
-                const trackHeight = managed.visibleSessionsHeight;
-                rail.style.top = `${managed.sessionsTop + clamped}px`;
+                const trackHeight = getTrackHeight();
+                rail.style.top = `${managed.sessionsTop + clamped + WS_RAIL_INSET}px`;
                 rail.style.height = `${trackHeight}px`;
                 const { thumbHeight, maxThumbTravel } = getThumbMetrics(maxScroll);
                 const thumbTop = maxScroll > 0 ? Math.round((clamped / maxScroll) * maxThumbTravel) : 0;
@@ -1867,6 +1906,7 @@ window.__ModuleLoader__.load({
                 const currentScroll = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
                 const deltaY = typeof wheelEvent.deltaY === "number" ? wheelEvent.deltaY : 0;
                 groupEl.scrollTop = clampScroll(currentScroll + deltaY, 0, maxScroll);
+                markScrollActive();
                 updateRail();
             };
             const onPointerDown = (event) => {
@@ -1885,7 +1925,7 @@ window.__ModuleLoader__.load({
                 if (pointerEvent.target !== thumb && maxScroll > 0) {
                     const rect = typeof rail.getBoundingClientRect === "function"
                         ? rail.getBoundingClientRect()
-                        : { top: 0, height: managed.visibleSessionsHeight };
+                        : { top: 0, height: getTrackHeight() };
                     const clickOffset = clientY - rect.top - thumbHeight / 2;
                     const ratio = maxThumbTravel > 0 ? clampScroll(clickOffset / maxThumbTravel, 0, 1) : 0;
                     groupEl.scrollTop = Math.round(ratio * maxScroll);
@@ -1928,6 +1968,8 @@ window.__ModuleLoader__.load({
             }
             managed.updateRail = updateRail;
             managed.cleanup = () => {
+                clearActiveTimer();
+                rail.removeAttribute(WS_ACTIVE_ATTR);
                 if (stopActiveDrag)
                     stopActiveDrag();
                 if (typeof rail.removeEventListener === "function") {

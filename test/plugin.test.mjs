@@ -350,6 +350,10 @@ test("locale files are complete, consistent and free of removed options", () => 
       assert.ok(!(deadKey in locale), `${deadKey} must be removed`);
     }
   }
+  assert.equal(zh.meta.title, "UI 修改");
+  assert.equal(zh.settings.title, "UI 修改");
+  assert.equal(en.meta.title, "UI Mod");
+  assert.equal(en.settings.title, "UI Mod");
   assert.equal(zh.settings["accent.neutral"], "素雅无色");
   assert.equal(en.settings["group.enhancement"], "Enhancements");
 });
@@ -934,7 +938,7 @@ test("sidebar settings tab: orders sections, switches active section and forward
     {
       sidebarRightTabs: true,
       settingsSections: [
-        { options: { id: "dsh-ui-mod", order: 17, label: () => "阅读底色" } },
+        { options: { id: "dsh-ui-mod", order: 17, label: () => "UI 修改" } },
         { options: { id: "general", order: 1, label: "常规" } },
         { options: { id: "models", order: 10, label: () => "模型" } },
       ],
@@ -1023,15 +1027,31 @@ test("workspace session scroll CSS uses stable data attributes, overflow-y hidde
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail \{[\s\S]{0,300}left: calc\(var\(--dsh-workspace-indent, 0px\) \+ 2px\);[\s\S]{0,300}width: 20px;[\s\S]{0,300}cursor: ns-resize;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail \{[\s\S]{0,300}left: calc\(var\(--dsh-workspace-indent, 0px\) \+ 0px\);[\s\S]{0,300}width: 32px;[\s\S]{0,300}cursor: default;[\s\S]{0,300}background: transparent !important;/,
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail > \.rs-ws-thumb \{[\s\S]{0,250}width: 3\.5px;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail::before \{[\s\S]{0,300}left: 12px;[\s\S]{0,300}width: 3px;[\s\S]{0,300}opacity: 0;/,
   );
   assert.match(
     css,
-    /\.rs-ws-rail\[data-rs-ws-dragging="true"\] > \.rs-ws-thumb \{[\s\S]{0,200}width: 5px;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail > \.rs-ws-thumb \{[\s\S]{0,300}left: 12px;[\s\S]{0,300}width: 3px;[\s\S]{0,300}opacity: 0;/,
+  );
+  assert.match(
+    css,
+    /\.rs-ws-rail\[data-rs-ws-active="true"\] > \.rs-ws-thumb[\s\S]{0,200}opacity: 1;/,
+  );
+  assert.match(
+    css,
+    /\.rs-ws-rail:hover > \.rs-ws-thumb \{[\s\S]{0,160}left: 11\.5px;[\s\S]{0,160}width: 4px;[\s\S]{0,160}cursor: grab;/,
+  );
+  assert.match(
+    css,
+    /\.rs-ws-rail\[data-rs-ws-dragging="true"\] > \.rs-ws-thumb \{[\s\S]{0,200}width: 4px;[\s\S]{0,200}cursor: grabbing;/,
+  );
+  assert.doesNotMatch(
+    css,
+    /\.rs-ws-rail:hover,\s*[\s\S]{0,80}\.rs-ws-rail\[data-rs-ws-dragging="true"\]\s*\{\s*background:/,
   );
 });
 
@@ -1135,8 +1155,8 @@ test("workspace left-gutter rail only mounts for groups with > 5 sessions and le
   const thumb = large.groupEl.querySelector("[data-rs-ws-thumb]");
   assert.ok(rail, "left-gutter rail must mount on groups with > 5 sessions");
   assert.ok(thumb, "rail must contain a thumb element");
-  assert.equal(rail.style.top, "34px", "rail must start below the workspace header row");
-  assert.equal(rail.style.height, "170px", "rail height must match 5 visible session rows");
+  assert.equal(rail.style.top, "40px", "rail must start below the workspace header row with 6px top inset");
+  assert.equal(rail.style.height, "158px", "rail height must be visible session rows minus 12px vertical inset");
   assert.equal(thumb.style.transform, "translateY(0px)");
 
   dispose();
@@ -1161,21 +1181,50 @@ test("workspace left-gutter rail captures wheel only on rail, never on session r
   assert.equal(groupEl.scrollTop, 0, "wheel on session row must not scroll workspace group");
   assert.equal(outerWheelCount, 1, "wheel on session row must reach outer sidebar");
 
-  // Wheel over the left-gutter rail must preventDefault, stopPropagation, and scroll the group.
+  // Wheel over the left-gutter rail must preventDefault, stopPropagation, mark active, and scroll the group.
+  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
   const railEvent = rail.dispatchEvent({ type: "wheel", deltaY: 85 });
   assert.equal(railEvent.defaultPrevented, true, "wheel on rail must call preventDefault()");
   assert.equal(railEvent.propagationStopped, true, "wheel on rail must stopPropagation()");
   assert.equal(groupEl.scrollTop, 85);
   assert.equal(outerWheelCount, 1, "wheel on rail must not bubble to outer sidebar");
-  assert.equal(rail.style.top, "119px", "rail top must track sessionsTop + scrollTop");
+  assert.equal(rail.getAttribute("data-rs-ws-active"), "true", "wheel on rail must activate fade-in state");
+  assert.equal(rail.style.top, "125px", "rail top must track sessionsTop + scrollTop + 6px inset");
   assert.notEqual(thumb.style.transform, "translateY(0px)", "thumb transform must advance with scrollTop");
 
-  // Disposing must remove rail, clear data-rs-ws-group and maxHeight, and reset scrollTop.
+  // Disposing must remove rail, clear data-rs-ws-active/group and maxHeight, and reset scrollTop.
   dispose();
+  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
   assert.equal(groupEl.querySelector("[data-rs-ws-rail]"), null);
   assert.equal(groupEl.getAttribute("data-rs-ws-group"), null);
   assert.equal(groupEl.style.maxHeight, "");
   assert.equal(groupEl.scrollTop, 0);
+});
+
+test("workspace left-gutter rail clears data-rs-ws-active after 700ms timeout and cancels timer on dispose", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dom = installWorkspaceOverflowDom();
+  const { groupEl } = dom.addWorkspaceGroup({ workspaceKey: "workspace:timer", sessionCount: 8 });
+  const dispose = installWorkspaceSessionAutoExpand();
+  const rail = groupEl.querySelector("[data-rs-ws-rail]");
+  assert.ok(rail);
+
+  rail.dispatchEvent({ type: "wheel", deltaY: 50 });
+  assert.equal(rail.getAttribute("data-rs-ws-active"), "true");
+
+  t.mock.timers.tick(699);
+  assert.equal(rail.getAttribute("data-rs-ws-active"), "true");
+
+  t.mock.timers.tick(1);
+  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
+
+  // Trigger wheel again and dispose immediately before 700ms elapses.
+  rail.dispatchEvent({ type: "wheel", deltaY: 50 });
+  assert.equal(rail.getAttribute("data-rs-ws-active"), "true");
+  dispose();
+  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
+  t.mock.timers.tick(700);
+  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
 });
 
 test("workspace left-gutter rail handles HoverCard span wrappers, nested role=group, and getBoundingClientRect layout", () => {
@@ -1243,8 +1292,8 @@ test("workspace left-gutter rail handles HoverCard span wrappers, nested role=gr
 
   const rail = wrappedLarge.groupEl.querySelector("[data-rs-ws-rail]");
   assert.ok(rail);
-  assert.equal(rail.style.top, "34px");
-  assert.equal(rail.style.height, "170px");
+  assert.equal(rail.style.top, "40px");
+  assert.equal(rail.style.height, "158px");
 
   // Wheel on wrapped session row does NOT scroll group; wheel on rail DOES scroll group.
   const rowEvent = wrappedLarge.sessions[0].dispatchEvent({ type: "wheel", deltaY: 68 });
@@ -1258,7 +1307,7 @@ test("workspace left-gutter rail handles HoverCard span wrappers, nested role=gr
   // Re-syncing while scrolled keeps maxHeight and sessionsTop stable via scrollTop compensation.
   dispose.refresh();
   assert.equal(wrappedLarge.groupEl.style.maxHeight, "204px");
-  assert.equal(rail.style.top, "102px");
+  assert.equal(rail.style.top, "108px");
 
   // Disposing clears data-rs-ws-header on both wrapped groups.
   dispose();

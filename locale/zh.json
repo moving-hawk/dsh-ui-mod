@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "阅读底色",
-    "description": "为 DSH 网页界面提供顺势而为的阅读底色：八种表面、含素雅无色的六种点缀色、官方 token 四层景深、可调思考链滚轴与子代理模型只读显示，全部组合通过 WCAG 对比度校验。"
+    "title": "UI 修改",
+    "description": "为 DSH 网页界面提供克制顺势的 UI 增强修改：八种表面底色、六种点缀色（含素雅无色）、四层景深、思考链/输入框/工作目录会话滚轴、右侧栏设置页与子代理模型只读显示，全部组合通过 WCAG 对比度校验。"
   },
   "settings": {
     "accent": "点缀色系",
@@ -79,7 +79,7 @@
     "subagentModel.off": "关",
     "subagentModel.on": "开",
     "subagentModel.panelTitle": "子代理模型",
-    "title": "阅读底色",
+    "title": "UI 修改",
     "workspaceSessionScroll": "工作目录会话滚轴",
     "workspaceSessionScroll.desc": "展开工作目录下全部会话并在左侧显示滚轴，替代超过 5 条后的折叠隐藏",
     "workspaceSessionScroll.off": "关",

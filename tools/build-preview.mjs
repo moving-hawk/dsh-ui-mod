@@ -313,13 +313,13 @@ ${tokenBlock("dark")}
 <div class="frame">
   <div class="sidebar">
     <div class="brand">DeepSeek Harness</div>
-    <div class="navitem on">阅读底色</div>
+    <div class="navitem on">UI 修改</div>
     <div class="navitem">外观与主题</div>
     <div class="navitem">字体匹配规则</div>
     <div class="navitem">Markdown 渲染</div>
   </div>
   <div class="main">
-    <div class="header">阅读底色 · 设置预览</div>
+    <div class="header">UI 修改 · 设置预览</div>
     <div class="column">
       <div class="user"><div class="bubble">现在的白色有点太亮，粗体和正文也区分不开。</div></div>
       <div class="_markdown_1ypvv_5">
@@ -357,10 +357,10 @@ ${tokenBlock("dark")}
 </div>
 <div class="settings">
   <div class="col">
-    <h2>阅读底色</h2>
+    <h2>UI 修改</h2>
     <div class="kicker">设置 → 常规（快捷入口）</div>
     ${quickRow}
-    <div class="kicker" style="margin-top:24px">设置 → 阅读底色（完整设置）</div>
+    <div class="kicker" style="margin-top:24px">设置 → UI 修改（完整设置）</div>
     ${fineTune}
     <div class="kicker" style="margin-top:24px">子代理会话输入栏（只读模型位于官方模型原位）</div>
     <div class="previewInputBar">

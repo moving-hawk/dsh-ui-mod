@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Reading surface",
-    "description": "A DSH reading surface built on official tokens: eight surfaces, six accents including plain neutral, input and bubble depth, adjustable reasoning scroll, and read-only subagent model display."
+    "title": "UI Mod",
+    "description": "A DSH web UI enhancement suite built on official tokens: eight surfaces, six accents including plain neutral, layered depth, reasoning/composer/workspace session scrollbars, right-sidebar settings tab, and read-only subagent model display."
   },
   "settings": {
     "accent": "Accent colour",
@@ -79,7 +79,7 @@
     "subagentModel.off": "Off",
     "subagentModel.on": "On",
     "subagentModel.panelTitle": "Subagent models",
-    "title": "Reading surface",
+    "title": "UI Mod",
     "workspaceSessionScroll": "Workspace session scrollbar",
     "workspaceSessionScroll.desc": "Show all sessions under each workspace with a left-side scrollbar instead of collapsing past five",
     "workspaceSessionScroll.off": "Off",
