@@ -1238,6 +1238,8 @@ export function installStepAccordionDom() {
     if (s === '[data-shimmer="true"]') return node.getAttribute("data-shimmer") === "true";
     if (s === "button[data-turn-process]") return node.tagName === "BUTTON" && node.hasAttribute("data-turn-process");
     if (s === '[data-chat-flow-kind="assistant-step"]') return node.getAttribute("data-chat-flow-kind") === "assistant-step";
+    if (s === '[data-chat-flow-kind="tool-call"]') return node.getAttribute("data-chat-flow-kind") === "tool-call";
+    if (s === '[data-variant="think"]') return node.getAttribute("data-variant") === "think";
     if (s === '[data-variant="think"][data-state]') {
       return node.getAttribute("data-variant") === "think" && node.hasAttribute("data-state");
     }
@@ -1259,6 +1261,18 @@ export function installStepAccordionDom() {
         hasAncestor(node, (el) => el.hasAttribute("data-disclosure-header"))
       );
     }
+    if (s === '[role="button"][aria-expanded]') {
+      return node.getAttribute("role") === "button" && node.hasAttribute("aria-expanded");
+    }
+    if (s === "button[aria-expanded]") {
+      return node.tagName === "BUTTON" && node.hasAttribute("aria-expanded");
+    }
+    if (s === "[data-expandable][aria-expanded]") {
+      return node.hasAttribute("data-expandable") && node.hasAttribute("aria-expanded");
+    }
+    if (s === "[data-sample][aria-expanded]") {
+      return node.hasAttribute("data-sample") && node.hasAttribute("aria-expanded");
+    }
     return false;
   }
 
@@ -1274,6 +1288,8 @@ export function installStepAccordionDom() {
     return { nodeType: 3, parentNode: null, textContent: String(value) };
   }
 
+  let activeElement = null;
+
   function createElement(tag) {
     const el = {
       nodeType: 1,
@@ -1284,6 +1300,14 @@ export function installStepAccordionDom() {
       className: "",
       clickCount: 0,
       onClick: null,
+      focusCalls: 0,
+      focusOptions: [],
+      blurCalls: 0,
+      onFocus: null,
+      onBlur: null,
+      selectionStart: null,
+      selectionEnd: null,
+      selectionDirection: "none",
     };
     Object.defineProperty(el, "children", {
       get: () => el.childNodes.filter((node) => node.nodeType === 1),
@@ -1341,6 +1365,39 @@ export function installStepAccordionDom() {
       el.clickCount += 1;
       if (typeof el.onClick === "function") el.onClick(el);
     };
+    el.focus = (opts) => {
+      el.focusCalls += 1;
+      el.focusOptions.push(opts);
+      if (activeElement !== el) {
+        const prev = activeElement;
+        activeElement = el;
+        if (prev && prev !== body && prev !== documentElement) {
+          prev.blurCalls += 1;
+          if (typeof prev.onBlur === "function") prev.onBlur(prev);
+        }
+        if (typeof el.onFocus === "function") el.onFocus(el);
+      }
+    };
+    el.blur = () => {
+      if (activeElement === el) {
+        activeElement = body;
+        el.blurCalls += 1;
+        if (typeof el.onBlur === "function") el.onBlur(el);
+      }
+    };
+    el.setSelectionRange = (start, end, direction = "none") => {
+      el.selectionStart = start;
+      el.selectionEnd = end;
+      el.selectionDirection = direction;
+    };
+    el.contains = (other) => {
+      let cur = other;
+      while (cur) {
+        if (cur === el) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    };
     el.compareDocumentPosition = (other) => {
       if (el === other) return 0;
       const order = [];
@@ -1377,11 +1434,15 @@ export function installStepAccordionDom() {
   const body = createElement("body");
   const documentElement = createElement("html");
   const head = createElement("head");
+  activeElement = body;
 
   globalThis.document = {
     documentElement,
     body,
     head,
+    get activeElement() {
+      return activeElement;
+    },
     createElement,
     createTextNode: createText,
     querySelectorAll: (selectorList) => body.querySelectorAll(selectorList),

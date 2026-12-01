@@ -2,23 +2,37 @@
  * Progressive step accordion controller (`stepAutoAccordion`).
  *
  * Automatically expands the currently active non-body step (thinking or tool
- * call) one at a time, collapses prior steps as execution advances, and
- * collapses the outer `[data-step-process]` group when steps finish or when
- * assistant body text begins streaming. Respects all manual user clicks and
- * never reparents or mutates React-owned DOM structure.
+ * call) one at a time using DSH's unified flow-container invariants
+ * (`[data-chat-flow-kind="tool-call"]` and `[data-variant="think"]`, with a
+ * lightweight attribute fallback for standalone fixtures), collapses prior steps
+ * as execution advances, and collapses the outer `[data-step-process]` group
+ * when steps finish or when assistant body text begins streaming. Respects all
+ * manual user clicks, never steals focus/caret from active inputs, and never
+ * reparents or mutates React-owned DOM structure.
  */
 
 export type StepAccordionHandle = (() => void) & { refresh: () => void };
 
 const GROUP_COLLAPSE_DELAY_MS = 150;
-const STEP_SELECTOR =
+const PRIMARY_STEP_SELECTOR = '[data-chat-flow-kind="tool-call"], [data-variant="think"]';
+const FALLBACK_STEP_SELECTOR =
   '[data-variant][data-state], [data-tool][data-state], [data-inspect-scope][data-state], [data-program-call][data-state]';
+const ALL_STEP_SELECTOR = `${PRIMARY_STEP_SELECTOR}, ${FALLBACK_STEP_SELECTOR}`;
 const GROUP_SELECTOR = "[data-step-process]";
 const GROUP_BUTTON_SELECTOR = "button[aria-expanded][aria-controls]";
 const TURN_PROCESS_SELECTOR = "button[data-turn-process]";
 const ASSISTANT_STEP_SELECTOR = '[data-chat-flow-kind="assistant-step"]';
 const SHIMMER_ACTIVE_SELECTOR = '[data-shimmer="true"]';
 const STEP_TOGGLE_SELECTOR = "[data-disclosure-row][aria-expanded], [data-disclosure-header] button[aria-expanded]";
+const GENERIC_STEP_TOGGLE_SELECTOR =
+  '[role="button"][aria-expanded], button[aria-expanded], [data-expandable][aria-expanded], [data-sample][aria-expanded]';
+const NON_STEP_FLOW_KINDS = new Set([
+  "rs-system-prompt",
+  "system-prompt",
+  "turn-process",
+  "turn-tail",
+  "user",
+]);
 
 function getParentElement(node: Node | null): Element | null {
   let cursor = node ? node.parentNode : null;
@@ -38,7 +52,32 @@ function closestMatch(start: Element | null, predicate: (el: Element) => boolean
   return null;
 }
 
-function isStepCandidate(el: Element): boolean {
+function isNonStepFlowKind(el: Element): boolean {
+  const kind = el.getAttribute("data-chat-flow-kind");
+  return kind !== null && NON_STEP_FLOW_KINDS.has(kind);
+}
+
+function isInsideNonStepFlowKind(el: Element): boolean {
+  return closestMatch(el, isNonStepFlowKind) !== null;
+}
+
+function isInertSubtree(el: Element): boolean {
+  return closestMatch(el, (node) => node.hasAttribute("inert")) !== null;
+}
+
+function isToolCallContainer(el: Element): boolean {
+  return el.getAttribute("data-chat-flow-kind") === "tool-call";
+}
+
+function isThinkStep(el: Element): boolean {
+  return el.getAttribute("data-variant") === "think";
+}
+
+function isPrimaryStep(el: Element): boolean {
+  return isToolCallContainer(el) || isThinkStep(el);
+}
+
+function isFallbackStep(el: Element): boolean {
   if (!el.hasAttribute("data-state")) return false;
   return (
     el.hasAttribute("data-variant") ||
@@ -48,17 +87,73 @@ function isStepCandidate(el: Element): boolean {
   );
 }
 
-function isThinkStep(el: Element): boolean {
-  return el.getAttribute("data-variant") === "think";
+function isStepCandidate(el: Element): boolean {
+  return (isPrimaryStep(el) || isFallbackStep(el)) && !isInsideNonStepFlowKind(el);
 }
 
-function isInertSubtree(el: Element): boolean {
-  return closestMatch(el, (node) => node.hasAttribute("inert")) !== null;
+function isPopupTrigger(el: Element): boolean {
+  const popup = el.getAttribute("aria-haspopup");
+  return popup === "menu" || popup === "listbox" || popup === "dialog";
+}
+
+function belongsToStep(el: Element, stepEl: Element): boolean {
+  if (isInertSubtree(stepEl) || isInsideNonStepFlowKind(stepEl)) return false;
+  if (el === stepEl) return true;
+  const stepIsToolCall = isToolCallContainer(stepEl);
+  let cursor: Element | null = el;
+  while (cursor && cursor !== stepEl) {
+    if (cursor.hasAttribute("inert")) return false;
+    if (cursor.hasAttribute("data-subcalls")) return false;
+    if (isNonStepFlowKind(cursor)) return false;
+    if (cursor !== el) {
+      if (stepIsToolCall) {
+        if (isPrimaryStep(cursor)) return false;
+      } else if (isStepCandidate(cursor)) {
+        return false;
+      }
+    }
+    cursor = getParentElement(cursor);
+  }
+  return cursor === stepEl;
+}
+
+function isValidDisclosureToggle(el: Element, stepEl: Element): boolean {
+  if (!el.hasAttribute("aria-expanded")) return false;
+  if (isPopupTrigger(el)) return false;
+  return belongsToStep(el, stepEl);
+}
+
+function resolveOwnerStep(toggleEl: Element): Element | null {
+  let cursor: Element | null = toggleEl;
+  let outerStep: Element | null = null;
+  while (cursor) {
+    if (cursor.hasAttribute("inert")) return null;
+    if (cursor.hasAttribute("data-step-process")) break;
+    if (cursor !== toggleEl && cursor.hasAttribute("data-subcalls")) return null;
+    if (isNonStepFlowKind(cursor)) return null;
+    if (isStepCandidate(cursor)) {
+      outerStep = cursor;
+    }
+    cursor = getParentElement(cursor);
+  }
+  return outerStep;
 }
 
 function isStepActive(stepEl: Element): boolean {
-  const state = stepEl.getAttribute("data-state");
-  return state === "running" || state === "preparing";
+  if (isInertSubtree(stepEl) || isInsideNonStepFlowKind(stepEl)) return false;
+  const visit = (node: Element): boolean => {
+    if (node !== stepEl && (node.hasAttribute("inert") || node.hasAttribute("data-subcalls"))) {
+      return false;
+    }
+    const state = node.getAttribute("data-state");
+    if (state === "running" || state === "preparing") return true;
+    if (node.getAttribute("data-shimmer") === "true") return true;
+    for (const child of Array.from(node.childNodes ?? [])) {
+      if (child.nodeType === 1 && visit(child as Element)) return true;
+    }
+    return false;
+  };
+  return visit(stepEl);
 }
 
 function isCollapsibleGroup(groupEl: Element): boolean {
@@ -76,14 +171,14 @@ function findGroupHeaderButton(groupEl: Element): Element | null {
 }
 
 function findStepToggle(stepEl: Element): Element | null {
-  if (stepEl.hasAttribute("aria-expanded")) {
-    return isInertSubtree(stepEl) ? null : stepEl;
+  if (isValidDisclosureToggle(stepEl, stepEl)) {
+    return stepEl;
   }
-  const candidates = Array.from(stepEl.querySelectorAll(STEP_TOGGLE_SELECTOR));
-  for (const candidate of candidates) {
-    if (isInertSubtree(candidate)) continue;
-    const owner = closestMatch(candidate, isStepCandidate);
-    if (owner === stepEl) return candidate;
+  for (const candidate of Array.from(stepEl.querySelectorAll(STEP_TOGGLE_SELECTOR))) {
+    if (isValidDisclosureToggle(candidate, stepEl)) return candidate;
+  }
+  for (const candidate of Array.from(stepEl.querySelectorAll(GENERIC_STEP_TOGGLE_SELECTOR))) {
+    if (isValidDisclosureToggle(candidate, stepEl)) return candidate;
   }
   return null;
 }
@@ -177,13 +272,15 @@ function getTurnKey(el: Element): string {
 }
 
 function collectStepElements(root: Document | Element = document): Element[] {
-  const raw = Array.from(root.querySelectorAll(STEP_SELECTOR));
-  const seen = new Set<Element>();
+  const raw = Array.from(root.querySelectorAll(ALL_STEP_SELECTOR));
+  const accepted = new Set<Element>();
   const result: Element[] = [];
   for (const el of raw) {
-    if (seen.has(el)) continue;
-    seen.add(el);
-    if (isInertSubtree(el)) continue;
+    if (accepted.has(el)) continue;
+    if (isInertSubtree(el) || isInsideNonStepFlowKind(el)) continue;
+    if (closestMatch(el, (node) => node.hasAttribute("data-subcalls")) !== null) continue;
+    if (closestMatch(getParentElement(el), (anc) => accepted.has(anc)) !== null) continue;
+    accepted.add(el);
     result.push(el);
   }
   return result;
@@ -208,11 +305,121 @@ function nodeMatchesRelevant(el: Element): boolean {
   }
   if (typeof el.querySelector === "function") {
     return (
-      el.querySelector(`${GROUP_SELECTOR}, ${STEP_SELECTOR}, ${ASSISTANT_STEP_SELECTOR}, ${TURN_PROCESS_SELECTOR}`) !==
-      null
+      el.querySelector(
+        `${GROUP_SELECTOR}, ${ALL_STEP_SELECTOR}, ${ASSISTANT_STEP_SELECTOR}, ${TURN_PROCESS_SELECTOR}`,
+      ) !== null
     );
   }
   return false;
+}
+
+function isElementInContainer(container: Element, node: Node | null): boolean {
+  if (!node) return false;
+  if (typeof container.contains === "function") {
+    return container.contains(node);
+  }
+  let cursor: Node | null = node;
+  while (cursor) {
+    if (cursor === container) return true;
+    cursor = cursor.parentNode;
+  }
+  return false;
+}
+
+function saveActiveFocusAndSelection(): (() => void) | null {
+  const rawActive = document.activeElement;
+  if (!rawActive || rawActive.nodeType !== 1) return null;
+  if (rawActive === document.body || rawActive === document.documentElement) return null;
+  const prevActive = rawActive as HTMLElement;
+
+  const tag = prevActive.tagName;
+  let selStart: number | null = null;
+  let selEnd: number | null = null;
+  let selDir: "forward" | "backward" | "none" | undefined;
+  if (tag === "INPUT" || tag === "TEXTAREA") {
+    const inputEl = prevActive as HTMLInputElement | HTMLTextAreaElement;
+    selStart = typeof inputEl.selectionStart === "number" ? inputEl.selectionStart : null;
+    selEnd = typeof inputEl.selectionEnd === "number" ? inputEl.selectionEnd : null;
+    if (
+      inputEl.selectionDirection === "forward" ||
+      inputEl.selectionDirection === "backward" ||
+      inputEl.selectionDirection === "none"
+    ) {
+      selDir = inputEl.selectionDirection;
+    }
+  }
+
+  let savedRanges: Range[] | null = null;
+  if (
+    tag !== "INPUT" &&
+    tag !== "TEXTAREA" &&
+    typeof window !== "undefined" &&
+    typeof window.getSelection === "function"
+  ) {
+    try {
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0) {
+        const ranges: Range[] = [];
+        for (let i = 0; i < selection.rangeCount; i += 1) {
+          const range = selection.getRangeAt(i);
+          if (range && isElementInContainer(prevActive, range.commonAncestorContainer)) {
+            ranges.push(typeof range.cloneRange === "function" ? range.cloneRange() : range);
+          }
+        }
+        if (ranges.length > 0) savedRanges = ranges;
+      }
+    } catch {
+      // Ignore selection read errors on detached/mock ranges.
+    }
+  }
+
+  return () => {
+    if (prevActive.isConnected === false) return;
+    const focusMoved = document.activeElement !== prevActive;
+    if (focusMoved && typeof prevActive.focus === "function") {
+      try {
+        prevActive.focus({ preventScroll: true });
+      } catch {
+        try {
+          prevActive.focus();
+        } catch {
+          // Ignore focus restoration errors.
+        }
+      }
+    }
+    if (tag === "INPUT" || tag === "TEXTAREA") {
+      const inputEl = prevActive as HTMLInputElement | HTMLTextAreaElement;
+      if (
+        selStart !== null &&
+        selEnd !== null &&
+        typeof inputEl.setSelectionRange === "function" &&
+        (focusMoved || inputEl.selectionStart !== selStart || inputEl.selectionEnd !== selEnd)
+      ) {
+        try {
+          inputEl.setSelectionRange(selStart, selEnd, selDir);
+        } catch {
+          // Ignore selection errors on non-text input types.
+        }
+      }
+    } else if (
+      savedRanges !== null &&
+      focusMoved &&
+      typeof window !== "undefined" &&
+      typeof window.getSelection === "function"
+    ) {
+      try {
+        const selection = window.getSelection();
+        if (selection) {
+          selection.removeAllRanges();
+          for (const range of savedRanges) {
+            selection.addRange(range);
+          }
+        }
+      } catch {
+        // Ignore selection restoration errors.
+      }
+    }
+  };
 }
 
 /**
@@ -246,11 +453,38 @@ export function installStepAutoAccordion(): StepAccordionHandle {
   const programmaticClick = (el: Element): void => {
     const clickable = el as HTMLElement;
     if (typeof clickable.click !== "function") return;
+    const restoreFocus = saveActiveFocusAndSelection();
+    const prevFocusDesc = Object.getOwnPropertyDescriptor(clickable, "focus");
+    let focusMasked = false;
+    try {
+      Object.defineProperty(clickable, "focus", {
+        configurable: true,
+        writable: true,
+        value: () => {},
+      });
+      focusMasked = true;
+    } catch {
+      // Safe fallback if `focus` is non-configurable.
+    }
     programmaticDepth += 1;
     try {
       clickable.click();
     } finally {
       programmaticDepth -= 1;
+      if (focusMasked) {
+        try {
+          if (prevFocusDesc !== undefined) {
+            Object.defineProperty(clickable, "focus", prevFocusDesc);
+          } else {
+            delete (clickable as { focus?: unknown }).focus;
+          }
+        } catch {
+          // Ignore property restoration errors.
+        }
+      }
+      if (restoreFocus !== null) {
+        restoreFocus();
+      }
     }
   };
 
@@ -329,7 +563,7 @@ export function installStepAutoAccordion(): StepAccordionHandle {
     const rawTarget = event.target as Node | null;
     if (!rawTarget) return;
     const targetEl = rawTarget.nodeType === 1 ? (rawTarget as Element) : getParentElement(rawTarget);
-    if (!targetEl || isInertSubtree(targetEl)) return;
+    if (!targetEl || isInertSubtree(targetEl) || isInsideNonStepFlowKind(targetEl)) return;
 
     const groupBtn = closestMatch(
       targetEl,
@@ -352,17 +586,9 @@ export function installStepAutoAccordion(): StepAccordionHandle {
       }
     }
 
-    const stepToggle = closestMatch(targetEl, (el) => {
-      if (isStepCandidate(el) && el.hasAttribute("aria-expanded")) return true;
-      if (el.hasAttribute("data-disclosure-row") && el.hasAttribute("aria-expanded")) return true;
-      return (
-        el.tagName === "BUTTON" &&
-        el.hasAttribute("aria-expanded") &&
-        closestMatch(el, (anc) => anc.hasAttribute("data-disclosure-header")) !== null
-      );
-    });
-    if (stepToggle !== null && !isInertSubtree(stepToggle)) {
-      const ownerStep = closestMatch(stepToggle, isStepCandidate);
+    const stepToggle = closestMatch(targetEl, (el) => el.hasAttribute("aria-expanded"));
+    if (stepToggle !== null && !isPopupTrigger(stepToggle)) {
+      const ownerStep = resolveOwnerStep(stepToggle);
       if (ownerStep !== null && findStepToggle(ownerStep) === stepToggle) {
         const expanded = stepToggle.getAttribute("aria-expanded");
         if (expanded === "true") {
@@ -595,21 +821,32 @@ export function installStepAutoAccordion(): StepAccordionHandle {
       if (record.type === "attributes") {
         const target = record.target as Element | null;
         if (!target || target.nodeType !== 1) continue;
-        if (record.attributeName === "data-state" && isStepCandidate(target)) return true;
-        if (
-          record.attributeName === "data-shimmer" &&
-          closestMatch(target, (el) => el.hasAttribute("data-step-process")) !== null
-        ) {
-          return true;
+        if (isInertSubtree(target) || isInsideNonStepFlowKind(target)) continue;
+        if (record.attributeName === "data-state") {
+          if (closestMatch(target, isStepCandidate) !== null) return true;
+          continue;
         }
-        if (
-          record.attributeName === "aria-expanded" &&
-          (isStepCandidate(target) ||
+        if (record.attributeName === "data-shimmer") {
+          if (
+            closestMatch(target, (el) => el.hasAttribute("data-step-process") || isStepCandidate(el)) !== null
+          ) {
+            return true;
+          }
+          continue;
+        }
+        if (record.attributeName === "aria-expanded") {
+          if (
             target.hasAttribute("data-disclosure-row") ||
-            closestMatch(target, (el) => el.hasAttribute("data-disclosure-header") || el.hasAttribute("data-step-process")) !==
-              null)
-        ) {
-          return true;
+            closestMatch(
+              target,
+              (el) =>
+                el.hasAttribute("data-disclosure-header") ||
+                el.hasAttribute("data-step-process") ||
+                isStepCandidate(el),
+            ) !== null
+          ) {
+            return true;
+          }
         }
         continue;
       }
@@ -618,12 +855,14 @@ export function installStepAutoAccordion(): StepAccordionHandle {
         if (
           target &&
           target.nodeType === 1 &&
+          !isInsideNonStepFlowKind(target) &&
           closestMatch(
             target,
             (el) =>
               el.hasAttribute("data-step-process") ||
               el.getAttribute("data-chat-flow-kind") === "assistant-step" ||
-              el.hasAttribute("data-chat-turn"),
+              el.hasAttribute("data-chat-turn") ||
+              isStepCandidate(el),
           ) !== null
         ) {
           return true;

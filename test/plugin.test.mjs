@@ -2119,6 +2119,290 @@ test("stepAutoAccordion leaves historical settled sessions with bash, read and p
   }
 });
 
+test("stepAutoAccordion never steals focus or cursor from active composer input", async () => {
+  const dom = installStepAccordionDom();
+  const composerEl = dom.createElement("textarea");
+  composerEl.setSelectionRange(3, 5, "forward");
+  dom.body.appendChild(composerEl);
+  composerEl.focus();
+  const initialFocusCalls = composerEl.focusCalls;
+  assert.equal(document.activeElement, composerEl);
+  assert.equal(composerEl.blurCalls, 0);
+
+  const group = dom.addGroup({ turn: "12", expanded: false, shimmer: true });
+  // Simulate ChatGroupSeat.tsx calling `event.currentTarget.focus()` inside onClick.
+  const origGroupOnClick = group.headerBtn.onClick;
+  group.headerBtn.onClick = () => {
+    group.headerBtn.focus();
+    origGroupOnClick();
+  };
+
+  // Also test an unexpected callback stealing focus to a third element.
+  const otherEl = dom.createElement("button");
+  dom.body.appendChild(otherEl);
+  const step1 = dom.addStep({ parent: group.contentEl, variant: "think", state: "running", expanded: false });
+  const origStepOnClick = step1.toggleEl.onClick;
+  step1.toggleEl.onClick = () => {
+    otherEl.focus();
+    origStepOnClick();
+  };
+
+  const dispose = installStepAutoAccordion();
+  try {
+    // 1. Group headerBtn.focus() was masked -> zero focusCalls on headerBtn, composer never blurred.
+    assert.equal(group.expanded, true);
+    assert.equal(group.headerBtn.focusCalls, 0, "headerBtn.focus() must be masked during programmaticClick");
+
+    // 2. step1's callback moved focus to otherEl -> immediately restored to composerEl with preventScroll: true
+    //    and textarea selectionStart/End restored.
+    assert.equal(step1.expanded, true);
+    assert.equal(document.activeElement, composerEl);
+    assert.equal(composerEl.focusCalls, initialFocusCalls + 1);
+    assert.deepEqual(composerEl.focusOptions.at(-1), { preventScroll: true });
+    assert.equal(composerEl.selectionStart, 3);
+    assert.equal(composerEl.selectionEnd, 5);
+    assert.equal(composerEl.selectionDirection, "forward");
+
+    // 3. Verify headerBtn.focus is restored after programmaticClick finishes (manual focus works).
+    group.headerBtn.focus();
+    assert.equal(group.headerBtn.focusCalls, 1);
+    assert.equal(document.activeElement, group.headerBtn);
+
+    // 4. Test contenteditable range restoration via window.getSelection() when another callback steals focus.
+    const editable = dom.createElement("div");
+    editable.setAttribute("contenteditable", "true");
+    const textNode = document.createTextNode("hello world");
+    editable.appendChild(textNode);
+    dom.body.appendChild(editable);
+    editable.focus();
+
+    const savedRange = {
+      commonAncestorContainer: textNode,
+      cloned: false,
+      cloneRange() {
+        return { commonAncestorContainer: textNode, cloned: true };
+      },
+    };
+    const selectionCalls = { removed: 0, added: [] };
+    const prevWindow = globalThis.window;
+    globalThis.window = {
+      getSelection: () => ({
+        rangeCount: 1,
+        getRangeAt: () => savedRange,
+        removeAllRanges: () => {
+          selectionCalls.removed += 1;
+        },
+        addRange: (r) => {
+          selectionCalls.added.push(r);
+        },
+      }),
+    };
+    try {
+      // Simulate step1 finishing & collapsing cleanly while step2 steals focus to otherEl.
+      step1.toggleEl.onClick = origStepOnClick;
+      step1.setState("ok");
+      const step2 = dom.addStep({ parent: group.contentEl, tool: "read", state: "running", expanded: false });
+      step2.toggleEl.onClick = () => {
+        otherEl.focus();
+        const next = step2.toggleEl.getAttribute("aria-expanded") !== "true";
+        step2.toggleEl.setAttribute("aria-expanded", String(next));
+      };
+      dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [step2.stepEl], removedNodes: [] }]);
+      await tick();
+
+      assert.equal(document.activeElement, editable);
+      assert.equal(selectionCalls.removed, 1);
+      assert.equal(selectionCalls.added.length, 1);
+      assert.equal(selectionCalls.added[0].cloned, true);
+    } finally {
+      if (prevWindow !== undefined) globalThis.window = prevWindow;
+      else delete globalThis.window;
+    }
+
+    // 5. Pure headerBtn.focus() test with zero blur on composerEl when no otherEl steals focus.
+    const composer2 = dom.createElement("input");
+    composer2.setSelectionRange(1, 2);
+    dom.body.appendChild(composer2);
+    composer2.focus();
+    const group2 = dom.addGroup({ turn: "13", expanded: false, shimmer: true });
+    const origGroup2OnClick = group2.headerBtn.onClick;
+    group2.headerBtn.onClick = () => {
+      group2.headerBtn.focus();
+      origGroup2OnClick();
+    };
+    const think2 = dom.addStep({ parent: group2.contentEl, variant: "think", state: "running", expanded: false });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [group2.groupEl], removedNodes: [] }]);
+    await tick();
+    assert.equal(group2.expanded, true);
+    assert.equal(think2.expanded, true);
+    assert.equal(composer2.blurCalls, 0, "composer must incur zero blur events when only headerBtn.focus() fires");
+    assert.equal(document.activeElement, composer2);
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion auto-supports future unknown tools in [data-chat-flow-kind='tool-call'] without popup or subcall interference", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "14", expanded: false, shimmer: true });
+
+  // Construct a completely unknown future plugin tool inside [data-chat-flow-kind="tool-call"]:
+  // no data-tool, no data-variant, no data-state, no DisclosureRow.
+  const toolCall1 = dom.createElement("div");
+  toolCall1.setAttribute("data-chat-flow-kind", "tool-call");
+  const widget1 = dom.createElement("div");
+  widget1.setAttribute("data-future-widget", "");
+
+  // Put a menu button BEFORE and AFTER or alongside, plus nested [data-subcalls] button.
+  const menuBtn = dom.createElement("button");
+  menuBtn.setAttribute("aria-haspopup", "menu");
+  menuBtn.setAttribute("aria-expanded", "false");
+  menuBtn.onClick = () => {
+    const next = menuBtn.getAttribute("aria-expanded") !== "true";
+    menuBtn.setAttribute("aria-expanded", String(next));
+  };
+
+  const mainBtn = dom.createElement("button");
+  mainBtn.setAttribute("aria-expanded", "false");
+  const shimmer1 = dom.createElement("span");
+  shimmer1.setAttribute("data-shimmer", "true");
+  shimmer1.textContent = "Future Tool";
+  mainBtn.appendChild(shimmer1);
+  mainBtn.onClick = () => {
+    const next = mainBtn.getAttribute("aria-expanded") !== "true";
+    mainBtn.setAttribute("aria-expanded", String(next));
+  };
+
+  const subcalls = dom.createElement("div");
+  subcalls.setAttribute("data-subcalls", "");
+  const subBtn = dom.createElement("button");
+  subBtn.setAttribute("aria-expanded", "false");
+  subBtn.onClick = () => {
+    const next = subBtn.getAttribute("aria-expanded") !== "true";
+    subBtn.setAttribute("aria-expanded", String(next));
+  };
+  subcalls.appendChild(subBtn);
+
+  widget1.appendChild(menuBtn);
+  widget1.appendChild(mainBtn);
+  widget1.appendChild(subcalls);
+  toolCall1.appendChild(widget1);
+  group.contentEl.appendChild(toolCall1);
+
+  const dispose = installStepAutoAccordion();
+  try {
+    // 1. Detected as active via data-shimmer="true"; expands only mainBtn, never menuBtn or subBtn.
+    assert.equal(group.expanded, true);
+    assert.equal(mainBtn.getAttribute("aria-expanded"), "true");
+    assert.equal(menuBtn.getAttribute("aria-expanded"), "false");
+    assert.equal(menuBtn.clickCount, 0);
+    assert.equal(subBtn.getAttribute("aria-expanded"), "false");
+    assert.equal(subBtn.clickCount, 0);
+
+    // 2. Shimmer stops on toolCall1 and another future toolCall2 starts -> toolCall1 collapses, toolCall2 expands.
+    shimmer1.removeAttribute("data-shimmer");
+    const toolCall2 = dom.createElement("div");
+    toolCall2.setAttribute("data-chat-flow-kind", "tool-call");
+    const widget2 = dom.createElement("div");
+    const mainBtn2 = dom.createElement("button");
+    mainBtn2.setAttribute("aria-expanded", "false");
+    const shimmer2 = dom.createElement("span");
+    shimmer2.setAttribute("data-shimmer", "true");
+    shimmer2.textContent = "Future Tool 2";
+    mainBtn2.appendChild(shimmer2);
+    mainBtn2.onClick = () => {
+      const next = mainBtn2.getAttribute("aria-expanded") !== "true";
+      mainBtn2.setAttribute("aria-expanded", String(next));
+    };
+    widget2.appendChild(mainBtn2);
+    toolCall2.appendChild(widget2);
+    group.contentEl.appendChild(toolCall2);
+    dom.notify([{ type: "childList", target: group.contentEl, addedNodes: [toolCall2], removedNodes: [] }]);
+    await tick();
+
+    assert.equal(mainBtn.getAttribute("aria-expanded"), "false");
+    assert.equal(mainBtn2.getAttribute("aria-expanded"), "true");
+
+    // 3. User manually clicks mainBtn of toolCall1 -> manualOverride="open" must be respected when body arrives!
+    const userClickMain1 = { type: "click", target: shimmer1 };
+    for (const fn of Array.from(dom.docCaptureListeners.get("click") ?? [])) fn(userClickMain1);
+    mainBtn.click();
+    assert.equal(mainBtn.getAttribute("aria-expanded"), "true");
+
+    // Clicking menuBtn must NOT set manualOverride on toolCall1.
+    shimmer2.removeAttribute("data-shimmer");
+    const userClickMenu2 = { type: "click", target: menuBtn };
+    for (const fn of Array.from(dom.docCaptureListeners.get("click") ?? [])) fn(userClickMenu2);
+    menuBtn.click();
+
+    // 4. Body output arrives -> toolCall2 and group collapse; manually opened toolCall1 stays open!
+    const reply = dom.addAssistantStep({ turn: "14", text: "Done.", markdown: true });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [reply.stepEl], removedNodes: [] }]);
+    await tick();
+
+    assert.equal(mainBtn2.getAttribute("aria-expanded"), "false");
+    assert.equal(group.expanded, false);
+    assert.equal(mainBtn.getAttribute("aria-expanded"), "true");
+  } finally {
+    dispose();
+  }
+});
+
+test("stepAutoAccordion ignores non-step flow kinds (rs-system-prompt, turn-tail) even with aria-expanded and shimmer", async () => {
+  const dom = installStepAccordionDom();
+  const group = dom.addGroup({ turn: "15", expanded: false, shimmer: true });
+  const think = dom.addStep({ parent: group.contentEl, variant: "think", state: "running", expanded: false });
+
+  const sysPromptNode = dom.createElement("div");
+  sysPromptNode.setAttribute("data-chat-flow-kind", "rs-system-prompt");
+  sysPromptNode.setAttribute("data-chat-turn", "15");
+  const sysBtn = dom.createElement("button");
+  sysBtn.setAttribute("aria-expanded", "false");
+  sysBtn.setAttribute("data-shimmer", "true");
+  sysBtn.onClick = () => {
+    const next = sysBtn.getAttribute("aria-expanded") !== "true";
+    sysBtn.setAttribute("aria-expanded", String(next));
+  };
+  sysPromptNode.appendChild(sysBtn);
+  dom.body.appendChild(sysPromptNode);
+
+  const turnTailNode = dom.createElement("div");
+  turnTailNode.setAttribute("data-chat-flow-kind", "turn-tail");
+  turnTailNode.setAttribute("data-chat-turn", "15");
+  const tailBtn = dom.createElement("button");
+  tailBtn.setAttribute("aria-expanded", "false");
+  tailBtn.setAttribute("data-state", "running");
+  tailBtn.onClick = () => {
+    const next = tailBtn.getAttribute("aria-expanded") !== "true";
+    tailBtn.setAttribute("aria-expanded", String(next));
+  };
+  turnTailNode.appendChild(tailBtn);
+  dom.body.appendChild(turnTailNode);
+
+  const dispose = installStepAutoAccordion();
+  try {
+    assert.equal(group.expanded, true);
+    assert.equal(think.expanded, true);
+    assert.equal(sysBtn.getAttribute("aria-expanded"), "false");
+    assert.equal(sysBtn.clickCount, 0);
+    assert.equal(tailBtn.getAttribute("aria-expanded"), "false");
+    assert.equal(tailBtn.clickCount, 0);
+
+    // Even if user clicks or nodes mutate, non-step flow nodes stay untouched by accordion.
+    think.setState("ok");
+    const reply = dom.addAssistantStep({ turn: "15", text: "Answer", markdown: true });
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [reply.stepEl], removedNodes: [] }]);
+    await tick();
+
+    assert.equal(think.expanded, false);
+    assert.equal(group.expanded, false);
+    assert.equal(sysBtn.clickCount, 0);
+    assert.equal(tailBtn.clickCount, 0);
+  } finally {
+    dispose();
+  }
+});
+
 // ── Initial System Prompt (showSystemPrompt) ────────────────────────────────
 test("showSystemPrompt: boots cleanly without uiConversation (regression guard)", () => {
   const runtime = boot();
