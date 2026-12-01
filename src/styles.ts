@@ -265,7 +265,10 @@ export function buildSurfaceCss(): string {
   const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
   const wsRail = `${wsGroup} > .rs-ws-rail`;
   blocks.push(
-    rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"),
+    rule(
+      `${wsScope} button[data-row-key^="overflow:"]:not([data-rs-ws-overflow-visible="true"])`,
+      "  display: none !important;",
+    ),
     rule(
       wsGroup,
       [
@@ -289,7 +292,7 @@ export function buildSurfaceCss(): string {
       [
         "  position: absolute;",
         "  left: calc(var(--dsh-workspace-indent, 0px) + 0px);",
-        "  width: 32px;",
+        "  width: 10px;",
         "  margin-top: 0 !important;",
         "  z-index: 2;",
         "  box-sizing: border-box;",
@@ -304,7 +307,7 @@ export function buildSurfaceCss(): string {
         "  position: absolute;",
         "  top: 0;",
         "  bottom: 0;",
-        "  left: 12px;",
+        "  left: 6px;",
         "  width: 3px;",
         "  border-radius: 999px;",
         "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
@@ -322,7 +325,7 @@ export function buildSurfaceCss(): string {
       [
         "  position: absolute;",
         "  top: 0;",
-        "  left: 12px;",
+        "  left: 6px;",
         "  width: 3px;",
         "  border-radius: 999px;",
         "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
@@ -337,7 +340,7 @@ export function buildSurfaceCss(): string {
     rule(
       `${wsRail}:hover > .rs-ws-thumb`,
       [
-        "  left: 11.5px;",
+        "  left: 5.5px;",
         "  width: 4px;",
         "  cursor: grab;",
       ].join("\n"),
@@ -353,7 +356,7 @@ export function buildSurfaceCss(): string {
     rule(
       `${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
       [
-        "  left: 11.5px;",
+        "  left: 5.5px;",
         "  width: 4px;",
         "  cursor: grabbing;",
         "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",

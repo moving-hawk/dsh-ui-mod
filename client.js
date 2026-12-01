@@ -1169,7 +1169,7 @@ window.__ModuleLoader__.load({
         const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
         const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
         const wsRail = `${wsGroup} > .rs-ws-rail`;
-        blocks.push(rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"), rule(wsGroup, [
+        blocks.push(rule(`${wsScope} button[data-row-key^="overflow:"]:not([data-rs-ws-overflow-visible="true"])`, "  display: none !important;"), rule(wsGroup, [
             "  position: relative;",
             "  overflow-x: hidden;",
             "  overflow-y: hidden;",
@@ -1182,7 +1182,7 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(wsRail, [
             "  position: absolute;",
             "  left: calc(var(--dsh-workspace-indent, 0px) + 0px);",
-            "  width: 32px;",
+            "  width: 10px;",
             "  margin-top: 0 !important;",
             "  z-index: 2;",
             "  box-sizing: border-box;",
@@ -1193,7 +1193,7 @@ window.__ModuleLoader__.load({
             "  position: absolute;",
             "  top: 0;",
             "  bottom: 0;",
-            "  left: 12px;",
+            "  left: 6px;",
             "  width: 3px;",
             "  border-radius: 999px;",
             "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
@@ -1203,18 +1203,18 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(`${wsRail}:hover::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`, "  opacity: 1;"), rule(`${wsRail} > .rs-ws-thumb`, [
             "  position: absolute;",
             "  top: 0;",
-            "  left: 12px;",
+            "  left: 6px;",
             "  width: 3px;",
             "  border-radius: 999px;",
             "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
             "  opacity: 0;",
             "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
         ].join("\n")), rule(`${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, "  opacity: 1;"), rule(`${wsRail}:hover > .rs-ws-thumb`, [
-            "  left: 11.5px;",
+            "  left: 5.5px;",
             "  width: 4px;",
             "  cursor: grab;",
         ].join("\n")), rule(`${wsRail} > .rs-ws-thumb:hover`, "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);"), rule(`${wsRail}[data-rs-ws-dragging="true"]`, "  cursor: grabbing;"), rule(`${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
-            "  left: 11.5px;",
+            "  left: 5.5px;",
             "  width: 4px;",
             "  cursor: grabbing;",
             "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
@@ -2860,6 +2860,7 @@ window.__ModuleLoader__.load({
     const WS_THUMB_ATTR = "data-rs-ws-thumb";
     const WS_ACTIVE_ATTR = "data-rs-ws-active";
     const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
+    const WS_OVERFLOW_VISIBLE_ATTR = "data-rs-ws-overflow-visible";
     const WS_VISIBLE_SESSION_COUNT = 5;
     const WS_DEFAULT_ROW_STEP = 34;
     const WS_RAIL_INSET = 6;
@@ -3292,14 +3293,31 @@ window.__ModuleLoader__.load({
         const expandAll = () => {
             if (disposed || !document.body || typeof document.body.querySelectorAll !== "function")
                 return;
-            const buttons = Array.from(document.body.querySelectorAll(OVERFLOW_COLLAPSED_SELECTOR));
+            const buttons = Array.from(document.body.querySelectorAll(OVERFLOW_ANY_SELECTOR));
             const activeKeys = new Set();
             for (const button of buttons) {
                 const key = button.getAttribute("data-row-key") ?? "";
+                const collapsed = button.getAttribute("aria-expanded") === "false";
+                if (!collapsed) {
+                    // The button already expanded: the escape hatch no longer applies.
+                    if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
+                        button.removeAttribute(WS_OVERFLOW_VISIBLE_ATTR);
+                    }
+                    continue;
+                }
                 activeKeys.add(key);
                 const count = clickCounts.get(key) ?? 0;
-                if (count >= MAX_CLICKS_PER_GROUP)
+                if (count >= MAX_CLICKS_PER_GROUP) {
+                    // Auto-expand is capped but the group is still collapsed: keep a manual
+                    // escape hatch visible instead of leaving an unreachable collapsed state.
+                    if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== "true") {
+                        button.setAttribute(WS_OVERFLOW_VISIBLE_ATTR, "true");
+                    }
                     continue;
+                }
+                if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
+                    button.removeAttribute(WS_OVERFLOW_VISIBLE_ATTR);
+                }
                 clickCounts.set(key, count + 1);
                 if (typeof button.click === "function")
                     button.click();
@@ -3449,6 +3467,12 @@ window.__ModuleLoader__.load({
             clickCounts.clear();
             for (const groupEl of Array.from(managedGroups.keys())) {
                 teardownGroup(groupEl);
+            }
+            const buttons = Array.from(document.querySelectorAll(OVERFLOW_ANY_SELECTOR));
+            for (const button of buttons) {
+                if (button.getAttribute?.(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
+                    button.removeAttribute?.(WS_OVERFLOW_VISIBLE_ATTR);
+                }
             }
         }, { refresh: syncAll });
         return dispose;

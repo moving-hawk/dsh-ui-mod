@@ -1060,7 +1060,7 @@ test("workspace session scroll CSS uses stable data attributes, overflow-y hidde
 
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] button\[data-row-key\^="overflow:"\] \{\s*display: none !important;/,
+    /html\[data-rs-ws-scroll="on"\] button\[data-row-key\^="overflow:"\]:not\(\[data-rs-ws-overflow-visible="true"\]\) \{\s*display: none !important;/,
   );
   assert.match(
     css,
@@ -1072,15 +1072,15 @@ test("workspace session scroll CSS uses stable data attributes, overflow-y hidde
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail \{[\s\S]{0,300}left: calc\(var\(--dsh-workspace-indent, 0px\) \+ 0px\);[\s\S]{0,300}width: 32px;[\s\S]{0,300}cursor: default;[\s\S]{0,300}background: transparent !important;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail \{[\s\S]{0,300}left: calc\(var\(--dsh-workspace-indent, 0px\) \+ 0px\);[\s\S]{0,300}width: 10px;[\s\S]{0,300}cursor: default;[\s\S]{0,300}background: transparent !important;/,
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail::before \{[\s\S]{0,300}left: 12px;[\s\S]{0,300}width: 3px;[\s\S]{0,300}opacity: 0;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail::before \{[\s\S]{0,300}left: 6px;[\s\S]{0,300}width: 3px;[\s\S]{0,300}opacity: 0;/,
   );
   assert.match(
     css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail > \.rs-ws-thumb \{[\s\S]{0,300}left: 12px;[\s\S]{0,300}width: 3px;[\s\S]{0,300}opacity: 0;/,
+    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail > \.rs-ws-thumb \{[\s\S]{0,300}left: 6px;[\s\S]{0,300}width: 3px;[\s\S]{0,300}opacity: 0;/,
   );
   assert.match(
     css,
@@ -1088,11 +1088,11 @@ test("workspace session scroll CSS uses stable data attributes, overflow-y hidde
   );
   assert.match(
     css,
-    /\.rs-ws-rail:hover > \.rs-ws-thumb \{[\s\S]{0,160}left: 11\.5px;[\s\S]{0,160}width: 4px;[\s\S]{0,160}cursor: grab;/,
+    /\.rs-ws-rail:hover > \.rs-ws-thumb \{[\s\S]{0,160}left: 5\.5px;[\s\S]{0,160}width: 4px;[\s\S]{0,160}cursor: grab;/,
   );
   assert.match(
     css,
-    /\.rs-ws-rail\[data-rs-ws-dragging="true"\] > \.rs-ws-thumb \{[\s\S]{0,200}width: 4px;[\s\S]{0,200}cursor: grabbing;/,
+    /\.rs-ws-rail\[data-rs-ws-dragging="true"\] > \.rs-ws-thumb \{[\s\S]{0,200}left: 5\.5px;[\s\S]{0,200}width: 4px;[\s\S]{0,200}cursor: grabbing;/,
   );
   assert.doesNotMatch(
     css,
@@ -1179,6 +1179,47 @@ test("workspace session auto-expand enforces per-group click cap and stops after
   await Promise.resolve();
   assert.equal(stuckBtn.clickCount, 31);
   assert.equal(dom.observers[0].disconnected, true);
+});
+
+test("workspace overflow escape hatch appears at the click cap and clears on expand and dispose", async () => {
+  const dom = installWorkspaceOverflowDom([{ rowKey: "overflow:escape", expanded: "false" }]);
+  const [btn] = dom.buttons;
+  const dispose = installWorkspaceSessionAutoExpand();
+
+  const drive = async (rounds) => {
+    for (let i = 0; i < rounds; i += 1) {
+      dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
+      await Promise.resolve();
+    }
+  };
+
+  // Under the cap the button stays auto-hidden: no escape-hatch mark yet.
+  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), null);
+
+  // Reaching MAX_CLICKS_PER_GROUP while still collapsed must expose the button.
+  await drive(35);
+  assert.equal(btn.clickCount, 30, "per-group click cap must still hold");
+  assert.equal(
+    btn.getAttribute("data-rs-ws-overflow-visible"),
+    "true",
+    "a still-collapsed capped button must get the manual escape hatch",
+  );
+
+  // Expanding the group removes the mark again.
+  btn.setAttribute("aria-expanded", "true");
+  dom.notify([{ type: "attributes", target: btn, attributeName: "aria-expanded" }]);
+  await Promise.resolve();
+  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), null);
+
+  // Collapse again, hit the cap again, then verify dispose() clears the mark.
+  btn.setAttribute("aria-expanded", "false");
+  dom.notify([{ type: "attributes", target: btn, attributeName: "aria-expanded" }]);
+  await Promise.resolve();
+  await drive(35);
+  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), "true");
+
+  dispose();
+  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), null, "dispose() must clear escape-hatch marks");
 });
 
 test("workspace left-gutter rail only mounts for groups with > 5 sessions and leaves <= 5 untouched", () => {

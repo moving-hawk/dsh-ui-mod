@@ -16,6 +16,7 @@ const WS_RAIL_ATTR = "data-rs-ws-rail";
 const WS_THUMB_ATTR = "data-rs-ws-thumb";
 const WS_ACTIVE_ATTR = "data-rs-ws-active";
 const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
+const WS_OVERFLOW_VISIBLE_ATTR = "data-rs-ws-overflow-visible";
 const WS_VISIBLE_SESSION_COUNT = 5;
 const WS_DEFAULT_ROW_STEP = 34;
 const WS_RAIL_INSET = 6;
@@ -502,14 +503,32 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
 
   const expandAll = (): void => {
     if (disposed || !document.body || typeof document.body.querySelectorAll !== "function") return;
-    const buttons = Array.from(document.body.querySelectorAll<HTMLButtonElement>(OVERFLOW_COLLAPSED_SELECTOR));
+    const buttons = Array.from(document.body.querySelectorAll<HTMLButtonElement>(OVERFLOW_ANY_SELECTOR));
     const activeKeys = new Set<string>();
 
     for (const button of buttons) {
       const key = button.getAttribute("data-row-key") ?? "";
+      const collapsed = button.getAttribute("aria-expanded") === "false";
+      if (!collapsed) {
+        // The button already expanded: the escape hatch no longer applies.
+        if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
+          button.removeAttribute(WS_OVERFLOW_VISIBLE_ATTR);
+        }
+        continue;
+      }
       activeKeys.add(key);
       const count = clickCounts.get(key) ?? 0;
-      if (count >= MAX_CLICKS_PER_GROUP) continue;
+      if (count >= MAX_CLICKS_PER_GROUP) {
+        // Auto-expand is capped but the group is still collapsed: keep a manual
+        // escape hatch visible instead of leaving an unreachable collapsed state.
+        if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== "true") {
+          button.setAttribute(WS_OVERFLOW_VISIBLE_ATTR, "true");
+        }
+        continue;
+      }
+      if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
+        button.removeAttribute(WS_OVERFLOW_VISIBLE_ATTR);
+      }
       clickCounts.set(key, count + 1);
       if (typeof button.click === "function") button.click();
     }
@@ -663,6 +682,12 @@ export function installWorkspaceSessionAutoExpand(): WorkspaceScrollHandle {
       clickCounts.clear();
       for (const groupEl of Array.from(managedGroups.keys())) {
         teardownGroup(groupEl);
+      }
+      const buttons = Array.from(document.querySelectorAll<HTMLElement>(OVERFLOW_ANY_SELECTOR));
+      for (const button of buttons) {
+        if (button.getAttribute?.(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
+          button.removeAttribute?.(WS_OVERFLOW_VISIBLE_ATTR);
+        }
       }
     },
     { refresh: syncAll },
