@@ -258,9 +258,24 @@ export function buildSurfaceCss(): string {
   // ── Workspace session left-side scroll ──────────────────────────────────
   // Replaces the collapsed overflow button under each workspace group with a
   // local left-gutter scrollbar rail (mounted by `workspace-scroll.ts` when a
-  // workspace has > 5 direct sessions) and a sticky workspace header. Using
-  // `overflow-y: hidden` keeps wheel events over session rows flowing to the
-  // outer sidebar scrollbar while JS scrolls `groupEl.scrollTop` from the rail.
+  // workspace has > 8 direct sessions) and a sticky workspace header. Direct
+  // session rows yield `16px` via `margin-inline-start` (plus `4px`
+  // `padding-inline-start`), so `.sessionRow` starts at `+16px` and with its
+  // 3px transparent border (`background-clip: padding-box`) the visible
+  // hover/selected bubble starts at `+19px`, the 16px leading `.slot` sits at
+  // `+23..+39px` (dot center `+31px`), and the session title starts at
+  // `+45px`. The rail spans `+4..+18px`
+  // (`left: calc(var(--dsh-workspace-indent, 0px) + 4px); width: 14px`), ending
+  // 1px before the `+19px` visible bubble. Inside the rail, the visual bar is
+  // `2..3px` wide: at rest `left: 9px; width: 2px` (absolute `+13..+15px`,
+  // aligned straight down from the folder icon's left edge), widening to
+  // `left: 8.5px; width: 3px` on hover/proximity/drag (absolute `+12.5..+15.5px`,
+  // leaving `8.5px` left and `2.5px` right grab margin inside the 14px rail and
+  // a crisp `3.5px` visual gap before the `+19px` bubble). A 44px left gutter
+  // band (`+0..+44px`, `workspace-scroll.ts`) wakes the rail and channels the
+  // wheel without blocking `+18..+44px` (leaving visible session bubbles,
+  // leading slot and status dot clickable); `overflow-y: hidden` keeps wheel
+  // events over session titles (`>= +45px`) flowing to the outer sidebar.
   const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
   const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
   const wsRail = `${wsGroup} > .rs-ws-rail`;
@@ -288,11 +303,18 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
+      `${wsGroup} > [data-row-key^="session:"],\n${wsGroup} > :not([data-rs-ws-group]):not([role="group"]) > [data-row-key^="session:"]`,
+      [
+        "  margin-inline-start: calc(var(--dsh-workspace-indent, 0px) + 16px);",
+        "  padding-inline-start: 4px;",
+      ].join("\n"),
+    ),
+    rule(
       wsRail,
       [
         "  position: absolute;",
-        "  left: calc(var(--dsh-workspace-indent, 0px) + 0px);",
-        "  width: 10px;",
+        "  left: calc(var(--dsh-workspace-indent, 0px) + 4px);",
+        "  width: 14px;",
         "  margin-top: 0 !important;",
         "  z-index: 2;",
         "  box-sizing: border-box;",
@@ -307,8 +329,8 @@ export function buildSurfaceCss(): string {
         "  position: absolute;",
         "  top: 0;",
         "  bottom: 0;",
-        "  left: 6px;",
-        "  width: 3px;",
+        "  left: 9px;",
+        "  width: 2px;",
         "  border-radius: 999px;",
         "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
         "  opacity: 0;",
@@ -316,8 +338,14 @@ export function buildSurfaceCss(): string {
         "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
       ].join("\n"),
     ),
+    // Hovering anywhere inside the scrollable workspace early-reveals a soft
+    // track, so users do not have to hunt for the invisible rail.
     rule(
-      `${wsRail}:hover::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`,
+      `${wsGroup}:hover > .rs-ws-rail::before,\n${wsGroup}:hover > .rs-ws-rail > .rs-ws-thumb`,
+      "  opacity: 0.45;",
+    ),
+    rule(
+      `${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`,
       "  opacity: 1;",
     ),
     rule(
@@ -325,8 +353,8 @@ export function buildSurfaceCss(): string {
       [
         "  position: absolute;",
         "  top: 0;",
-        "  left: 6px;",
-        "  width: 3px;",
+        "  left: 9px;",
+        "  width: 2px;",
         "  border-radius: 999px;",
         "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
         "  opacity: 0;",
@@ -334,16 +362,19 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
-      `${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
+      `${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
       "  opacity: 1;",
     ),
     rule(
-      `${wsRail}:hover > .rs-ws-thumb`,
+      `${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before,\n${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
       [
-        "  left: 5.5px;",
-        "  width: 4px;",
-        "  cursor: grab;",
+        "  left: 8.5px;",
+        "  width: 3px;",
       ].join("\n"),
+    ),
+    rule(
+      `${wsRail}:hover > .rs-ws-thumb`,
+      "  cursor: grab;",
     ),
     rule(
       `${wsRail} > .rs-ws-thumb:hover`,
@@ -356,8 +387,6 @@ export function buildSurfaceCss(): string {
     rule(
       `${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
       [
-        "  left: 5.5px;",
-        "  width: 4px;",
         "  cursor: grabbing;",
         "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
       ].join("\n"),

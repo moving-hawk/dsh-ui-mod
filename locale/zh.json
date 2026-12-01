@@ -111,7 +111,7 @@
     "systemPrompt.title": "系统提示词",
     "title": "UI 修改",
     "workspaceSessionScroll": "工作目录会话滚轴",
-    "workspaceSessionScroll.desc": "展开工作目录下全部会话并在左侧显示滚轴，替代超过 5 条后的折叠隐藏",
+    "workspaceSessionScroll.desc": "展开工作目录下全部会话，超过 8 条时在左侧显示滚轴，替代官方超过 5 条后的折叠隐藏",
     "workspaceSessionScroll.off": "关",
     "workspaceSessionScroll.on": "开"
   }

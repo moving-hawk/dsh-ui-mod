@@ -113,13 +113,16 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 
 ### `workspace-scroll`
 
-- 触发条件拆成两条互不耦合的路径：左沟槽 rail 挂载只看该工作目录下的**直接会话 `> 5` 条**；自动展开只由折叠态 `button[data-row-key^="overflow:"][aria-expanded="false"]` 触发。因此没有折叠按钮但有超过 5 条会话时，轨道仍会挂载。
-- 自动点击该 overflow 按钮展开（每组上限 30 次，约 155 条会话），随后在左沟槽挂载 `[data-rs-ws-rail]` 与 `[data-rs-ws-thumb]`，组上标 `data-rs-ws-group="scrollable"`，头部标 `data-rs-ws-header="true"` 以保持 sticky。
+- 触发条件拆成两条互不耦合的路径：左沟槽 rail 挂载只看该工作目录下的**直接会话 `> 8` 条**（固定展示 8 个可见行；`≤ 8` 条完整展开且不挂载滚动条）；自动展开仍由官方超过 5 条生成的折叠态 `button[data-row-key^="overflow:"][aria-expanded="false"]` 触发。因此没有折叠按钮但有超过 8 条会话时，轨道仍会挂载。
+- 自动点击该 overflow 按钮展开（每组上限 30 次，约 155 条会话），随后在超过 8 条直接会话的工作区左沟槽挂载 `[data-rs-ws-rail]` 与 `[data-rs-ws-thumb]`，组上标 `data-rs-ws-group="scrollable"`，头部标 `data-rs-ws-header="true"` 以保持 sticky。
 - 达到 30 次上限后若按钮仍是折叠态，给它打 `data-rs-ws-overflow-visible="true"`，豁免常规隐藏规则，让用户仍可手动继续展开；按钮展开或未达上限时移除该属性，`dispose()` 时统一清除所有标记。
 - 常规 `Show more / Show less`（`button[data-row-key^="overflow:"]`）在 `workspaceSessionScroll` 开启时有意 `display: none`，只有上述逃生门例外。
-- 左沟槽宽 10px，严格落在会话行左侧 `+0..+10px` 的纯空白沟槽内：会话行 `border 3px + padding-inline-start 9px`，leading 槽从 `+12px` 起、状态点中心约 `+20px`，因此轨道与 hover 加宽态（右边缘 9.5px）都不遮挡图标，也不会被 `overflow-x: hidden` 裁切。
+- 左沟槽是**非对称 14px 拖拽区**（位于 `+4..+18px`，即 `left: calc(var(--dsh-workspace-indent, 0px) + 4px); width: 14px`）：视觉条默认 `left: 9px; width: 2px`（绝对位置 `+13..+15px`，从文件夹图标左侧竖直向下对齐），悬停、靠近唤醒或拖拽时平滑加粗到 `left: 8.5px; width: 3px`（绝对位置 `+12.5..+15.5px`），14px 轨道内左侧留出 `8.5px`、右侧留出 `2.5px` 抓握余量，并在 `+18px` 处（`+19px` 可见气泡前 1px）结束。可滚动工作区内的直接会话行通过 `margin-inline-start: calc(var(--dsh-workspace-indent, 0px) + 16px)` 与 `padding-inline-start: 4px` 向右让位，配合官方 `border-inline: 3px`（`background-clip: padding-box`），使悬停/选中气泡从 `+19px` 起算（与展开态轨道 `+15.5px` 右缘保持紧凑的 `3.5px` 间隔）、leading `.slot` 位于 `+23..+39px`（状态点中心 `+31px`）、标题从 `+45px` 起算，轨道与气泡、leading 槽、状态点及会话拖拽完全互不遮挡，也不会被 `overflow-x: hidden` 裁切。
+- 指针进入可滚动工作区容器即 `:hover` 微显（`opacity: 0.45`），用户不必盲找；轨道 `:hover`、靠近唤醒、滚动活跃（700ms 后自动熄灭）与拖拽时提升到 `opacity: 1`。
+- `groupEl` 上另有**非阻塞的 `0..44px` 左沟槽带**（以 `groupLeft + indent` 为起点，一直覆盖到 `+45px` 会话标题前）：`pointermove`/`pointerleave` 维护 `data-rs-ws-proximity="true"`，同一带内的 `wheel` 以 `preventDefault + stopPropagation` 接管。`+18..+44px` 区间没有任何覆盖元素，点击与会话拖拽照常落到会话气泡、leading 槽与状态点，滚轮也能直接拨动工作区；`>44px` 的会话标题与粘性标题行滚轮仍冒泡给外层侧边栏。
+- 纵向命中只认会话可视区：`railRect` 上下各放宽 `6px`；轨道尚未布局时回退到 `groupRect.top + sessionsTop` 起 `visibleSessionsHeight` 的范围，因此在粘性工作区标题行上不会误劫持滚轮。
 - **FLIP 兼容**：纵向位置一律用直接子元素的布局属性 `offsetTop` 计算，再减去 `matrix/matrix3d` 的 translateY；`offsetTop` 不受 CSS transform 影响，因此 AnimatedRows 的 FLIP `translateY` 不会让轨道漂移。
-- 滚轮与拖拽只绑定在左沟槽轨道上，在会话标题区域滚动仍然驱动外层侧边栏；`overflow-y` 交给轨道而不是标题容器。
+- 滚轮与拖拽由轨道直接处理，`0..44px` 带只做转发与唤醒，不新增可点击元素；`overflow-y` 交给轨道而不是标题容器。
 
 ### `system-prompt`
 
@@ -137,7 +140,7 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **80** 项、0 失败，覆盖：
+当前测试套件共 **83** 项、0 失败，覆盖：
 
 - 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、15 项 schema / patch / locale 一致性、版本与 `files` 元数据。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。

@@ -142,7 +142,7 @@ window.__ModuleLoader__.load({
           "systemPrompt.title": "系统提示词",
           "title": "UI 修改",
           "workspaceSessionScroll": "工作目录会话滚轴",
-          "workspaceSessionScroll.desc": "展开工作目录下全部会话并在左侧显示滚轴，替代超过 5 条后的折叠隐藏",
+          "workspaceSessionScroll.desc": "展开工作目录下全部会话，超过 8 条时在左侧显示滚轴，替代官方超过 5 条后的折叠隐藏",
           "workspaceSessionScroll.off": "关",
           "workspaceSessionScroll.on": "开"
         }
@@ -260,7 +260,7 @@ window.__ModuleLoader__.load({
           "systemPrompt.title": "System prompt",
           "title": "UI Mod",
           "workspaceSessionScroll": "Workspace session scrollbar",
-          "workspaceSessionScroll.desc": "Show all sessions under each workspace with a left-side scrollbar instead of collapsing past five",
+          "workspaceSessionScroll.desc": "Show all sessions under each workspace and add a left-side scrollbar past eight instead of collapsing past five",
           "workspaceSessionScroll.off": "Off",
           "workspaceSessionScroll.on": "On"
         }
@@ -1163,9 +1163,24 @@ window.__ModuleLoader__.load({
         // ── Workspace session left-side scroll ──────────────────────────────────
         // Replaces the collapsed overflow button under each workspace group with a
         // local left-gutter scrollbar rail (mounted by `workspace-scroll.ts` when a
-        // workspace has > 5 direct sessions) and a sticky workspace header. Using
-        // `overflow-y: hidden` keeps wheel events over session rows flowing to the
-        // outer sidebar scrollbar while JS scrolls `groupEl.scrollTop` from the rail.
+        // workspace has > 8 direct sessions) and a sticky workspace header. Direct
+        // session rows yield `16px` via `margin-inline-start` (plus `4px`
+        // `padding-inline-start`), so `.sessionRow` starts at `+16px` and with its
+        // 3px transparent border (`background-clip: padding-box`) the visible
+        // hover/selected bubble starts at `+19px`, the 16px leading `.slot` sits at
+        // `+23..+39px` (dot center `+31px`), and the session title starts at
+        // `+45px`. The rail spans `+4..+18px`
+        // (`left: calc(var(--dsh-workspace-indent, 0px) + 4px); width: 14px`), ending
+        // 1px before the `+19px` visible bubble. Inside the rail, the visual bar is
+        // `2..3px` wide: at rest `left: 9px; width: 2px` (absolute `+13..+15px`,
+        // aligned straight down from the folder icon's left edge), widening to
+        // `left: 8.5px; width: 3px` on hover/proximity/drag (absolute `+12.5..+15.5px`,
+        // leaving `8.5px` left and `2.5px` right grab margin inside the 14px rail and
+        // a crisp `3.5px` visual gap before the `+19px` bubble). A 44px left gutter
+        // band (`+0..+44px`, `workspace-scroll.ts`) wakes the rail and channels the
+        // wheel without blocking `+18..+44px` (leaving visible session bubbles,
+        // leading slot and status dot clickable); `overflow-y: hidden` keeps wheel
+        // events over session titles (`>= +45px`) flowing to the outer sidebar.
         const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
         const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
         const wsRail = `${wsGroup} > .rs-ws-rail`;
@@ -1179,10 +1194,13 @@ window.__ModuleLoader__.load({
             "  z-index: 3;",
             "  display: block;",
             "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+        ].join("\n")), rule(`${wsGroup} > [data-row-key^="session:"],\n${wsGroup} > :not([data-rs-ws-group]):not([role="group"]) > [data-row-key^="session:"]`, [
+            "  margin-inline-start: calc(var(--dsh-workspace-indent, 0px) + 16px);",
+            "  padding-inline-start: 4px;",
         ].join("\n")), rule(wsRail, [
             "  position: absolute;",
-            "  left: calc(var(--dsh-workspace-indent, 0px) + 0px);",
-            "  width: 10px;",
+            "  left: calc(var(--dsh-workspace-indent, 0px) + 4px);",
+            "  width: 14px;",
             "  margin-top: 0 !important;",
             "  z-index: 2;",
             "  box-sizing: border-box;",
@@ -1193,29 +1211,29 @@ window.__ModuleLoader__.load({
             "  position: absolute;",
             "  top: 0;",
             "  bottom: 0;",
-            "  left: 6px;",
-            "  width: 3px;",
+            "  left: 9px;",
+            "  width: 2px;",
             "  border-radius: 999px;",
             "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
             "  opacity: 0;",
             "  pointer-events: none;",
             "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
-        ].join("\n")), rule(`${wsRail}:hover::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`, "  opacity: 1;"), rule(`${wsRail} > .rs-ws-thumb`, [
+        ].join("\n")), 
+        // Hovering anywhere inside the scrollable workspace early-reveals a soft
+        // track, so users do not have to hunt for the invisible rail.
+        rule(`${wsGroup}:hover > .rs-ws-rail::before,\n${wsGroup}:hover > .rs-ws-rail > .rs-ws-thumb`, "  opacity: 0.45;"), rule(`${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`, "  opacity: 1;"), rule(`${wsRail} > .rs-ws-thumb`, [
             "  position: absolute;",
             "  top: 0;",
-            "  left: 6px;",
-            "  width: 3px;",
+            "  left: 9px;",
+            "  width: 2px;",
             "  border-radius: 999px;",
             "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
             "  opacity: 0;",
             "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
-        ].join("\n")), rule(`${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, "  opacity: 1;"), rule(`${wsRail}:hover > .rs-ws-thumb`, [
-            "  left: 5.5px;",
-            "  width: 4px;",
-            "  cursor: grab;",
-        ].join("\n")), rule(`${wsRail} > .rs-ws-thumb:hover`, "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);"), rule(`${wsRail}[data-rs-ws-dragging="true"]`, "  cursor: grabbing;"), rule(`${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
-            "  left: 5.5px;",
-            "  width: 4px;",
+        ].join("\n")), rule(`${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, "  opacity: 1;"), rule(`${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before,\n${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
+            "  left: 8.5px;",
+            "  width: 3px;",
+        ].join("\n")), rule(`${wsRail}:hover > .rs-ws-thumb`, "  cursor: grab;"), rule(`${wsRail} > .rs-ws-thumb:hover`, "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);"), rule(`${wsRail}[data-rs-ws-dragging="true"]`, "  cursor: grabbing;"), rule(`${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
             "  cursor: grabbing;",
             "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
         ].join("\n")));
@@ -2847,7 +2865,7 @@ window.__ModuleLoader__.load({
 
     /**
      * Auto-expand collapsed workspace session groups and mount a left-gutter
-     * scrollbar rail for workspaces with more than 5 direct sessions, without
+     * scrollbar rail for workspaces with more than 8 direct sessions, without
      * wrapping or reparenting any React-owned DOM nodes.
      */
     const OVERFLOW_COLLAPSED_SELECTOR = 'button[data-row-key^="overflow:"][aria-expanded="false"]';
@@ -2860,10 +2878,12 @@ window.__ModuleLoader__.load({
     const WS_THUMB_ATTR = "data-rs-ws-thumb";
     const WS_ACTIVE_ATTR = "data-rs-ws-active";
     const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
+    const WS_PROXIMITY_ATTR = "data-rs-ws-proximity";
     const WS_OVERFLOW_VISIBLE_ATTR = "data-rs-ws-overflow-visible";
-    const WS_VISIBLE_SESSION_COUNT = 5;
+    const WS_VISIBLE_SESSION_COUNT = 8;
     const WS_DEFAULT_ROW_STEP = 34;
     const WS_RAIL_INSET = 6;
+    const WS_PROXIMITY_WIDTH = 44;
     const WS_ACTIVE_TIMEOUT_MS = 700;
     const WS_MIN_THUMB_HEIGHT = 24;
     const MAX_CLICKS_PER_GROUP = 30;
@@ -3096,13 +3116,32 @@ window.__ModuleLoader__.load({
             return document;
         return null;
     }
+    function readWorkspaceIndent(groupEl) {
+        const getStyle = typeof getComputedStyle === "function"
+            ? getComputedStyle
+            : typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+                ? window.getComputedStyle
+                : null;
+        if (!getStyle)
+            return 0;
+        const raw = getStyle(groupEl)?.getPropertyValue?.("--dsh-workspace-indent");
+        const parsed = typeof raw === "string" ? Number.parseFloat(raw) : Number.NaN;
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
     /**
      * Observe `document.body`, auto-expand collapsed workspace overflow buttons
      * (`button[data-row-key^="overflow:"][aria-expanded="false"]`), and mount a
-     * left-gutter scrollbar rail on workspace groups with more than 5 sessions.
+     * left-gutter scrollbar rail on workspace groups with more than 8 direct
+     * sessions.
      *
-     * Wheel and drag events are bound exclusively to the left-gutter rail so that
-     * scrolling over session titles continues to drive the outer sidebar scrollbar.
+     * The rail itself (`+4..+18px`) owns drag and wheel; the group additionally
+     * owns a non-blocking `0..44px` left-gutter band (anchored at `groupLeft + indent`)
+     * that wakes the rail (`pointermove`) and channels the wheel into the group.
+     * Because `.rs-ws-rail` ends at `+18px` (1px before the `+19px` visible bubble),
+     * `+18..+44px` stays completely non-blocking and clickable for shifted session
+     * bubbles (`+19px`), leading `.slot` (`+23..+39px`), and status dots (`+31px`)
+     * right up to the `+45px` session title, while wheel events over session
+     * titles (`>44px`) continue to bubble to the outer sidebar.
      */
     function installWorkspaceSessionAutoExpand() {
         if (typeof document === "undefined" ||
@@ -3198,6 +3237,66 @@ window.__ModuleLoader__.load({
                 markScrollActive();
                 updateRail();
             };
+            const getLeftGutterBounds = () => {
+                const groupRect = typeof groupEl.getBoundingClientRect === "function" ? groupEl.getBoundingClientRect() : null;
+                const railRect = typeof rail.getBoundingClientRect === "function" ? rail.getBoundingClientRect() : null;
+                if (!groupRect)
+                    return null;
+                const indent = readWorkspaceIndent(groupEl);
+                const groupLeft = typeof groupRect.left === "number" ? groupRect.left : 0;
+                const gutterLeft = groupLeft + indent;
+                // Vertical bounds keep the sticky workspace header out of the wheel
+                // channel: the rail only spans the session viewport.
+                if (railRect && typeof railRect.height === "number" && railRect.height > 0) {
+                    const railTop = typeof railRect.top === "number" ? railRect.top : 0;
+                    const railBottom = typeof railRect.bottom === "number" ? railRect.bottom : railTop + railRect.height;
+                    return { gutterLeft, top: railTop - WS_RAIL_INSET, bottom: railBottom + WS_RAIL_INSET };
+                }
+                const groupHeight = typeof groupRect.height === "number" ? groupRect.height : 0;
+                if (groupHeight > 0) {
+                    const sessionsTop = (typeof groupRect.top === "number" ? groupRect.top : 0) + managed.sessionsTop;
+                    return { gutterLeft, top: sessionsTop, bottom: sessionsTop + managed.visibleSessionsHeight };
+                }
+                return null;
+            };
+            const isInLeftGutterZone = (event) => {
+                const clientX = typeof event.clientX === "number" ? event.clientX : Number.NaN;
+                const clientY = typeof event.clientY === "number" ? event.clientY : Number.NaN;
+                if (!Number.isFinite(clientX) || !Number.isFinite(clientY))
+                    return false;
+                const bounds = getLeftGutterBounds();
+                if (!bounds)
+                    return false;
+                const dx = clientX - bounds.gutterLeft;
+                if (!(dx >= 0 && dx <= WS_PROXIMITY_WIDTH))
+                    return false;
+                return clientY >= bounds.top && clientY <= bounds.bottom;
+            };
+            const clearProximity = () => {
+                if (rail.getAttribute(WS_PROXIMITY_ATTR) !== null)
+                    rail.removeAttribute(WS_PROXIMITY_ATTR);
+            };
+            const onGroupPointerMove = (event) => {
+                if (!isInLeftGutterZone(event)) {
+                    clearProximity();
+                    return;
+                }
+                if (rail.getAttribute(WS_PROXIMITY_ATTR) !== "true")
+                    rail.setAttribute(WS_PROXIMITY_ATTR, "true");
+            };
+            const onGroupPointerLeave = () => {
+                clearProximity();
+            };
+            // A wheel inside the left-gutter band scrolls the workspace exactly like
+            // the rail, while the same wheel over a session title keeps bubbling out.
+            const onGroupWheel = (event) => {
+                const wheelEvent = event;
+                if (wheelEvent.defaultPrevented)
+                    return;
+                if (!isInLeftGutterZone(wheelEvent))
+                    return;
+                onWheel(wheelEvent);
+            };
             const onPointerDown = (event) => {
                 const pointerEvent = event;
                 if (typeof pointerEvent.button === "number" && pointerEvent.button !== 0)
@@ -3255,15 +3354,26 @@ window.__ModuleLoader__.load({
                 rail.addEventListener("wheel", onWheel, { passive: false });
                 rail.addEventListener("pointerdown", onPointerDown);
             }
+            if (typeof groupEl.addEventListener === "function") {
+                groupEl.addEventListener("pointermove", onGroupPointerMove);
+                groupEl.addEventListener("pointerleave", onGroupPointerLeave);
+                groupEl.addEventListener("wheel", onGroupWheel, { passive: false });
+            }
             managed.updateRail = updateRail;
             managed.cleanup = () => {
                 clearActiveTimer();
                 rail.removeAttribute(WS_ACTIVE_ATTR);
+                clearProximity();
                 if (stopActiveDrag)
                     stopActiveDrag();
                 if (typeof rail.removeEventListener === "function") {
                     rail.removeEventListener("wheel", onWheel);
                     rail.removeEventListener("pointerdown", onPointerDown);
+                }
+                if (typeof groupEl.removeEventListener === "function") {
+                    groupEl.removeEventListener("pointermove", onGroupPointerMove);
+                    groupEl.removeEventListener("pointerleave", onGroupPointerLeave);
+                    groupEl.removeEventListener("wheel", onGroupWheel);
                 }
                 if (typeof rail.remove === "function")
                     rail.remove();

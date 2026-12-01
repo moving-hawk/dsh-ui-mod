@@ -98,7 +98,7 @@
 | `sidebarDirectSettings` | 布尔 | `true` | 左侧栏底部「更多」菜单替换为直达设置按钮 |
 | `hideSidebarNewSession` | 布尔 | `true` | 隐藏左侧栏顶部「新会话」大按钮区域，不留空白间距 |
 | `hiddenSidebarPanels` | 字符串（逗号分隔面板 ID） | `""` | 隐藏左侧栏顶部功能项；空字符串表示不隐藏任何项 |
-| `workspaceSessionScroll` | 布尔 | `true` | 工作目录下会话超过 5 条时自动展开，并在左沟槽挂载独立滚动条；有意隐藏常规 `Show more / Show less` 按钮，仅在超过 30 次自动展开上限（约 155 条会话）仍有未展开项时保留残余折叠态按钮（`data-rs-ws-overflow-visible` 逃生门） |
+| `workspaceSessionScroll` | 布尔 | `true` | 自动展开官方超过 5 条的折叠按钮，当工作目录下直接会话超过 8 条时固定显示 8 行并在左沟槽挂载独立滚动条（≤ 8 条时完整展示不裁切）；有意隐藏常规 `Show more / Show less` 按钮，仅在超过 30 次自动展开上限（约 155 条会话）仍有未展开项时保留残余折叠态按钮（`data-rs-ws-overflow-visible` 逃生门） |
 
 ## `hiddenSidebarPanels` 的面板 ID
 
