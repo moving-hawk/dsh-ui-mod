@@ -1335,3 +1335,124 @@ test("workspace left-gutter rail falls back cleanly for HoverCard-wrapped DOM wi
   dispose();
   assert.equal(simplified.headerChild.getAttribute("data-rs-ws-header"), null);
 });
+
+test("workspace left-gutter rail ignores FLIP translateY rect offsets via direct-child offsetTop", () => {
+  const dom = installWorkspaceOverflowDom();
+  const tree = dom.createElement("div");
+  tree.setAttribute("role", "tree");
+  dom.body.appendChild(tree);
+
+  const flipGroup = dom.addWorkspaceGroup({
+    workspaceKey: "workspace:flip-offset-top",
+    sessionCount: 8,
+    parent: tree,
+    wrapHoverCard: true,
+    groupClass: "H-B1mq_groupSection",
+    useRects: true,
+  });
+
+  // Simulate AnimatedRows FLIP transform (translateY(+34px)) right after removing
+  // a blank new session: childEl.offsetTop stays at 34, 68, ..., while rects
+  // temporarily report +34px lower.
+  for (const row of flipGroup.sessions) {
+    const baseRect = row.getBoundingClientRect;
+    row.getBoundingClientRect = () => {
+      const rect = baseRect();
+      return { ...rect, top: rect.top + 34 };
+    };
+  }
+  for (const child of flipGroup.sessionChildren) {
+    const baseRect = child.getBoundingClientRect;
+    child.getBoundingClientRect = () => {
+      const rect = baseRect();
+      return { ...rect, top: rect.top + 34 };
+    };
+  }
+
+  const dispose = installWorkspaceSessionAutoExpand();
+
+  assert.equal(flipGroup.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
+  assert.equal(flipGroup.groupEl.style.maxHeight, "204px");
+  const rail = flipGroup.groupEl.querySelector("[data-rs-ws-rail]");
+  assert.ok(rail);
+  assert.equal(rail.style.top, "40px");
+  assert.equal(rail.style.height, "158px");
+
+  dispose();
+  assert.equal(flipGroup.groupEl.getAttribute("data-rs-ws-group"), null);
+});
+
+test("workspace left-gutter rail falls back to getBoundingClientRect when offsetTop is 0 and strips transform ty", () => {
+  const dom = installWorkspaceOverflowDom();
+  const tree = dom.createElement("div");
+  tree.setAttribute("role", "tree");
+  dom.body.appendChild(tree);
+
+  const matrix2dGroup = dom.addWorkspaceGroup({
+    workspaceKey: "workspace:flip-fallback-2d",
+    sessionCount: 8,
+    headerHeight: 40,
+    rowStep: 36,
+    parent: tree,
+    wrapHoverCard: true,
+    groupClass: "H-B1mq_groupSection",
+    useRects: true,
+  });
+  const matrix3dGroup = dom.addWorkspaceGroup({
+    workspaceKey: "workspace:flip-fallback-3d",
+    sessionCount: 8,
+    headerHeight: 34,
+    rowStep: 34,
+    parent: tree,
+    wrapHoverCard: true,
+    groupClass: "H-B1mq_groupSection",
+    useRects: true,
+  });
+
+  const transforms = new Map();
+  for (const [group, transform] of [
+    [matrix2dGroup, "matrix(1, 0, 0, 1, 0, 34)"],
+    [matrix3dGroup, "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 34, 0, 1)"],
+  ]) {
+    for (let i = 0; i < group.sessions.length; i += 1) {
+      const row = group.sessions[i];
+      const child = group.sessionChildren[i];
+      child.offsetTop = 0;
+      row.offsetTop = 0;
+      const baseRowRect = row.getBoundingClientRect;
+      row.getBoundingClientRect = () => {
+        const rect = baseRowRect();
+        return { ...rect, top: rect.top + 34 };
+      };
+      const baseChildRect = child.getBoundingClientRect;
+      child.getBoundingClientRect = () => {
+        const rect = baseChildRect();
+        return { ...rect, top: rect.top + 34 };
+      };
+      transforms.set(row, transform);
+    }
+  }
+
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (el) => ({ transform: transforms.get(el) ?? "none" });
+  let dispose = null;
+  try {
+    dispose = installWorkspaceSessionAutoExpand();
+
+    assert.equal(matrix2dGroup.groupEl.style.maxHeight, "220px");
+    const rail2d = matrix2dGroup.groupEl.querySelector("[data-rs-ws-rail]");
+    assert.ok(rail2d);
+    assert.equal(rail2d.style.top, "46px");
+    assert.equal(rail2d.style.height, "168px");
+
+    assert.equal(matrix3dGroup.groupEl.style.maxHeight, "204px");
+    const rail3d = matrix3dGroup.groupEl.querySelector("[data-rs-ws-rail]");
+    assert.ok(rail3d);
+    assert.equal(rail3d.style.top, "40px");
+    assert.equal(rail3d.style.height, "158px");
+  } finally {
+    if (dispose) dispose();
+    if (prevGetComputedStyle === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = prevGetComputedStyle;
+  }
+});

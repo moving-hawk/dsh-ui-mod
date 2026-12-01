@@ -183,14 +183,60 @@ function getRowOffsetTop(row: DirectSessionRow): number {
   return 0;
 }
 
+function parseTransformTranslateY(transform: string | null | undefined): number {
+  if (!transform || transform === "none") return 0;
+  const match = /^(matrix|matrix3d)\(([^)]+)\)$/.exec(transform.trim());
+  if (!match?.[1] || !match[2]) return 0;
+  const parts = match[2].split(",").map((part) => Number(part.trim()));
+  const is3d = match[1] === "matrix3d";
+  if (parts.length !== (is3d ? 16 : 6)) return 0;
+  const ty = parts[is3d ? 13 : 5];
+  return typeof ty === "number" && Number.isFinite(ty) ? ty : 0;
+}
+
+function getElementTranslateY(el: Element): number {
+  const getStyle =
+    typeof getComputedStyle === "function"
+      ? getComputedStyle
+      : typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+        ? window.getComputedStyle
+        : null;
+  if (!getStyle) return 0;
+  return parseTransformTranslateY(getStyle(el)?.transform);
+}
+
+function getRowTranslateY(row: DirectSessionRow, target: HTMLElement): number {
+  let ty = getElementTranslateY(target);
+  if (target === row.sessionEl && row.childEl !== row.sessionEl) {
+    ty += getElementTranslateY(row.childEl);
+  }
+  return ty;
+}
+
 function measureSessionLayout(
   groupEl: HTMLElement,
   sessionRows: DirectSessionRow[],
 ): { sessionsTop: number; rowStep: number } {
   const first = sessionRows[0];
   const second = sessionRows[1];
-  const scrollTop = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
 
+  // Prefer layout-only offsetTop on the direct child: CSS transforms (such as
+  // AnimatedRows FLIP translateY) do not affect offsetTop, and using childEl
+  // avoids inner HoverCard position:relative resetting sessionEl.offsetTop to 0.
+  const firstChildTop = first && typeof first.childEl.offsetTop === "number" ? first.childEl.offsetTop : 0;
+  if (firstChildTop > 0) {
+    const secondChildTop = second && typeof second.childEl.offsetTop === "number" ? second.childEl.offsetTop : 0;
+    const measuredStep = secondChildTop > firstChildTop ? secondChildTop - firstChildTop : 0;
+    return {
+      sessionsTop: firstChildTop,
+      rowStep: measuredStep > 0 ? measuredStep : WS_DEFAULT_ROW_STEP,
+    };
+  }
+
+  // Fallback when childEl.offsetTop is 0 (e.g. display: contents or rect-only
+  // fixtures): measure via getBoundingClientRect() and subtract any active
+  // vertical transform translation so FLIP animations cannot skew sessionsTop.
+  const scrollTop = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
   if (first && hasMeasuredRect(groupEl)) {
     const firstTarget = hasMeasuredRect(first.sessionEl)
       ? first.sessionEl
@@ -200,7 +246,8 @@ function measureSessionLayout(
     if (firstTarget) {
       const groupRect = groupEl.getBoundingClientRect();
       const firstRect = firstTarget.getBoundingClientRect();
-      const measuredTop = Math.round(firstRect.top - groupRect.top + scrollTop);
+      const firstTop = firstRect.top - getRowTranslateY(first, firstTarget);
+      const measuredTop = Math.round(firstTop - groupRect.top + scrollTop);
       const sessionsTop = measuredTop > 0 ? measuredTop : WS_DEFAULT_ROW_STEP;
 
       let rowStep = WS_DEFAULT_ROW_STEP;
@@ -212,7 +259,8 @@ function measureSessionLayout(
             : null;
         if (secondTarget) {
           const secondRect = secondTarget.getBoundingClientRect();
-          const measuredStep = Math.round(secondRect.top - firstRect.top);
+          const secondTop = secondRect.top - getRowTranslateY(second, secondTarget);
+          const measuredStep = Math.round(secondTop - firstTop);
           if (measuredStep > 0) rowStep = measuredStep;
         }
       }
