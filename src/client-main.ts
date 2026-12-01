@@ -10,6 +10,7 @@ import { DEFAULTS, FIELD_OPTIONS, readSettings, isDefaultSettings, changedFields
 import { buildTokenMap } from "./palettes.ts";
 import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
+import { installWorkspaceSessionAutoExpand } from "./workspace-scroll.ts";
 import { createComponents } from "./ui.ts";
 import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
 import type {
@@ -104,6 +105,7 @@ export function apply(ctx: ClientContext): void {
   let destroyed = false;
   let notice: string | null = null;
   let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
+  let workspaceScrollDispose: ReturnType<typeof installWorkspaceSessionAutoExpand> | null = null;
   const faces = new Map<string, FaceActions>();
 
   const notifySubagentModel = (): void => {
@@ -193,12 +195,29 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  const syncWorkspaceSessionScroll = (): void => {
+    if (destroyed) return;
+    if (current.workspaceSessionScroll === true) {
+      document.documentElement.setAttribute(ATTR.workspaceSessionScroll, "on");
+      if (workspaceScrollDispose === null) {
+        workspaceScrollDispose = installWorkspaceSessionAutoExpand();
+      }
+    } else {
+      document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
+      if (workspaceScrollDispose !== null) {
+        workspaceScrollDispose();
+        workspaceScrollDispose = null;
+      }
+    }
+  };
+
   const applySurface = (): void => {
     if (destroyed) return;
     layer = ctx.theme.overrideTokens(SOURCE, buildTokenMap(current));
     document.documentElement.setAttribute(ATTR.reasoningScroll, current.reasoningScroll);
     document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
     syncHoverModels();
+    syncWorkspaceSessionScroll();
   };
 
   const refresh = (force?: boolean): void => {
@@ -342,9 +361,14 @@ export function apply(ctx: ClientContext): void {
         hoverDispose();
         hoverDispose = null;
       }
+      if (workspaceScrollDispose !== null) {
+        workspaceScrollDispose();
+        workspaceScrollDispose = null;
+      }
       subagentRoutesBySession.clear();
       document.documentElement.removeAttribute(ATTR.reasoningScroll);
       document.documentElement.removeAttribute(ATTR.composerHeight);
+      document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
       faces.clear();
       subagentListeners.clear();
     },

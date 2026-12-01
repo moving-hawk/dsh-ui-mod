@@ -16,11 +16,13 @@ import {
   createRuntime,
   findElement,
   installHoverCardDom,
+  installWorkspaceOverflowDom,
   loadClient,
   materialize,
   renderSlot,
 } from "./harness.mjs";
 import { installSubagentHoverModels } from "../src/hover-models.ts";
+import { installWorkspaceSessionAutoExpand } from "../src/workspace-scroll.ts";
 import { createComponents } from "../src/ui.ts";
 import {
   ACCENT_SWATCHES,
@@ -112,7 +114,8 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has eight fields, three groups, reset and preview", () => {
+test("fine-tune page has nine fields, three groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 9);
   const { html } = renderSlot(boot(), "settings.section");
   for (const field of FIELD_NAMES) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
@@ -153,6 +156,7 @@ test("defaults publish mist/soft, bubbles, input depth and reasoning", () => {
   assert.equal(tokens["--dsh-rs-accent-wash"].light, "#F0F4FD");
   assert.equal(runtime.attributes.get("data-rs-reasoning-scroll"), "medium");
   assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
+  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
 });
 
 test("neutral accent turns structure grey and drops the blue", () => {
@@ -278,10 +282,12 @@ test("refused and failed writes revert to the accepted state", async () => {
 test("teardown removes stylesheet, scroll attributes and listeners", () => {
   const runtime = boot();
   assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
+  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.styles.length, 0);
   assert.ok(!runtime.attributes.has("data-rs-reasoning-scroll"));
   assert.ok(!runtime.attributes.has("data-rs-composer-height"));
+  assert.ok(!runtime.attributes.has("data-rs-ws-scroll"));
 });
 
 // ── Compatibility and metadata ──────────────────────────────────────────────
@@ -304,7 +310,7 @@ test("host schema defaults match shared defaults and all fields are volatile", a
   assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("bundle patch lists all eight fields with the shared defaults", () => {
+test("bundle patch lists all nine fields with the shared defaults", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
   const values = {};
   for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
@@ -970,4 +976,132 @@ test("sidebar settings tab: orders sections, switches active section and forward
   factoryCalls.at(-1).props.close();
   assert.equal(closedCount, 1);
   mounted.unmount();
+});
+
+// ── Workspace session left-side scroll ──────────────────────────────────────
+test("workspaceSessionScroll toggles data-rs-ws-scroll attribute and clears on teardown", async () => {
+  const runtime = boot();
+  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
+
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("workspaceSessionScroll", false);
+  await tick();
+  assert.equal(runtime.settings.workspaceSessionScroll, false);
+  assert.ok(!runtime.attributes.has("data-rs-ws-scroll"));
+
+  face.choose("workspaceSessionScroll", true);
+  await tick();
+  assert.equal(runtime.settings.workspaceSessionScroll, true);
+  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
+
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.ok(!runtime.attributes.has("data-rs-ws-scroll"));
+
+  // Booting with workspaceSessionScroll disabled must not set the attribute.
+  const disabledRuntime = boot({ workspaceSessionScroll: false });
+  assert.ok(!disabledRuntime.attributes.has("data-rs-ws-scroll"));
+});
+
+test("workspace session scroll CSS scopes rules, places scrollbar left and uses official protocol", () => {
+  const css = boot().styles[0].textContent;
+  assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
+  assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
+
+  assert.match(
+    css,
+    /html\[data-rs-ws-scroll="on"\] button\[data-row-key\^="overflow:"\] \{\s*display: none !important;/,
+  );
+  assert.match(
+    css,
+    /html\[data-rs-ws-scroll="on"\] \[class\*="_groupSection_"\] \{[\s\S]{0,450}max-height: 224px;[\s\S]{0,450}direction: rtl;[\s\S]{0,450}--dsh-scrollbar-width: 4px;/,
+  );
+  assert.match(
+    css,
+    /html\[data-rs-ws-scroll="on"\] \[class\*="_groupSection_"\] > \* \{\s*direction: ltr;/,
+  );
+  assert.match(
+    css,
+    /html\[data-rs-ws-scroll="on"\] \[class\*="_groupSection_"\] > :first-child \{[\s\S]{0,200}position: sticky;[\s\S]{0,200}top: 0;/,
+  );
+});
+
+test("workspace session auto-expand clicks collapsed overflow buttons until expanded and ignores expanded ones", async () => {
+  let remaining = 3;
+  const dom = installWorkspaceOverflowDom([
+    {
+      rowKey: "overflow:ws-1",
+      expanded: "false",
+      onClick(btn) {
+        remaining -= 1;
+        if (remaining <= 0) {
+          btn.setAttribute("aria-expanded", "true");
+        }
+      },
+    },
+    { rowKey: "overflow:ws-2", expanded: "true" },
+    { rowKey: "session:normal-row", expanded: "false" },
+  ]);
+
+  const [collapsedBtn, expandedBtn, normalBtn] = dom.buttons;
+  const dispose = installWorkspaceSessionAutoExpand();
+
+  // Initial pass clicks once; button still has remaining=2 and aria-expanded="false".
+  assert.equal(collapsedBtn.clickCount, 1);
+  assert.equal(expandedBtn.clickCount, 0);
+  assert.equal(normalBtn.clickCount, 0);
+
+  // Subsequent DOM updates click until aria-expanded becomes "true".
+  dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
+  await Promise.resolve();
+  assert.equal(collapsedBtn.clickCount, 2);
+
+  dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
+  await Promise.resolve();
+  assert.equal(collapsedBtn.clickCount, 3);
+  assert.equal(collapsedBtn.getAttribute("aria-expanded"), "true");
+
+  // Once expanded, further mutations do not click it again.
+  dom.notify([{ type: "attributes", target: collapsedBtn, attributeName: "aria-expanded" }]);
+  await Promise.resolve();
+  assert.equal(collapsedBtn.clickCount, 3);
+  assert.equal(expandedBtn.clickCount, 0);
+  assert.equal(normalBtn.clickCount, 0);
+
+  dispose();
+});
+
+test("workspace session auto-expand enforces per-group click cap and stops after dispose", async () => {
+  const dom = installWorkspaceOverflowDom([
+    { rowKey: "overflow:stuck", expanded: "false" },
+  ]);
+  const [stuckBtn] = dom.buttons;
+  const dispose = installWorkspaceSessionAutoExpand();
+
+  // Drive far more than MAX_CLICKS_PER_GROUP (30) mutations; clicks must cap at 30.
+  for (let i = 0; i < 45; i += 1) {
+    dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
+    await Promise.resolve();
+  }
+  assert.equal(stuckBtn.clickCount, 30, "per-group click cap must prevent infinite loops");
+
+  // Once the button expands and later collapses again, the counter resets.
+  stuckBtn.setAttribute("aria-expanded", "true");
+  dom.notify([{ type: "attributes", target: stuckBtn, attributeName: "aria-expanded" }]);
+  await Promise.resolve();
+
+  stuckBtn.setAttribute("aria-expanded", "false");
+  dom.notify([{ type: "attributes", target: stuckBtn, attributeName: "aria-expanded" }]);
+  await Promise.resolve();
+  assert.equal(stuckBtn.clickCount, 31, "counter must reset after the group expands");
+
+  // Pending microtask and later mutations are ignored after dispose().
+  dom.notify([{ type: "attributes", target: stuckBtn, attributeName: "aria-expanded" }]);
+  dispose();
+  await Promise.resolve();
+  assert.equal(stuckBtn.clickCount, 31);
+
+  dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
+  await Promise.resolve();
+  assert.equal(stuckBtn.clickCount, 31);
+  assert.equal(dom.observers[0].disconnected, true);
 });

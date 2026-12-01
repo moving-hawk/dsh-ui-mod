@@ -24,6 +24,7 @@ const CLIENT_MODULES = [
   "palettes.ts",
   "styles.ts",
   "hover-models.ts",
+  "workspace-scroll.ts",
   "ui.ts",
   "sidebar-panels.ts",
   "client-main.ts",

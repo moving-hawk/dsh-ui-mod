@@ -1,7 +1,7 @@
 /**
  * Client half of `dsh-ui-mod` — GENERATED FILE, do not edit.
  *
- * Source: src/{schema,palettes,styles,hover-models,ui,sidebar-panels,client-main}.ts
+ * Source: src/{schema,palettes,styles,hover-models,workspace-scroll,ui,sidebar-panels,client-main}.ts
  *         locale/{zh,en}.json
  * Build:  npm run build      Check: node tools/build.mjs --check
  *
@@ -110,7 +110,11 @@ window.__ModuleLoader__.load({
           "subagentModel.off": "关",
           "subagentModel.on": "开",
           "subagentModel.panelTitle": "子代理模型",
-          "title": "阅读底色"
+          "title": "阅读底色",
+          "workspaceSessionScroll": "工作目录会话滚轴",
+          "workspaceSessionScroll.desc": "展开工作目录下全部会话并在左侧显示滚轴，替代超过 5 条后的折叠隐藏",
+          "workspaceSessionScroll.off": "关",
+          "workspaceSessionScroll.on": "开"
         }
       },
       "en": {
@@ -194,7 +198,11 @@ window.__ModuleLoader__.load({
           "subagentModel.off": "Off",
           "subagentModel.on": "On",
           "subagentModel.panelTitle": "Subagent models",
-          "title": "Reading surface"
+          "title": "Reading surface",
+          "workspaceSessionScroll": "Workspace session scrollbar",
+          "workspaceSessionScroll.desc": "Show all sessions under each workspace with a left-side scrollbar instead of collapsing past five",
+          "workspaceSessionScroll.off": "Off",
+          "workspaceSessionScroll.on": "On"
         }
       }
     };
@@ -219,6 +227,7 @@ window.__ModuleLoader__.load({
         reasoningScroll: REASONING_SCROLL_IDS,
         composerHeight: COMPOSER_HEIGHT_IDS,
         subagentModel: null,
+        workspaceSessionScroll: null,
     });
     const DEFAULTS = Object.freeze({
         light: "mist",
@@ -229,6 +238,7 @@ window.__ModuleLoader__.load({
         reasoningScroll: "medium",
         composerHeight: "default",
         subagentModel: true,
+        workspaceSessionScroll: true,
     });
     /** Field names in schema order; reset and tests walk this list. */
     const FIELD_NAMES = Object.freeze(Object.keys(DEFAULTS));
@@ -278,6 +288,7 @@ window.__ModuleLoader__.load({
             reasoningScroll: readField(raw, "reasoningScroll"),
             composerHeight: readField(raw, "composerHeight"),
             subagentModel: readField(raw, "subagentModel"),
+            workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
         };
     }
     /** True when every field still equals its default. */
@@ -905,6 +916,7 @@ window.__ModuleLoader__.load({
     const ATTR = Object.freeze({
         reasoningScroll: "data-rs-reasoning-scroll",
         composerHeight: "data-rs-composer-height",
+        workspaceSessionScroll: "data-rs-ws-scroll",
     });
     /** Markdown containers this plugin may style: the real transcript and the preview. */
     const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .rs-previewBody)';
@@ -1024,6 +1036,27 @@ window.__ModuleLoader__.load({
         for (const [level, height] of Object.entries(COMPOSER_HEIGHT)) {
             blocks.push(rule(`html[${ATTR.composerHeight}="${level}"] ${COMPOSER_SEAT}`, `  --dsh-composer-text-max-height: ${height}px;`));
         }
+        // ── Workspace session left-side scroll ──────────────────────────────────
+        // Replaces the collapsed overflow button under each workspace group with a
+        // local left-side scrollbar (`direction: rtl` on the scroll container,
+        // restored to `ltr` on direct children) and a sticky workspace header.
+        const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
+        blocks.push(rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"), rule(`${wsScope} [class*="_groupSection_"]`, [
+            "  max-height: 224px;",
+            "  overflow-x: hidden;",
+            "  overflow-y: auto;",
+            "  overscroll-behavior-y: auto;",
+            "  direction: rtl;",
+            "  --dsh-scrollbar-width: 4px;",
+            "  --dsh-scrollbar-track: transparent;",
+            "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
+            "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsw-alias-label-secondary) 70%, transparent);",
+        ].join("\n")), rule(`${wsScope} [class*="_groupSection_"] > *`, "  direction: ltr;"), rule(`${wsScope} [class*="_groupSection_"] > :first-child`, [
+            "  position: sticky;",
+            "  top: 0;",
+            "  z-index: 2;",
+            "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+        ].join("\n")));
         return blocks.join("\n\n");
     }
     function buildUiCss() {
@@ -1531,6 +1564,144 @@ window.__ModuleLoader__.load({
         return dispose;
     }
 
+    // ── src/workspace-scroll.ts ───────────────────────────────────────────
+
+    /**
+     * Auto-expand collapsed workspace session groups so the left-side scrollbar
+     * CSS can display every session without wrapping or reparenting React DOM.
+     */
+    const OVERFLOW_COLLAPSED_SELECTOR = 'button[data-row-key^="overflow:"][aria-expanded="false"]';
+    const OVERFLOW_ANY_SELECTOR = 'button[data-row-key^="overflow:"]';
+    const MAX_CLICKS_PER_GROUP = 30;
+    function isOverflowButton(node) {
+        if (!node || node.nodeType !== 1)
+            return false;
+        const el = node;
+        if (el.tagName !== "BUTTON")
+            return false;
+        const rowKey = el.getAttribute?.("data-row-key");
+        return typeof rowKey === "string" && rowKey.startsWith("overflow:");
+    }
+    function nodeMatchesOrContainsOverflowButton(node) {
+        if (node.nodeType !== 1)
+            return false;
+        if (isOverflowButton(node))
+            return true;
+        const el = node;
+        if (typeof el.querySelector === "function")
+            return el.querySelector(OVERFLOW_ANY_SELECTOR) !== null;
+        if (typeof el.querySelectorAll === "function")
+            return el.querySelectorAll(OVERFLOW_ANY_SELECTOR).length > 0;
+        return false;
+    }
+    /**
+     * Observe `document.body` and click collapsed workspace overflow buttons
+     * (`button[data-row-key^="overflow:"][aria-expanded="false"]`) so all sessions
+     * remain visible inside the scrollable workspace container.
+     *
+     * Each `data-row-key` is capped at `MAX_CLICKS_PER_GROUP` consecutive clicks
+     * to prevent infinite loops if a button never transitions to expanded.
+     */
+    function installWorkspaceSessionAutoExpand() {
+        if (typeof document === "undefined" ||
+            typeof MutationObserver === "undefined" ||
+            !document.body ||
+            typeof document.body.querySelectorAll !== "function") {
+            const noop = Object.assign(() => { }, { refresh: () => { } });
+            return noop;
+        }
+        const clickCounts = new Map();
+        let scheduled = false;
+        let disposed = false;
+        const expandAll = () => {
+            if (disposed || !document.body || typeof document.body.querySelectorAll !== "function")
+                return;
+            const buttons = Array.from(document.body.querySelectorAll(OVERFLOW_COLLAPSED_SELECTOR));
+            const activeKeys = new Set();
+            for (const button of buttons) {
+                const key = button.getAttribute("data-row-key") ?? "";
+                activeKeys.add(key);
+                const count = clickCounts.get(key) ?? 0;
+                if (count >= MAX_CLICKS_PER_GROUP)
+                    continue;
+                clickCounts.set(key, count + 1);
+                if (typeof button.click === "function")
+                    button.click();
+            }
+            for (const key of Array.from(clickCounts.keys())) {
+                if (!activeKeys.has(key))
+                    clickCounts.delete(key);
+            }
+        };
+        const shouldSchedule = (records) => {
+            if (!Array.isArray(records) || records.length === 0)
+                return true;
+            let bodyHasCollapsed = null;
+            const hasCollapsed = () => {
+                if (bodyHasCollapsed === null) {
+                    bodyHasCollapsed =
+                        typeof document.body.querySelector === "function"
+                            ? document.body.querySelector(OVERFLOW_COLLAPSED_SELECTOR) !== null
+                            : document.body.querySelectorAll(OVERFLOW_COLLAPSED_SELECTOR).length > 0;
+                }
+                return bodyHasCollapsed;
+            };
+            for (const mutation of records) {
+                if (mutation.type === "attributes") {
+                    if (isOverflowButton(mutation.target))
+                        return true;
+                    continue;
+                }
+                if (mutation.type === "childList") {
+                    if (hasCollapsed())
+                        return true;
+                    for (const added of Array.from(mutation.addedNodes ?? [])) {
+                        if (nodeMatchesOrContainsOverflowButton(added))
+                            return true;
+                    }
+                    if (clickCounts.size > 0) {
+                        for (const removed of Array.from(mutation.removedNodes ?? [])) {
+                            if (nodeMatchesOrContainsOverflowButton(removed))
+                                return true;
+                        }
+                    }
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        };
+        const scheduleExpand = () => {
+            if (disposed || scheduled)
+                return;
+            scheduled = true;
+            queueMicrotask(() => {
+                scheduled = false;
+                if (disposed)
+                    return;
+                expandAll();
+            });
+        };
+        expandAll();
+        const observer = new MutationObserver((records) => {
+            if (shouldSchedule(records))
+                scheduleExpand();
+        });
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["aria-expanded"],
+        });
+        const dispose = Object.assign(() => {
+            disposed = true;
+            scheduled = false;
+            observer.disconnect();
+            clickCounts.clear();
+        }, { refresh: expandAll });
+        return dispose;
+    }
+
     // ── src/ui.ts ─────────────────────────────────────────────────────────
 
     /**
@@ -1819,6 +1990,7 @@ window.__ModuleLoader__.load({
             const reasoningScroll = useStore((state) => state.reasoningScroll);
             const composerHeight = useStore((state) => state.composerHeight);
             const subagentModel = useStore((state) => state.subagentModel);
+            const workspaceSessionScroll = useStore((state) => state.workspaceSessionScroll);
             const status = useStore((state) => state.status);
             const writable = useStore((state) => state.writable);
             const atDefaults = useStore((state) => state.atDefaults);
@@ -1887,6 +2059,12 @@ window.__ModuleLoader__.load({
                 labelKey: "subagentModel",
                 checked: subagentModel,
                 onChange: (v) => choose("subagentModel", v),
+                disabled,
+            }), h(SwitchRow, {
+                t,
+                labelKey: "workspaceSessionScroll",
+                checked: workspaceSessionScroll,
+                onChange: (v) => choose("workspaceSessionScroll", v),
                 disabled,
             })));
         }
@@ -2136,6 +2314,7 @@ window.__ModuleLoader__.load({
         let destroyed = false;
         let notice = null;
         let hoverDispose = null;
+        let workspaceScrollDispose = null;
         const faces = new Map();
         const notifySubagentModel = () => {
             const enabled = current.subagentModel === true;
@@ -2223,6 +2402,23 @@ window.__ModuleLoader__.load({
                 subagentRoutesBySession.clear();
             }
         };
+        const syncWorkspaceSessionScroll = () => {
+            if (destroyed)
+                return;
+            if (current.workspaceSessionScroll === true) {
+                document.documentElement.setAttribute(ATTR.workspaceSessionScroll, "on");
+                if (workspaceScrollDispose === null) {
+                    workspaceScrollDispose = installWorkspaceSessionAutoExpand();
+                }
+            }
+            else {
+                document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
+                if (workspaceScrollDispose !== null) {
+                    workspaceScrollDispose();
+                    workspaceScrollDispose = null;
+                }
+            }
+        };
         const applySurface = () => {
             if (destroyed)
                 return;
@@ -2230,6 +2426,7 @@ window.__ModuleLoader__.load({
             document.documentElement.setAttribute(ATTR.reasoningScroll, current.reasoningScroll);
             document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
             syncHoverModels();
+            syncWorkspaceSessionScroll();
         };
         const refresh = (force) => {
             if (destroyed)
@@ -2376,9 +2573,14 @@ window.__ModuleLoader__.load({
                 hoverDispose();
                 hoverDispose = null;
             }
+            if (workspaceScrollDispose !== null) {
+                workspaceScrollDispose();
+                workspaceScrollDispose = null;
+            }
             subagentRoutesBySession.clear();
             document.documentElement.removeAttribute(ATTR.reasoningScroll);
             document.documentElement.removeAttribute(ATTR.composerHeight);
+            document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
             faces.clear();
             subagentListeners.clear();
         }, "dsh-ui-mod: surface teardown");

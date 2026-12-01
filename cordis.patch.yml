@@ -15,3 +15,4 @@
         reasoningScroll: medium
         composerHeight: default
         subagentModel: true
+        workspaceSessionScroll: true

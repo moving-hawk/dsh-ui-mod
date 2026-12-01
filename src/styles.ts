@@ -26,6 +26,7 @@ import {
 export const ATTR = Object.freeze({
   reasoningScroll: "data-rs-reasoning-scroll",
   composerHeight: "data-rs-composer-height",
+  workspaceSessionScroll: "data-rs-ws-scroll",
 } as const);
 
 /** Markdown containers this plugin may style: the real transcript and the preview. */
@@ -224,6 +225,39 @@ export function buildSurfaceCss(): string {
       ),
     );
   }
+
+  // ── Workspace session left-side scroll ──────────────────────────────────
+  // Replaces the collapsed overflow button under each workspace group with a
+  // local left-side scrollbar (`direction: rtl` on the scroll container,
+  // restored to `ltr` on direct children) and a sticky workspace header.
+  const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
+  blocks.push(
+    rule(`${wsScope} button[data-row-key^="overflow:"]`, "  display: none !important;"),
+    rule(
+      `${wsScope} [class*="_groupSection_"]`,
+      [
+        "  max-height: 224px;",
+        "  overflow-x: hidden;",
+        "  overflow-y: auto;",
+        "  overscroll-behavior-y: auto;",
+        "  direction: rtl;",
+        "  --dsh-scrollbar-width: 4px;",
+        "  --dsh-scrollbar-track: transparent;",
+        "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);",
+        "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsw-alias-label-secondary) 70%, transparent);",
+      ].join("\n"),
+    ),
+    rule(`${wsScope} [class*="_groupSection_"] > *`, "  direction: ltr;"),
+    rule(
+      `${wsScope} [class*="_groupSection_"] > :first-child`,
+      [
+        "  position: sticky;",
+        "  top: 0;",
+        "  z-index: 2;",
+        "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+      ].join("\n"),
+    ),
+  );
 
   return blocks.join("\n\n");
 }

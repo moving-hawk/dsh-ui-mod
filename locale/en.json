@@ -79,6 +79,10 @@
     "subagentModel.off": "Off",
     "subagentModel.on": "On",
     "subagentModel.panelTitle": "Subagent models",
-    "title": "Reading surface"
+    "title": "Reading surface",
+    "workspaceSessionScroll": "Workspace session scrollbar",
+    "workspaceSessionScroll.desc": "Show all sessions under each workspace with a left-side scrollbar instead of collapsing past five",
+    "workspaceSessionScroll.off": "Off",
+    "workspaceSessionScroll.on": "On"
   }
 }

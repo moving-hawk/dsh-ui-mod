@@ -1,5 +1,5 @@
 /**
- * The single source of truth for the plugin's eight settings.
+ * The single source of truth for the plugin's nine settings.
  *
  * `src/host.ts` builds the Host schema from `createConfig`; `tools/build.mjs`
  * inlines it into `client.js`; the tests compare schema, bundle patch and both
@@ -40,6 +40,7 @@ export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   reasoningScroll: REASONING_SCROLL_IDS,
   composerHeight: COMPOSER_HEIGHT_IDS,
   subagentModel: null,
+  workspaceSessionScroll: null,
 });
 
 export const DEFAULTS: Settings = Object.freeze({
@@ -51,6 +52,7 @@ export const DEFAULTS: Settings = Object.freeze({
   reasoningScroll: "medium",
   composerHeight: "default",
   subagentModel: true,
+  workspaceSessionScroll: true,
 });
 
 /** Field names in schema order; reset and tests walk this list. */
@@ -102,6 +104,7 @@ export function readSettings(raw: unknown): Settings {
     reasoningScroll: readField(raw, "reasoningScroll"),
     composerHeight: readField(raw, "composerHeight"),
     subagentModel: readField(raw, "subagentModel"),
+    workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
   };
 }
 

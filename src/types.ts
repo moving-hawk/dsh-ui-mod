@@ -15,7 +15,7 @@ export type LeadingLevel = "compact" | "normal" | "loose";
 export type ReasoningScrollLevel = "off" | "compact" | "medium" | "tall";
 export type ComposerHeightLevel = "compact" | "medium" | "default" | "tall";
 
-/** The eight orthogonal settings persisted by the Host. */
+/** The nine orthogonal settings persisted by the Host. */
 export interface Settings {
   light: LightPreset;
   dark: DarkPreset;
@@ -25,6 +25,7 @@ export interface Settings {
   reasoningScroll: ReasoningScrollLevel;
   composerHeight: ComposerHeightLevel;
   subagentModel: boolean;
+  workspaceSessionScroll: boolean;
 }
 
 export type SettingsField = keyof Settings;

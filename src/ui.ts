@@ -558,6 +558,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     const reasoningScroll = useStore((state: StoreState) => state.reasoningScroll);
     const composerHeight = useStore((state: StoreState) => state.composerHeight);
     const subagentModel = useStore((state: StoreState) => state.subagentModel);
+    const workspaceSessionScroll = useStore((state: StoreState) => state.workspaceSessionScroll);
     const status = useStore((state: StoreState) => state.status);
     const writable = useStore((state: StoreState) => state.writable);
     const atDefaults = useStore((state: StoreState) => state.atDefaults);
@@ -660,6 +661,13 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           labelKey: "subagentModel",
           checked: subagentModel,
           onChange: (v: boolean) => choose("subagentModel", v),
+          disabled,
+        }),
+        h(SwitchRow, {
+          t,
+          labelKey: "workspaceSessionScroll",
+          checked: workspaceSessionScroll,
+          onChange: (v: boolean) => choose("workspaceSessionScroll", v),
           disabled,
         }),
       ),

@@ -31,6 +31,7 @@ const FIELD_OPTIONS = Object.freeze({
     reasoningScroll: REASONING_SCROLL_IDS,
     composerHeight: COMPOSER_HEIGHT_IDS,
     subagentModel: null,
+    workspaceSessionScroll: null,
 });
 const DEFAULTS = Object.freeze({
     light: "mist",
@@ -41,6 +42,7 @@ const DEFAULTS = Object.freeze({
     reasoningScroll: "medium",
     composerHeight: "default",
     subagentModel: true,
+    workspaceSessionScroll: true,
 });
 /** Field names in schema order; reset and tests walk this list. */
 const FIELD_NAMES = Object.freeze(Object.keys(DEFAULTS));
@@ -90,6 +92,7 @@ function readSettings(raw) {
         reasoningScroll: readField(raw, "reasoningScroll"),
         composerHeight: readField(raw, "composerHeight"),
         subagentModel: readField(raw, "subagentModel"),
+        workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
     };
 }
 /** True when every field still equals its default. */

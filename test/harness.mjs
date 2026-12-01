@@ -185,6 +185,7 @@ export function createRuntime(overrides = {}, options = {}) {
     reasoningScroll: "medium",
     composerHeight: "default",
     subagentModel: true,
+    workspaceSessionScroll: true,
     ...overrides,
   };
   const status = options.status ?? "ready";
@@ -607,6 +608,130 @@ export function installHoverCardDom({
     statusEl,
     factsEl,
     observers,
+    notify: (records = []) => {
+      for (const observer of observers) if (!observer.disconnected) observer.callback(records);
+    },
+  };
+}
+
+/**
+ * Minimal DOM fixture for `installWorkspaceSessionAutoExpand()`.
+ *
+ * Models `button[data-row-key^="overflow:"]` nodes inside `document.body`
+ * with clickable buttons and a stub `MutationObserver` driven via `notify()`.
+ */
+export function installWorkspaceOverflowDom(initialButtons = []) {
+  const observers = [];
+
+  function matchesSelector(node, selector) {
+    if (node.nodeType !== 1 || node.tagName !== "BUTTON") return false;
+    const key = node.getAttribute("data-row-key");
+    if (typeof key !== "string" || !key.startsWith("overflow:")) return false;
+    if (selector === 'button[data-row-key^="overflow:"]') return true;
+    if (selector === 'button[data-row-key^="overflow:"][aria-expanded="false"]') {
+      return node.getAttribute("aria-expanded") === "false";
+    }
+    return false;
+  }
+
+  function createElement(tag) {
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      childNodes: [],
+      parentNode: null,
+      attributes: {},
+      clickCount: 0,
+      onClick: null,
+    };
+    el.appendChild = (node) => {
+      node.parentNode = el;
+      el.childNodes.push(node);
+      return node;
+    };
+    el.removeChild = (node) => {
+      const index = el.childNodes.indexOf(node);
+      if (index >= 0) el.childNodes.splice(index, 1);
+      node.parentNode = null;
+      return node;
+    };
+    el.remove = () => {
+      el.parentNode?.removeChild(el);
+    };
+    el.setAttribute = (name, value) => {
+      el.attributes[name] = String(value);
+    };
+    el.getAttribute = (name) => (name in el.attributes ? el.attributes[name] : null);
+    el.hasAttribute = (name) => name in el.attributes;
+    el.removeAttribute = (name) => {
+      delete el.attributes[name];
+    };
+    el.click = () => {
+      el.clickCount += 1;
+      if (typeof el.onClick === "function") el.onClick(el);
+    };
+    const walk = (node, visit) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType !== 1) continue;
+        visit(child);
+        walk(child, visit);
+      }
+    };
+    el.querySelectorAll = (selector) => {
+      const found = [];
+      walk(el, (node) => {
+        if (matchesSelector(node, selector)) found.push(node);
+      });
+      return found;
+    };
+    el.querySelector = (selector) => el.querySelectorAll(selector)[0] ?? null;
+    return el;
+  }
+
+  const body = createElement("body");
+  const documentElement = createElement("html");
+  const head = createElement("head");
+
+  const addButton = ({ rowKey, expanded = "false", onClick = null }) => {
+    const btn = createElement("button");
+    if (rowKey !== undefined) btn.setAttribute("data-row-key", rowKey);
+    if (expanded !== undefined) btn.setAttribute("aria-expanded", String(expanded));
+    btn.onClick = onClick;
+    body.appendChild(btn);
+    return btn;
+  };
+
+  const buttons = initialButtons.map(addButton);
+
+  globalThis.document = {
+    documentElement,
+    body,
+    head,
+    createElement,
+    querySelectorAll: (selector) => body.querySelectorAll(selector),
+    querySelector: (selector) => body.querySelector(selector),
+  };
+  globalThis.MutationObserver = class MutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.disconnected = false;
+      this.observed = null;
+      observers.push(this);
+    }
+    observe(target, options) {
+      this.observed = { target, options };
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+  };
+
+  return {
+    body,
+    buttons,
+    observers,
+    addButton,
+    createElement,
     notify: (records = []) => {
       for (const observer of observers) if (!observer.disconnected) observer.callback(records);
     },

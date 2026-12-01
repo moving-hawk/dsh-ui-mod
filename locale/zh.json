@@ -79,6 +79,10 @@
     "subagentModel.off": "关",
     "subagentModel.on": "开",
     "subagentModel.panelTitle": "子代理模型",
-    "title": "阅读底色"
+    "title": "阅读底色",
+    "workspaceSessionScroll": "工作目录会话滚轴",
+    "workspaceSessionScroll.desc": "展开工作目录下全部会话并在左侧显示滚轴，替代超过 5 条后的折叠隐藏",
+    "workspaceSessionScroll.off": "关",
+    "workspaceSessionScroll.on": "开"
   }
 }
