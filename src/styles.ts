@@ -21,12 +21,12 @@ import {
   STRONG_INK_DARK,
   STRONG_INK_LIGHT,
 } from "./palettes.ts";
+import { ACCENT_IDS } from "./schema.ts";
 
 /** `<html>` attributes that switch the rule-driven layers on. */
 export const ATTR = Object.freeze({
   reasoningScroll: "data-rs-reasoning-scroll",
   composerHeight: "data-rs-composer-height",
-  workspaceSessionScroll: "data-rs-ws-scroll",
   workspaceGroups: "data-rs-workspace-groups",
   hideNewSession: "data-rs-hide-new-session",
   hiddenPanel: "data-rs-hidden-panel",
@@ -107,12 +107,20 @@ export const WG_CLASS = Object.freeze({
   count: "rs-wsg-count",
   actions: "rs-wsg-actions",
   iconBtn: "rs-wsg-iconBtn",
-  assign: "rs-wsg-assign",
-  popover: "rs-wsg-popover",
-  popoverHead: "rs-wsg-popoverHead",
+  panel: "rs-wsg-panel",
+  menu: "rs-wsg-menu",
+  card: "rs-wsg-card",
+  cardTitle: "rs-wsg-cardTitle",
+  dots: "rs-wsg-dots",
+  dotBtn: "rs-wsg-dotBtn",
+  dot: "rs-wsg-dot",
+  label: "rs-wsg-label",
   item: "rs-wsg-item",
-  itemOn: "rs-wsg-itemOn",
+  itemDot: "rs-wsg-itemDot",
+  itemName: "rs-wsg-itemName",
   primary: "rs-wsg-primary",
+  danger: "rs-wsg-danger",
+  actionsRow: "rs-wsg-panelActions",
   input: "rs-wsg-input",
 } as const);
 
@@ -273,144 +281,6 @@ export function buildSurfaceCss(): string {
     );
   }
 
-  // ── Workspace session left-side scroll ──────────────────────────────────
-  // Replaces the collapsed overflow button under each workspace group with a
-  // local left-gutter scrollbar rail (mounted by `workspace-scroll.ts` when a
-  // workspace has > 8 direct sessions) and a sticky workspace header. Direct
-  // session rows yield `16px` via `margin-inline-start` (plus `4px`
-  // `padding-inline-start`), so `.sessionRow` starts at `+16px` and with its
-  // 3px transparent border (`background-clip: padding-box`) the visible
-  // hover/selected bubble starts at `+19px`, the 16px leading `.slot` sits at
-  // `+23..+39px` (dot center `+31px`), and the session title starts at
-  // `+45px`. The rail spans `+4..+18px`
-  // (`left: calc(var(--dsh-workspace-indent, 0px) + 4px); width: 14px`), ending
-  // 1px before the `+19px` visible bubble. Inside the rail, the visual bar is
-  // `2..3px` wide: at rest `left: 9px; width: 2px` (absolute `+13..+15px`,
-  // aligned straight down from the folder icon's left edge), widening to
-  // `left: 8.5px; width: 3px` on hover/proximity/drag (absolute `+12.5..+15.5px`,
-  // leaving `8.5px` left and `2.5px` right grab margin inside the 14px rail and
-  // a crisp `3.5px` visual gap before the `+19px` bubble). A 44px left gutter
-  // band (`+0..+44px`, `workspace-scroll.ts`) wakes the rail and channels the
-  // wheel without blocking `+18..+44px` (leaving visible session bubbles,
-  // leading slot and status dot clickable); `overflow-y: hidden` keeps wheel
-  // events over session titles (`>= +45px`) flowing to the outer sidebar.
-  const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
-  const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
-  const wsRail = `${wsGroup} > .rs-ws-rail`;
-  blocks.push(
-    rule(
-      `${wsScope} button[data-row-key^="overflow:"]:not([data-rs-ws-overflow-visible="true"])`,
-      "  display: none !important;",
-    ),
-    rule(
-      wsGroup,
-      [
-        "  position: relative;",
-        "  overflow-x: hidden;",
-        "  overflow-y: hidden;",
-      ].join("\n"),
-    ),
-    rule(
-      `${wsGroup} > [data-rs-ws-header="true"]`,
-      [
-        "  position: sticky;",
-        "  top: 0;",
-        "  z-index: 3;",
-        "  display: block;",
-        "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
-      ].join("\n"),
-    ),
-    rule(
-      `${wsGroup} > [data-row-key^="session:"],\n${wsGroup} > :not([data-rs-ws-group]):not([role="group"]) > [data-row-key^="session:"]`,
-      [
-        "  margin-inline-start: calc(var(--dsh-workspace-indent, 0px) + 16px);",
-        "  padding-inline-start: 4px;",
-      ].join("\n"),
-    ),
-    rule(
-      wsRail,
-      [
-        "  position: absolute;",
-        "  left: calc(var(--dsh-workspace-indent, 0px) + 4px);",
-        "  width: 14px;",
-        "  margin-top: 0 !important;",
-        "  z-index: 2;",
-        "  box-sizing: border-box;",
-        "  cursor: default;",
-        "  background: transparent !important;",
-      ].join("\n"),
-    ),
-    rule(
-      `${wsRail}::before`,
-      [
-        '  content: "";',
-        "  position: absolute;",
-        "  top: 0;",
-        "  bottom: 0;",
-        "  left: 9px;",
-        "  width: 2px;",
-        "  border-radius: 999px;",
-        "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
-        "  opacity: 0;",
-        "  pointer-events: none;",
-        "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
-      ].join("\n"),
-    ),
-    // Hovering anywhere inside the scrollable workspace early-reveals a soft
-    // track, so users do not have to hunt for the invisible rail.
-    rule(
-      `${wsGroup}:hover > .rs-ws-rail::before,\n${wsGroup}:hover > .rs-ws-rail > .rs-ws-thumb`,
-      "  opacity: 0.45;",
-    ),
-    rule(
-      `${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`,
-      "  opacity: 1;",
-    ),
-    rule(
-      `${wsRail} > .rs-ws-thumb`,
-      [
-        "  position: absolute;",
-        "  top: 0;",
-        "  left: 9px;",
-        "  width: 2px;",
-        "  border-radius: 999px;",
-        "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
-        "  opacity: 0;",
-        "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
-      ].join("\n"),
-    ),
-    rule(
-      `${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
-      "  opacity: 1;",
-    ),
-    rule(
-      `${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before,\n${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
-      [
-        "  left: 8.5px;",
-        "  width: 3px;",
-      ].join("\n"),
-    ),
-    rule(
-      `${wsRail}:hover > .rs-ws-thumb`,
-      "  cursor: grab;",
-    ),
-    rule(
-      `${wsRail} > .rs-ws-thumb:hover`,
-      "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
-    ),
-    rule(
-      `${wsRail}[data-rs-ws-dragging="true"]`,
-      "  cursor: grabbing;",
-    ),
-    rule(
-      `${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`,
-      [
-        "  cursor: grabbing;",
-        "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
-      ].join("\n"),
-    ),
-  );
-
   // ── Left-sidebar cleanup ──────────────────────────────────────────────────
   blocks.push(
     rule(
@@ -425,30 +295,66 @@ export function buildSurfaceCss(): string {
   // markers and inline `order`, so this stylesheet owns the whole look. The
   // tree becomes a flex column so `order` can reorder the official group
   // sections without wrapping or reparenting a single React node.
+  //
+  // Hierarchy is carried by a 2.5px colour rail on the leading edge plus
+  // vertical rhythm — never by an indent, so a narrow sidebar keeps its width.
   const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
   const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
   const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
-  // Any workspace row inside the tree; the controller only mounts the button on
-  // top-level rows, so nested child workspaces simply never match.
-  const wsgRow = `${wsgTree} [data-row-key^="workspace:"]`;
+  const wsgRail = `${wsgTree} > [data-rs-wsg-color]`;
+  /** Any workspace row inside the tree, relative to the selected section. */
+  const wsgRowDesc = `[data-row-key^="workspace:"]`;
+
+  // Each accent reused verbatim from `palettes.ts`: the rail takes the accent
+  // itself, the tint the low-alpha wash of the same accent.
+  for (const id of ACCENT_IDS) {
+    blocks.push(
+      rule(
+        `${wsgScope} [data-rs-wsg-color="${id}"],\n${wsgScope} [data-rs-wsg-dot="${id}"]`,
+        `  --dsh-rs-wsg-bar: var(--dsh-rs-wsg-${id});\n  --dsh-rs-wsg-tint: var(--dsh-rs-wsg-${id}-wash);`,
+      ),
+    );
+  }
+
   blocks.push(
     rule(
       wsgTree,
+      ["  display: flex;", "  flex-direction: column;", "  min-width: 0;"].join("\n"),
+    ),
+    // Continuous rail: each segment owns its slice and the ±1px overlap hides
+    // the rounded caps between neighbours, so only the group's two ends show a
+    // rounded tip.
+    // The official sheet adds a 4px top margin between sibling sections; the
+    // rail has to run through, so grouped sections opt out of it.
+    rule(
+      wsgRail,
+      "  position: relative;\n  margin-top: 0;",
+    ),
+    rule(
+      `${wsgRail}::before`,
       [
-        "  display: flex;",
-        "  flex-direction: column;",
-        "  min-width: 0;",
+        "  content: \"\";",
+        "  position: absolute;",
+        "  z-index: 1;",
+        "  inset-block: -1px;",
+        "  inset-inline-start: 0;",
+        "  width: 2.5px;",
+        "  border-radius: 2px;",
+        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+        "  pointer-events: none;",
       ].join("\n"),
     ),
     rule(
       wsgHeader,
       [
+        "  position: relative;",
         "  display: flex;",
         "  align-items: center;",
-        "  gap: 6px;",
+        "  gap: 4px;",
         "  box-sizing: border-box;",
         "  min-height: 28px;",
-        "  padding: 0 8px 0 calc(var(--dsh-sidebar-row-padding, 8px) + var(--dsh-workspace-indent, 0px));",
+        "  margin: 6px 0 0;",
+        "  padding: 0 6px 0 8px;",
         "  border-radius: var(--dsw-radius-md);",
         "  color: var(--dsw-alias-label-tertiary);",
         "  font-size: 12px;",
@@ -464,8 +370,12 @@ export function buildSurfaceCss(): string {
       `${wsgHeader}:hover`,
       [
         "  color: var(--dsw-alias-label-secondary);",
-        "  background: var(--dsw-alias-interactive-bg-hover);",
+        "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
       ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader}:hover > .${WG_CLASS.actions},\n${wsgHeader}:focus-within > .${WG_CLASS.actions}`,
+      "  display: inline-flex;",
     ),
     rule(
       `${wsgHeader}:focus-visible`,
@@ -474,17 +384,19 @@ export function buildSurfaceCss(): string {
         "  outline-offset: -2px;",
       ].join("\n"),
     ),
+    // The chevron is a plugin-owned SVG that rotates between the two states.
     rule(
       `${wsgHeader} > .${WG_CLASS.arrow}`,
       [
         "  flex: none;",
-        "  width: 0;",
-        "  height: 0;",
-        "  border-top: 4px solid transparent;",
-        "  border-bottom: 4px solid transparent;",
-        "  border-left: 5px solid currentColor;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 14px;",
+        "  height: 14px;",
+        "  color: inherit;",
         "  transform: rotate(90deg);",
-        "  transition: transform .15s;",
+        "  transition: transform .18s ease;",
       ].join("\n"),
     ),
     rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"),
@@ -502,15 +414,13 @@ export function buildSurfaceCss(): string {
       `${wsgHeader} > .${WG_CLASS.count}`,
       [
         "  flex: none;",
-        "  min-width: 16px;",
-        "  padding: 0 5px;",
-        "  border-radius: 999px;",
-        "  background: var(--dsw-alias-bg-module-platform);",
+        "  min-width: 14px;",
         "  color: var(--dsw-alias-label-tertiary);",
         "  font-size: 11px;",
         "  line-height: 16px;",
-        "  text-align: center;",
+        "  font-weight: 500;",
         "  font-variant-numeric: tabular-nums;",
+        "  text-align: center;",
       ].join("\n"),
     ),
     rule(
@@ -519,13 +429,8 @@ export function buildSurfaceCss(): string {
         "  display: none;",
         "  flex: none;",
         "  align-items: center;",
-        "  gap: 2px;",
         "  margin-inline-start: auto;",
       ].join("\n"),
-    ),
-    rule(
-      `${wsgHeader}:hover > .${WG_CLASS.actions},\n${wsgHeader}:focus-within > .${WG_CLASS.actions}`,
-      "  display: inline-flex;",
     ),
     rule(
       `${wsgHeader} .${WG_CLASS.iconBtn}`,
@@ -534,7 +439,7 @@ export function buildSurfaceCss(): string {
         "  display: inline-flex;",
         "  align-items: center;",
         "  justify-content: center;",
-        "  width: 18px;",
+        "  width: 20px;",
         "  height: 18px;",
         "  padding: 0;",
         "  border: 0;",
@@ -543,6 +448,7 @@ export function buildSurfaceCss(): string {
         "  color: var(--dsw-alias-label-tertiary);",
         "  font: inherit;",
         "  font-size: 12px;",
+        "  letter-spacing: 1px;",
         "  line-height: 1;",
         "  cursor: pointer;",
       ].join("\n"),
@@ -551,45 +457,59 @@ export function buildSurfaceCss(): string {
       `${wsgHeader} .${WG_CLASS.iconBtn}:hover`,
       [
         "  color: var(--dsw-alias-label-primary);",
-        "  background: var(--dsw-alias-bg-module-platform);",
+        "  background: var(--dsw-alias-interactive-bg-hover);",
       ].join("\n"),
     ),
-    // The assign affordance stays invisible until the workspace row is hovered
-    // or focused, matching the official row actions instead of adding chrome.
     rule(
-      `${wsgRow} > .${WG_CLASS.assign}`,
+      `${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`,
+      "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;",
+    ),
+    rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"),
+    // Selected workspaces: the official soft fill plus a hairline edge, no badge.
+    rule(
+      `${wsgTree} > [data-rs-wsg-selected="true"] ${wsgRowDesc}`,
       [
-        "  display: none;",
-        "  flex: none;",
-        "  align-items: center;",
-        "  justify-content: center;",
-        "  width: 18px;",
-        "  height: 18px;",
-        "  padding: 0;",
-        "  border: 0;",
-        "  border-radius: var(--dsw-radius-xs);",
-        "  background: transparent;",
-        "  color: var(--dsw-alias-label-tertiary);",
-        "  font: inherit;",
-        "  font-size: 12px;",
-        "  line-height: 1;",
-        "  cursor: pointer;",
+        "  background: var(--dsw-alias-interactive-bg-hover);",
+        "  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);",
+        "  border-radius: var(--dsw-radius-sm);",
       ].join("\n"),
     ),
+    // Group end: breathing room plus a hairline, so groups read as blocks.
     rule(
-      `${wsgRow}:hover > .${WG_CLASS.assign},\n${wsgRow}:focus-within > .${WG_CLASS.assign}`,
-      "  display: inline-flex;",
+      `${wsgTree} > [data-rs-wsg-end="true"]`,
+      [
+        "  margin-bottom: 8px;",
+        "  padding-bottom: 4px;",
+        "  border-bottom: .5px solid var(--dsh-rs-divider, var(--dsw-alias-border-l2));",
+      ].join("\n"),
     ),
+    // Drop markers follow the official `workspaceDropBefore/After` line style.
     rule(
-      `${wsgRow} > .${WG_CLASS.assign}:hover`,
+      `${wsgTree} > [data-rs-wsg-drop="before"]::after,\n${wsgTree} > [data-rs-wsg-drop="after"]::after`,
+      [
+        "  content: \"\";",
+        "  position: absolute;",
+        "  z-index: 2;",
+        "  inset-inline: 0;",
+        "  height: 2px;",
+        "  border-radius: 1px;",
+        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+        "  pointer-events: none;",
+      ].join("\n"),
+    ),
+    rule(`${wsgTree} > [data-rs-wsg-drop="before"]::after`, "  top: -3px;"),
+    rule(`${wsgTree} > [data-rs-wsg-drop="after"]::after`, "  bottom: -3px;"),
+    rule(
+      `${wsgHeader}[data-rs-wsg-drop="into"]`,
       [
         "  color: var(--dsw-alias-label-primary);",
-        "  background: var(--dsw-alias-bg-module-platform);",
+        "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
+        "  box-shadow: inset 0 0 0 1px var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
       ].join("\n"),
     ),
-    rule(`${wsgScope} [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"),
+    // ── Floating panel: context menu and group card ────────────────────────
     rule(
-      `${wsgScope} [data-rs-wsg-popover="true"]`,
+      `.${WG_CLASS.panel}`,
       [
         "  position: fixed;",
         "  z-index: 2147483000;",
@@ -597,8 +517,6 @@ export function buildSurfaceCss(): string {
         "  display: flex;",
         "  flex-direction: column;",
         "  gap: 2px;",
-        "  min-width: 200px;",
-        "  max-width: 280px;",
         "  padding: 6px;",
         "  border: .5px solid var(--dsw-alias-border-l2);",
         "  border-radius: var(--dsw-radius-md);",
@@ -608,23 +526,40 @@ export function buildSurfaceCss(): string {
         "  font-size: 12px;",
         "  line-height: 18px;",
         "  color: var(--dsw-alias-label-primary);",
+        "  user-select: none;",
+      ].join("\n"),
+    ),
+    rule(`.${WG_CLASS.menu}`, "  min-width: 200px;\n  max-width: 260px;"),
+    rule(`.${WG_CLASS.card}`, "  width: 232px;\n  gap: 6px;\n  padding: 8px;"),
+    rule(
+      `.${WG_CLASS.cardTitle}`,
+      [
+        "  padding: 0 2px;",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font-size: 11px;",
+        "  line-height: 16px;",
+        "  font-weight: 600;",
       ].join("\n"),
     ),
     rule(
-      `.${WG_CLASS.popoverHead}`,
+      `.${WG_CLASS.label}`,
       [
-        "  padding: 4px 8px;",
+        "  margin-top: 4px;",
+        "  padding: 2px 8px;",
         "  color: var(--dsw-alias-label-tertiary);",
         "  font-size: 11px;",
-        "  overflow: hidden;",
-        "  text-overflow: ellipsis;",
-        "  white-space: nowrap;",
+        "  line-height: 16px;",
       ].join("\n"),
     ),
     rule(
       `.${WG_CLASS.item}`,
       [
         "  appearance: none;",
+        "  display: flex;",
+        "  align-items: center;",
+        "  gap: 6px;",
+        "  width: 100%;",
+        "  box-sizing: border-box;",
         "  padding: 5px 8px;",
         "  border: 0;",
         "  border-radius: var(--dsw-radius-xs);",
@@ -636,19 +571,96 @@ export function buildSurfaceCss(): string {
         "  text-align: start;",
         "  white-space: nowrap;",
         "  overflow: hidden;",
-        "  text-overflow: ellipsis;",
         "  cursor: pointer;",
       ].join("\n"),
     ),
-    rule(`.${WG_CLASS.item}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);"),
-    rule(`.${WG_CLASS.itemOn}`, "  color: var(--dsw-alias-state-business-primary);"),
+    rule(
+      `.${WG_CLASS.item}:hover`,
+      "  background: var(--dsw-alias-interactive-bg-hover);",
+    ),
+    rule(
+      `.${WG_CLASS.item}:focus-visible`,
+      "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;",
+    ),
     rule(`.${WG_CLASS.primary}`, "  font-weight: 600;"),
+    rule(`.${WG_CLASS.danger}`, "  color: var(--dsw-alias-state-error-primary);"),
+    rule(
+      `.${WG_CLASS.itemDot}`,
+      [
+        "  flex: none;",
+        "  width: 8px;",
+        "  height: 8px;",
+        "  border-radius: 999px;",
+        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.itemName}`,
+      "  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;",
+    ),
+    // Six 12px dots; the selected one carries the double ring.
+    rule(
+      `.${WG_CLASS.dots}`,
+      "  display: flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 2px;",
+    ),
+    rule(
+      `.${WG_CLASS.dotBtn}`,
+      [
+        "  appearance: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 22px;",
+        "  height: 22px;",
+        "  padding: 0;",
+        "  border: 0;",
+        "  border-radius: 999px;",
+        "  background: transparent;",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.dot}`,
+      [
+        "  width: 12px;",
+        "  height: 12px;",
+        "  border-radius: 999px;",
+        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+        "  transition: transform .12s ease;",
+      ].join("\n"),
+    ),
+    rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"),
+    rule(
+      `.${WG_CLASS.dotBtn}[data-rs-wsg-dot-on="true"]`,
+      [
+        "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1),",
+        "    0 0 0 3.5px var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.dotBtn}:focus-visible`,
+      "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 1px;",
+    ),
+    rule(
+      `.${WG_CLASS.actionsRow}`,
+      [
+        "  display: flex;",
+        "  justify-content: flex-end;",
+        "  gap: 4px;",
+        "  width: 100%;",
+        "  box-sizing: border-box;",
+        "  margin-top: 2px;",
+        "  padding-top: 6px;",
+        "  border-top: .5px solid var(--dsh-rs-divider, var(--dsw-alias-border-l2));",
+      ].join("\n"),
+    ),
+    rule(`.${WG_CLASS.actionsRow} > .${WG_CLASS.item}`, "  width: auto;\n  padding: 4px 10px;"),
     rule(
       `.${WG_CLASS.input}`,
       [
         "  box-sizing: border-box;",
         "  width: 100%;",
-        "  padding: 4px 8px;",
+        "  padding: 5px 8px;",
         "  border: .5px solid var(--dsw-alias-border-l2);",
         "  border-radius: var(--dsw-radius-xs);",
         "  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-base));",
@@ -659,7 +671,10 @@ export function buildSurfaceCss(): string {
         "  outline: none;",
       ].join("\n"),
     ),
-    rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"),
+    rule(
+      `.${WG_CLASS.input}:focus`,
+      "  border-color: var(--dsw-alias-state-business-primary);",
+    ),
   );
 
   return blocks.join("\n\n");

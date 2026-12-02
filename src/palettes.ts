@@ -24,6 +24,7 @@ import type {
   Settings,
   TokenMap,
 } from "./types.ts";
+import { ACCENT_IDS } from "./schema.ts";
 
 // ── Syntax highlighting ──────────────────────────────────────────────────────
 /**
@@ -648,6 +649,15 @@ export function buildTokenMap(settings: Settings): TokenMap {
   put("--dsh-rs-accent-wash", accent.light.wash, accent.dark.wash);
   put("--dsw-specific-bubble", accent.light.bubble, accent.dark.bubble);
   put("--dsw-specific-bubble-highlight", accent.light.bubbleHighlight, accent.dark.bubbleHighlight);
+
+  // Every accent is published for the left-sidebar group rail, independent of
+  // the selected accent: a group keeps its own colour while the page accent
+  // changes. `-wash` is the low-alpha plate the card and hover states use.
+  for (const id of ACCENT_IDS) {
+    const table = ACCENTS[id];
+    put(`--dsh-rs-wsg-${id}`, table.light.accent, table.dark.accent);
+    put(`--dsh-rs-wsg-${id}-wash`, table.light.wash, table.dark.wash);
+  }
 
   // `--shiki-*` variables are not DSH tokens, but they travel through the same
   // layer: the presenter writes them onto <body>, where shiki's inline lookups

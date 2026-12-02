@@ -28,7 +28,6 @@ export interface Settings {
   showModelProvider: boolean;
   stepAutoAccordion: boolean;
   showSystemPrompt: boolean;
-  workspaceSessionScroll: boolean;
   workspaceGroups: boolean;
   workspaceGroupsData: string;
   sidebarDirectSettings: boolean;
@@ -40,6 +39,8 @@ export interface Settings {
 export interface WorkspaceGroupDef {
   id: string;
   name: string;
+  /** Accent reused from `palettes.ts`; `blue` when omitted. */
+  color?: AccentId;
   workspaces: string[];
 }
 

@@ -188,7 +188,6 @@ export function createRuntime(overrides = {}, options = {}) {
     showModelProvider: true,
     stepAutoAccordion: true,
     showSystemPrompt: true,
-    workspaceSessionScroll: true,
     workspaceGroups: true,
     workspaceGroupsData: "",
     sidebarDirectSettings: true,
@@ -761,308 +760,6 @@ export function installHoverCardDom({
 }
 
 /**
- * Minimal DOM fixture for `installWorkspaceSessionAutoExpand()`.
- *
- * Models workspace groups (`[data-row-key^="workspace:"]` + direct
- * `[data-row-key^="session:"]` children) and `button[data-row-key^="overflow:"]`
- * nodes inside `document.body`, with event dispatch and a stub `MutationObserver`
- * driven via `notify()`.
- */
-export function installWorkspaceOverflowDom(initialButtons = []) {
-  const observers = [];
-
-  function matchesSelector(node, selector) {
-    if (node.nodeType !== 1) return false;
-    const key = node.getAttribute("data-row-key");
-    if (selector === 'button[data-row-key^="overflow:"]') {
-      return node.tagName === "BUTTON" && typeof key === "string" && key.startsWith("overflow:");
-    }
-    if (selector === 'button[data-row-key^="overflow:"][aria-expanded="false"]') {
-      return (
-        node.tagName === "BUTTON" &&
-        typeof key === "string" &&
-        key.startsWith("overflow:") &&
-        node.getAttribute("aria-expanded") === "false"
-      );
-    }
-    if (selector === '[data-row-key^="workspace:"]') {
-      return typeof key === "string" && key.startsWith("workspace:");
-    }
-    if (selector === '[data-row-key^="session:"]') {
-      return typeof key === "string" && key.startsWith("session:");
-    }
-    if (selector === "[data-rs-ws-rail]" || selector === '[data-rs-ws-rail="true"]') {
-      return node.getAttribute("data-rs-ws-rail") === "true";
-    }
-    if (selector === "[data-rs-ws-thumb]" || selector === '[data-rs-ws-thumb="true"]') {
-      return node.getAttribute("data-rs-ws-thumb") === "true";
-    }
-    if (selector === '[data-rs-ws-group="scrollable"]') {
-      return node.getAttribute("data-rs-ws-group") === "scrollable";
-    }
-    if (selector === "[data-rs-ws-header]" || selector === '[data-rs-ws-header="true"]') {
-      return node.getAttribute("data-rs-ws-header") === "true";
-    }
-    return false;
-  }
-
-  function createElement(tag) {
-    const listeners = new Map();
-    const el = {
-      nodeType: 1,
-      tagName: tag.toUpperCase(),
-      childNodes: [],
-      parentNode: null,
-      attributes: {},
-      style: {},
-      className: "",
-      scrollTop: 0,
-      scrollHeight: 0,
-      clientHeight: 0,
-      offsetTop: 0,
-      clickCount: 0,
-      onClick: null,
-    };
-    Object.defineProperty(el, "children", {
-      get: () => el.childNodes.filter((node) => node.nodeType === 1),
-    });
-    Object.defineProperty(el, "parentElement", {
-      get: () => (el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null),
-    });
-    el.appendChild = (node) => {
-      if (node.parentNode) node.parentNode.removeChild(node);
-      node.parentNode = el;
-      el.childNodes.push(node);
-      return node;
-    };
-    el.removeChild = (node) => {
-      const index = el.childNodes.indexOf(node);
-      if (index >= 0) el.childNodes.splice(index, 1);
-      node.parentNode = null;
-      return node;
-    };
-    el.remove = () => {
-      el.parentNode?.removeChild(el);
-    };
-    el.setAttribute = (name, value) => {
-      el.attributes[name] = String(value);
-    };
-    el.getAttribute = (name) => (name in el.attributes ? el.attributes[name] : null);
-    el.hasAttribute = (name) => name in el.attributes;
-    el.removeAttribute = (name) => {
-      delete el.attributes[name];
-    };
-    el.click = () => {
-      el.clickCount += 1;
-      if (typeof el.onClick === "function") el.onClick(el);
-    };
-    el.addEventListener = (type, fn) => {
-      let set = listeners.get(type);
-      if (!set) {
-        set = new Set();
-        listeners.set(type, set);
-      }
-      set.add(fn);
-    };
-    el.removeEventListener = (type, fn) => {
-      listeners.get(type)?.delete(fn);
-    };
-    el.dispatchEvent = (rawEvent) => {
-      const event = {
-        defaultPrevented: false,
-        propagationStopped: false,
-        target: el,
-        ...rawEvent,
-        preventDefault() {
-          this.defaultPrevented = true;
-        },
-        stopPropagation() {
-          this.propagationStopped = true;
-        },
-      };
-      let cursor = el;
-      while (cursor) {
-        const set = cursor._listeners?.get(event.type);
-        if (set) {
-          for (const fn of Array.from(set)) fn(event);
-        }
-        if (event.propagationStopped) break;
-        cursor = cursor.parentNode;
-      }
-      return event;
-    };
-    el._listeners = listeners;
-    el.getBoundingClientRect = () => ({
-      top: 0,
-      height: parseFloat(el.style.height) || 0,
-    });
-    const walk = (node, visit) => {
-      for (const child of node.childNodes) {
-        if (child.nodeType !== 1) continue;
-        visit(child);
-        walk(child, visit);
-      }
-    };
-    el.querySelectorAll = (selector) => {
-      const found = [];
-      walk(el, (node) => {
-        if (matchesSelector(node, selector)) found.push(node);
-      });
-      return found;
-    };
-    el.querySelector = (selector) => el.querySelectorAll(selector)[0] ?? null;
-    return el;
-  }
-
-  const body = createElement("body");
-  const documentElement = createElement("html");
-  const head = createElement("head");
-
-  const addButton = ({ rowKey, expanded = "false", onClick = null }) => {
-    const btn = createElement("button");
-    if (rowKey !== undefined) btn.setAttribute("data-row-key", rowKey);
-    if (expanded !== undefined) btn.setAttribute("aria-expanded", String(expanded));
-    btn.onClick = onClick;
-    body.appendChild(btn);
-    return btn;
-  };
-
-  const addWorkspaceGroup = ({
-    workspaceKey = "workspace:ws-1",
-    sessionCount = 0,
-    headerHeight = 34,
-    rowStep = 34,
-    parent = body,
-    wrapHoverCard = false,
-    groupClass = "",
-    useRects = false,
-    extraTopOffset = 0,
-  }) => {
-    const groupEl = createElement("div");
-    if (groupClass) groupEl.className = groupClass;
-
-    const header = createElement("div");
-    header.setAttribute("data-row-key", workspaceKey);
-    header.setAttribute("role", "treeitem");
-    let headerChild = header;
-    if (wrapHoverCard) {
-      const span = createElement("span");
-      span.className = "hoverCardTrigger";
-      span.offsetTop = 0;
-      header.offsetTop = 0;
-      span.appendChild(header);
-      headerChild = span;
-    } else {
-      header.offsetTop = 0;
-    }
-    groupEl.appendChild(headerChild);
-
-    const sessions = [];
-    const sessionChildren = [];
-    for (let i = 0; i < sessionCount; i += 1) {
-      const row = createElement("div");
-      row.setAttribute("data-row-key", `session:${workspaceKey}-${i + 1}`);
-      row.setAttribute("role", "treeitem");
-      const top = headerHeight + extraTopOffset + i * rowStep;
-      let child = row;
-      if (wrapHoverCard) {
-        const span = createElement("span");
-        span.className = "hoverCardTrigger";
-        // Real HoverCard.root has `position: relative`, so inner row.offsetTop is 0.
-        span.offsetTop = top;
-        row.offsetTop = 0;
-        span.appendChild(row);
-        child = span;
-      } else {
-        row.offsetTop = top;
-      }
-      if (useRects) {
-        const height = Math.max(1, rowStep - 2);
-        row.getBoundingClientRect = () => ({
-          top: 100 + top - groupEl.scrollTop,
-          height,
-        });
-        child.getBoundingClientRect = () => ({
-          top: 100 + top - groupEl.scrollTop,
-          height,
-        });
-      }
-      groupEl.appendChild(child);
-      sessions.push(row);
-      sessionChildren.push(child);
-    }
-
-    const totalHeight = headerHeight + extraTopOffset + sessionCount * rowStep;
-    groupEl.scrollHeight = totalHeight;
-    Object.defineProperty(groupEl, "clientHeight", {
-      configurable: true,
-      get: () => {
-        const parsed = parseFloat(groupEl.style.maxHeight);
-        return Number.isFinite(parsed) && parsed > 0 ? Math.min(totalHeight, parsed) : totalHeight;
-      },
-    });
-    if (useRects) {
-      groupEl.getBoundingClientRect = () => ({
-        top: 100,
-        height: groupEl.clientHeight,
-      });
-    }
-
-    parent.appendChild(groupEl);
-    return { groupEl, header, headerChild, sessions, sessionChildren };
-  };
-
-  const buttons = initialButtons.map(addButton);
-
-  const docListeners = new Map();
-  globalThis.document = {
-    documentElement,
-    body,
-    head,
-    createElement,
-    querySelectorAll: (selector) => body.querySelectorAll(selector),
-    querySelector: (selector) => body.querySelector(selector),
-    addEventListener: (type, fn) => {
-      let set = docListeners.get(type);
-      if (!set) {
-        set = new Set();
-        docListeners.set(type, set);
-      }
-      set.add(fn);
-    },
-    removeEventListener: (type, fn) => {
-      docListeners.get(type)?.delete(fn);
-    },
-  };
-  globalThis.MutationObserver = class MutationObserver {
-    constructor(callback) {
-      this.callback = callback;
-      this.disconnected = false;
-      this.observed = null;
-      observers.push(this);
-    }
-    observe(target, options) {
-      this.observed = { target, options };
-    }
-    disconnect() {
-      this.disconnected = true;
-    }
-  };
-
-  return {
-    body,
-    buttons,
-    observers,
-    addButton,
-    addWorkspaceGroup,
-    createElement,
-    notify: (records = []) => {
-      for (const observer of observers) if (!observer.disconnected) observer.callback(records);
-    },
-  };
-}
-
-/**
  * Minimal DOM fixture for `installWorkspaceGroups()`.
  *
  * Models the official sidebar: one `[role="tree"]` whose direct children are
@@ -1070,7 +767,7 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
  * sessions and an optional nested `role="group"` with a child workspace), plus
  * a flat list and a search tree that the controller must ignore. The fake body
  * dispatches events up the parent chain and a stub `MutationObserver` is driven
- * via `notify()`, mirroring `installWorkspaceOverflowDom()`.
+ * via `notify()`.
  */
 export function installWorkspaceGroupsDom(spec = {}) {
   const observers = [];
@@ -1087,20 +784,29 @@ export function installWorkspaceGroupsDom(spec = {}) {
 
   function matchesSingle(node, selector) {
     if (selector === "") return false;
+    // Simple compound selectors only: `tag`, `.class` and `[attr(^|$|*)?=value]`
+    // in any order. Anything else (descendant combinators, pseudo classes)
+    // reads as "no match", which is what the fixtures rely on.
+    const tokenRe =
+      /^(?:([a-zA-Z][a-zA-Z0-9-]*)|(\.(?:[a-zA-Z0-9_-]+))|\[([a-zA-Z0-9-]+)(?:([\^$*]?)=("[^"]*"|'[^']*'|[^\]\s]+))?\])/;
     let rest = selector;
-    const tag = /^[a-zA-Z][a-zA-Z0-9-]*/.exec(rest);
-    if (tag) {
-      if (node.tagName !== tag[0].toUpperCase()) return false;
-      rest = rest.slice(tag[0].length);
-    }
-    const attrRe = /\[([a-zA-Z0-9-]+)(?:([\^$*]?)=("[^"]*"|'[^']*'|[^\]\s]+))?\]/g;
-    let consumed = 0;
-    let match;
-    while ((match = attrRe.exec(rest)) !== null) {
-      consumed += match[0].length;
-      const name = match[1];
-      const operator = match[2];
-      const rawValue = match[3] ?? "";
+    while (rest.length > 0) {
+      const match = tokenRe.exec(rest);
+      if (!match) return false;
+      rest = rest.slice(match[0].length);
+      if (match[1] !== undefined) {
+        if (node.tagName !== match[1].toUpperCase()) return false;
+        continue;
+      }
+      if (match[2] !== undefined) {
+        const wanted = match[2].slice(1);
+        const classes = String(node.className ?? "").split(/\s+/);
+        if (!classes.includes(wanted)) return false;
+        continue;
+      }
+      const name = match[3];
+      const operator = match[4];
+      const rawValue = match[5] ?? "";
       const expected = /^["']/.test(rawValue) ? rawValue.slice(1, -1) : rawValue;
       const actual = node.getAttribute(name);
       if (actual === null || actual === undefined) return false;
@@ -1110,7 +816,7 @@ export function installWorkspaceGroupsDom(spec = {}) {
       if (operator === "*" && !actual.includes(expected)) return false;
       if (operator === "" && actual !== expected) return false;
     }
-    return consumed === rest.length;
+    return true;
   }
 
   function createElement(tag) {
@@ -1321,6 +1027,9 @@ export function installWorkspaceGroupsDom(spec = {}) {
     body,
     head,
     createElement,
+    // SVG elements only need `setAttribute`/`appendChild` here, so the fake
+    // namespace-aware factory is the same element with an uppercase tagName.
+    createElementNS: (_namespace, tag) => createElement(tag),
     get activeElement() {
       return activeElement;
     },

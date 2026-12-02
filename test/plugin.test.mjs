@@ -19,14 +19,12 @@ import {
   installSidebarNavDom,
   installStepAccordionDom,
   installWorkspaceGroupsDom,
-  installWorkspaceOverflowDom,
   loadClient,
   materialize,
   renderSlot,
 } from "./harness.mjs";
 import { installSubagentHoverModels } from "../src/hover-models.ts";
 import { installStepAutoAccordion } from "../src/step-accordion.ts";
-import { installWorkspaceSessionAutoExpand } from "../src/workspace-scroll.ts";
 import { installWorkspaceGroups } from "../src/workspace-groups.ts";
 import {
   installSidebarPanelHider,
@@ -136,12 +134,12 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has seventeen fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 17);
+test("fine-tune page has sixteen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 16);
   const { html } = renderSlot(boot(), "settings.section");
   // `workspaceGroupsData` is controller-owned state, not a settings row.
   const rendered = FIELD_NAMES.filter((field) => field !== "workspaceGroupsData");
-  assert.equal(rendered.length, 16);
+  assert.equal(rendered.length, 15, "every field except the controller-owned blob has a row");
   for (const field of rendered) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
   const reading = html.indexOf(">group.reading<");
@@ -182,7 +180,6 @@ test("defaults publish mist/soft, bubbles, input depth and reasoning", () => {
   assert.equal(tokens["--dsh-rs-accent-wash"].light, "#F0F4FD");
   assert.equal(runtime.attributes.get("data-rs-reasoning-scroll"), "medium");
   assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
-  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
   assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
 });
 
@@ -191,6 +188,29 @@ test("neutral accent turns structure grey and drops the blue", () => {
   assert.equal(neutral["--dsh-rs-accent"].light, "#6B7280");
   assert.equal(neutral["--dsw-specific-bubble"].light, "#F2F3F5");
   assert.notEqual(neutral["--dsh-rs-accent"].light, lastTokens(boot({ accent: "blue" }))["--dsh-rs-accent"].light);
+});
+
+test("workspace group rails reuse the six accents and no longer inject a row button", () => {
+  const tokens = lastTokens(boot());
+  for (const id of ACCENT_IDS) {
+    assert.ok(tokens[`--dsh-rs-wsg-${id}`], `missing ${id} rail token`);
+    assert.ok(tokens[`--dsh-rs-wsg-${id}-wash`], `missing ${id} wash token`);
+  }
+  assert.equal(tokens["--dsh-rs-wsg-teal"].light, "#146F76");
+  assert.equal(tokens["--dsh-rs-wsg-teal"].dark, "#5FC7C0");
+  // Group colour is group data, not chrome: a neutral page accent keeps them.
+  assert.deepEqual(lastTokens(boot({ accent: "neutral" }))["--dsh-rs-wsg-blue"], tokens["--dsh-rs-wsg-blue"]);
+
+  const css = boot().styles[0].textContent;
+  for (const id of ACCENT_IDS) {
+    assert.match(css, new RegExp(`html\\[data-rs-workspace-groups="on"\\] \\[data-rs-wsg-color="${id}"\\]`));
+    assert.match(css, new RegExp(`--dsh-rs-wsg-bar: var\\(--dsh-rs-wsg-${id}\\)`));
+  }
+  // The rail is a 2.5px pseudo-element on the leading edge — no indent.
+  assert.match(css, /\[data-rs-wsg-color\]::before \{\s*content: "";\s*position: absolute;[\s\S]{0,260}width: 2\.5px;/);
+  assert.match(css, /\[data-rs-wsg-end="true"\] \{[\s\S]{0,120}border-bottom: \.5px solid var\(--dsh-rs-divider/);
+  assert.ok(!css.includes("rs-wsg-assign"), "the workspace row no longer gets an injected button");
+  assert.ok(!css.includes("rs-wsg-popover"), "the old popover stylesheet is gone");
 });
 
 test("input surfaces sit one step above the page base", () => {
@@ -309,13 +329,11 @@ test("refused and failed writes revert to the accepted state", async () => {
 test("teardown removes stylesheet, scroll attributes and listeners", () => {
   const runtime = boot();
   assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
-  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
   assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.styles.length, 0);
   assert.ok(!runtime.attributes.has("data-rs-reasoning-scroll"));
   assert.ok(!runtime.attributes.has("data-rs-composer-height"));
-  assert.ok(!runtime.attributes.has("data-rs-ws-scroll"));
   assert.ok(!runtime.attributes.has("data-rs-hide-new-session"));
   assert.equal(runtime.slots["settings.launcher"], undefined);
   assert.equal(runtime.slots["sidebar.session.action"], undefined);
@@ -1035,691 +1053,6 @@ test("sidebar settings tab: orders sections, switches active section and forward
   factoryCalls.at(-1).props.close();
   assert.equal(closedCount, 1);
   mounted.unmount();
-});
-
-// ── Workspace session left-side scroll ──────────────────────────────────────
-test("workspaceSessionScroll toggles data-rs-ws-scroll attribute and clears on teardown", async () => {
-  const runtime = boot();
-  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
-
-  const { face } = renderSlot(runtime, "settings.section");
-  face.choose("workspaceSessionScroll", false);
-  await tick();
-  assert.equal(runtime.settings.workspaceSessionScroll, false);
-  assert.ok(!runtime.attributes.has("data-rs-ws-scroll"));
-
-  face.choose("workspaceSessionScroll", true);
-  await tick();
-  assert.equal(runtime.settings.workspaceSessionScroll, true);
-  assert.equal(runtime.attributes.get("data-rs-ws-scroll"), "on");
-
-  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.ok(!runtime.attributes.has("data-rs-ws-scroll"));
-
-  // Booting with workspaceSessionScroll disabled must not set the attribute.
-  const disabledRuntime = boot({ workspaceSessionScroll: false });
-  assert.ok(!disabledRuntime.attributes.has("data-rs-ws-scroll"));
-});
-
-test("workspace session scroll CSS uses stable data attributes, overflow-y hidden, sticky header and left-gutter rail", () => {
-  const css = boot().styles[0].textContent;
-  assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
-  assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
-  assert.ok(!css.includes("_groupSection_"), "must not depend on CSS Module hash class _groupSection_");
-  assert.ok(!css.includes("direction: rtl"), "must not use direction: rtl workaround");
-
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] button\[data-row-key\^="overflow:"\]:not\(\[data-rs-ws-overflow-visible="true"\]\) \{\s*display: none !important;/,
-  );
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] \{[\s\S]{0,200}position: relative;[\s\S]{0,200}overflow-x: hidden;[\s\S]{0,200}overflow-y: hidden;/,
-  );
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \[data-rs-ws-header="true"\] \{[\s\S]{0,240}position: sticky;[\s\S]{0,240}top: 0;[\s\S]{0,240}z-index: 3;[\s\S]{0,240}display: block;/,
-  );
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \[data-row-key\^="session:"\],\nhtml\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > :not\(\[data-rs-ws-group\]\):not\(\[role="group"\]\) > \[data-row-key\^="session:"\] \{[\s\S]{0,240}margin-inline-start: calc\(var\(--dsh-workspace-indent, 0px\) \+ 16px\);[\s\S]{0,240}padding-inline-start: 4px;/,
-  );
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail \{[\s\S]{0,300}left: calc\(var\(--dsh-workspace-indent, 0px\) \+ 4px\);[\s\S]{0,300}width: 14px;[\s\S]{0,300}cursor: default;[\s\S]{0,300}background: transparent !important;/,
-  );
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail::before \{[\s\S]{0,300}left: 9px;[\s\S]{0,300}width: 2px;[\s\S]{0,300}opacity: 0;/,
-  );
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\] > \.rs-ws-rail > \.rs-ws-thumb \{[\s\S]{0,300}left: 9px;[\s\S]{0,300}width: 2px;[\s\S]{0,300}opacity: 0;/,
-  );
-  assert.match(
-    css,
-    /\.rs-ws-rail\[data-rs-ws-active="true"\] > \.rs-ws-thumb[\s\S]{0,200}opacity: 1;/,
-  );
-  assert.match(
-    css,
-    /html\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\]:hover > \.rs-ws-rail::before,\nhtml\[data-rs-ws-scroll="on"\] \[data-rs-ws-group="scrollable"\]:hover > \.rs-ws-rail > \.rs-ws-thumb \{\s*opacity: 0\.45;/,
-  );
-  assert.match(
-    css,
-    /\.rs-ws-rail\[data-rs-ws-proximity="true"\]::before/,
-  );
-  assert.match(
-    css,
-    /\.rs-ws-rail\[data-rs-ws-proximity="true"\] > \.rs-ws-thumb/,
-  );
-  assert.match(
-    css,
-    /\.rs-ws-rail:hover::before,[\s\S]{0,200}\.rs-ws-rail\[data-rs-ws-proximity="true"\]::before,[\s\S]{0,200}\.rs-ws-rail\[data-rs-ws-dragging="true"\]::before,[\s\S]{0,200}\.rs-ws-rail:hover > \.rs-ws-thumb,[\s\S]{0,200}\.rs-ws-rail\[data-rs-ws-proximity="true"\] > \.rs-ws-thumb,[\s\S]{0,200}\.rs-ws-rail\[data-rs-ws-dragging="true"\] > \.rs-ws-thumb \{\s*left: 8\.5px;\s*width: 3px;/,
-  );
-  assert.match(
-    css,
-    /\.rs-ws-rail:hover > \.rs-ws-thumb \{\s*cursor: grab;/,
-  );
-  assert.match(
-    css,
-    /\.rs-ws-rail\[data-rs-ws-dragging="true"\] > \.rs-ws-thumb \{\s*cursor: grabbing;[\s\S]{0,200}background:/,
-  );
-  assert.doesNotMatch(
-    css,
-    /\.rs-ws-rail:hover,\s*[\s\S]{0,80}\.rs-ws-rail\[data-rs-ws-dragging="true"\]\s*\{\s*background:/,
-  );
-});
-
-test("workspace session auto-expand clicks collapsed overflow buttons until expanded and ignores expanded ones", async () => {
-  let remaining = 3;
-  const dom = installWorkspaceOverflowDom([
-    {
-      rowKey: "overflow:ws-1",
-      expanded: "false",
-      onClick(btn) {
-        remaining -= 1;
-        if (remaining <= 0) {
-          btn.setAttribute("aria-expanded", "true");
-        }
-      },
-    },
-    { rowKey: "overflow:ws-2", expanded: "true" },
-    { rowKey: "session:normal-row", expanded: "false" },
-  ]);
-
-  const [collapsedBtn, expandedBtn, normalBtn] = dom.buttons;
-  const dispose = installWorkspaceSessionAutoExpand();
-
-  // Initial pass clicks once; button still has remaining=2 and aria-expanded="false".
-  assert.equal(collapsedBtn.clickCount, 1);
-  assert.equal(expandedBtn.clickCount, 0);
-  assert.equal(normalBtn.clickCount, 0);
-
-  // Subsequent DOM updates click until aria-expanded becomes "true".
-  dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
-  await Promise.resolve();
-  assert.equal(collapsedBtn.clickCount, 2);
-
-  dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
-  await Promise.resolve();
-  assert.equal(collapsedBtn.clickCount, 3);
-  assert.equal(collapsedBtn.getAttribute("aria-expanded"), "true");
-
-  // Once expanded, further mutations do not click it again.
-  dom.notify([{ type: "attributes", target: collapsedBtn, attributeName: "aria-expanded" }]);
-  await Promise.resolve();
-  assert.equal(collapsedBtn.clickCount, 3);
-  assert.equal(expandedBtn.clickCount, 0);
-  assert.equal(normalBtn.clickCount, 0);
-
-  dispose();
-});
-
-test("workspace session auto-expand enforces per-group click cap and stops after dispose", async () => {
-  const dom = installWorkspaceOverflowDom([
-    { rowKey: "overflow:stuck", expanded: "false" },
-  ]);
-  const [stuckBtn] = dom.buttons;
-  const dispose = installWorkspaceSessionAutoExpand();
-
-  // Drive far more than MAX_CLICKS_PER_GROUP (30) mutations; clicks must cap at 30.
-  for (let i = 0; i < 45; i += 1) {
-    dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
-    await Promise.resolve();
-  }
-  assert.equal(stuckBtn.clickCount, 30, "per-group click cap must prevent infinite loops");
-
-  // Once the button expands and later collapses again, the counter resets.
-  stuckBtn.setAttribute("aria-expanded", "true");
-  dom.notify([{ type: "attributes", target: stuckBtn, attributeName: "aria-expanded" }]);
-  await Promise.resolve();
-
-  stuckBtn.setAttribute("aria-expanded", "false");
-  dom.notify([{ type: "attributes", target: stuckBtn, attributeName: "aria-expanded" }]);
-  await Promise.resolve();
-  assert.equal(stuckBtn.clickCount, 31, "counter must reset after the group expands");
-
-  // Pending microtask and later mutations are ignored after dispose().
-  dom.notify([{ type: "attributes", target: stuckBtn, attributeName: "aria-expanded" }]);
-  dispose();
-  await Promise.resolve();
-  assert.equal(stuckBtn.clickCount, 31);
-
-  dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
-  await Promise.resolve();
-  assert.equal(stuckBtn.clickCount, 31);
-  assert.equal(dom.observers[0].disconnected, true);
-});
-
-test("workspace overflow escape hatch appears at the click cap and clears on expand and dispose", async () => {
-  const dom = installWorkspaceOverflowDom([{ rowKey: "overflow:escape", expanded: "false" }]);
-  const [btn] = dom.buttons;
-  const dispose = installWorkspaceSessionAutoExpand();
-
-  const drive = async (rounds) => {
-    for (let i = 0; i < rounds; i += 1) {
-      dom.notify([{ type: "childList", target: dom.body, addedNodes: [], removedNodes: [] }]);
-      await Promise.resolve();
-    }
-  };
-
-  // Under the cap the button stays auto-hidden: no escape-hatch mark yet.
-  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), null);
-
-  // Reaching MAX_CLICKS_PER_GROUP while still collapsed must expose the button.
-  await drive(35);
-  assert.equal(btn.clickCount, 30, "per-group click cap must still hold");
-  assert.equal(
-    btn.getAttribute("data-rs-ws-overflow-visible"),
-    "true",
-    "a still-collapsed capped button must get the manual escape hatch",
-  );
-
-  // Expanding the group removes the mark again.
-  btn.setAttribute("aria-expanded", "true");
-  dom.notify([{ type: "attributes", target: btn, attributeName: "aria-expanded" }]);
-  await Promise.resolve();
-  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), null);
-
-  // Collapse again, hit the cap again, then verify dispose() clears the mark.
-  btn.setAttribute("aria-expanded", "false");
-  dom.notify([{ type: "attributes", target: btn, attributeName: "aria-expanded" }]);
-  await Promise.resolve();
-  await drive(35);
-  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), "true");
-
-  dispose();
-  assert.equal(btn.getAttribute("data-rs-ws-overflow-visible"), null, "dispose() must clear escape-hatch marks");
-});
-
-test("workspace left-gutter rail only mounts for groups with > 8 sessions and leaves <= 8 untouched", () => {
-  const dom = installWorkspaceOverflowDom();
-  const small = dom.addWorkspaceGroup({ workspaceKey: "workspace:small", sessionCount: 8 });
-  const large = dom.addWorkspaceGroup({ workspaceKey: "workspace:large", sessionCount: 10 });
-
-  const dispose = installWorkspaceSessionAutoExpand();
-
-  // <= 8 sessions: completely untouched.
-  assert.equal(small.groupEl.getAttribute("data-rs-ws-group"), null);
-  assert.equal(small.groupEl.style.maxHeight, undefined);
-  assert.equal(small.groupEl.querySelector("[data-rs-ws-rail]"), null);
-
-  // > 8 sessions: marked scrollable, capped to header (34) + 8 * 34 = 306px, rail below header.
-  assert.equal(large.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
-  assert.equal(large.groupEl.style.maxHeight, "306px");
-  const rail = large.groupEl.querySelector("[data-rs-ws-rail]");
-  const thumb = large.groupEl.querySelector("[data-rs-ws-thumb]");
-  assert.ok(rail, "left-gutter rail must mount on groups with > 8 sessions");
-  assert.ok(thumb, "rail must contain a thumb element");
-  assert.equal(rail.style.top, "40px", "rail must start below the workspace header row with 6px top inset");
-  assert.equal(rail.style.height, "260px", "rail height must be visible session rows minus 12px vertical inset");
-  assert.equal(thumb.style.transform, "translateY(0px)");
-
-  dispose();
-});
-
-test("workspace left-gutter rail captures wheel only on rail, never on session rows, and cleans up on dispose", () => {
-  const dom = installWorkspaceOverflowDom();
-  const { groupEl, sessions } = dom.addWorkspaceGroup({ workspaceKey: "workspace:many", sessionCount: 12 });
-  let outerWheelCount = 0;
-  dom.body.addEventListener("wheel", () => {
-    outerWheelCount += 1;
-  });
-
-  const dispose = installWorkspaceSessionAutoExpand();
-  const rail = groupEl.querySelector("[data-rs-ws-rail]");
-  const thumb = groupEl.querySelector("[data-rs-ws-thumb]");
-  assert.ok(rail && thumb);
-
-  // Wheel over a session row must NOT be intercepted and must bubble to the outer sidebar.
-  const rowEvent = sessions[0].dispatchEvent({ type: "wheel", deltaY: 68 });
-  assert.equal(rowEvent.defaultPrevented, false, "wheel on session row must not be prevented");
-  assert.equal(groupEl.scrollTop, 0, "wheel on session row must not scroll workspace group");
-  assert.equal(outerWheelCount, 1, "wheel on session row must reach outer sidebar");
-
-  // Wheel over the left-gutter rail must preventDefault, stopPropagation, mark active, and scroll the group.
-  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
-  const railEvent = rail.dispatchEvent({ type: "wheel", deltaY: 85 });
-  assert.equal(railEvent.defaultPrevented, true, "wheel on rail must call preventDefault()");
-  assert.equal(railEvent.propagationStopped, true, "wheel on rail must stopPropagation()");
-  assert.equal(groupEl.scrollTop, 85);
-  assert.equal(outerWheelCount, 1, "wheel on rail must not bubble to outer sidebar");
-  assert.equal(rail.getAttribute("data-rs-ws-active"), "true", "wheel on rail must activate fade-in state");
-  assert.equal(rail.style.top, "125px", "rail top must track sessionsTop + scrollTop + 6px inset");
-  assert.notEqual(thumb.style.transform, "translateY(0px)", "thumb transform must advance with scrollTop");
-
-  // Disposing must remove rail, clear data-rs-ws-active/group and maxHeight, and reset scrollTop.
-  dispose();
-  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
-  assert.equal(groupEl.querySelector("[data-rs-ws-rail]"), null);
-  assert.equal(groupEl.getAttribute("data-rs-ws-group"), null);
-  assert.equal(groupEl.style.maxHeight, "");
-  assert.equal(groupEl.scrollTop, 0);
-});
-
-test("workspace left-gutter proximity band (0..44px) toggles data-rs-ws-proximity on the rail", () => {
-  const dom = installWorkspaceOverflowDom();
-  const { groupEl } = dom.addWorkspaceGroup({ workspaceKey: "workspace:proximity", sessionCount: 12 });
-  const dispose = installWorkspaceSessionAutoExpand();
-  const rail = groupEl.querySelector("[data-rs-ws-rail]");
-  assert.ok(rail);
-
-  // Group starts at x=200; the 14px rail covers 204..218, sessions span 134..400.
-  groupEl.getBoundingClientRect = () => ({ top: 100, left: 200, width: 300, height: 306, bottom: 406 });
-  rail.getBoundingClientRect = () => ({ top: 140, left: 204, width: 14, height: 260, bottom: 400 });
-
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null);
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 202, clientY: 200 });
-  assert.equal(
-    rail.getAttribute("data-rs-ws-proximity"),
-    "true",
-    "pointermove in 0..4px (left of shifted rail) must anchor to groupLeft and wake the rail",
-  );
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 214, clientY: 200 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), "true", "pointermove inside 0..44px must wake the rail");
-
-  // The band is inclusive at 44px from groupLeft and stops immediately after it.
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 244, clientY: 200 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), "true", "dx=44 must stay inside the proximity band");
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 245, clientY: 200 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "dx=45 must clear proximity");
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 214, clientY: 200 });
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 199, clientY: 200 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "left of the gutter must clear proximity");
-
-  // The sticky workspace header row (above the rail) never wakes the rail.
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 214, clientY: 200 });
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 214, clientY: 120 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "header row Y must not wake proximity");
-
-  // Missing/non-numeric coordinates are not a hit.
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 214, clientY: 200 });
-  groupEl.dispatchEvent({ type: "pointermove", clientX: Number.NaN, clientY: 200 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "NaN clientX must not wake proximity");
-
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 214, clientY: 200 });
-  groupEl.dispatchEvent({ type: "pointerleave" });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "pointerleave must clear proximity");
-
-  // Indent shifts gutterLeft by --dsh-workspace-indent even without a laid-out rail.
-  const previousGetComputedStyle = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = () => ({
-    getPropertyValue: (name) => (name === "--dsh-workspace-indent" ? "18px" : ""),
-  });
-  rail.getBoundingClientRect = () => ({ top: 0, left: 0, width: 0, height: 0, bottom: 0 });
-  try {
-    groupEl.dispatchEvent({ type: "pointermove", clientX: 226, clientY: 200 });
-    assert.equal(
-      rail.getAttribute("data-rs-ws-proximity"),
-      "true",
-      "must anchor to groupRect.left + parsed indent (200 + 18 = 218, dx = 8)",
-    );
-    groupEl.dispatchEvent({ type: "pointermove", clientX: 262, clientY: 200 });
-    assert.equal(rail.getAttribute("data-rs-ws-proximity"), "true", "fallback band must include gutterLeft + 44");
-    groupEl.dispatchEvent({ type: "pointermove", clientX: 263, clientY: 200 });
-    assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "fallback band must end at gutterLeft + 44");
-  } finally {
-    if (previousGetComputedStyle === undefined) delete globalThis.getComputedStyle;
-    else globalThis.getComputedStyle = previousGetComputedStyle;
-  }
-
-  dispose();
-});
-
-test("workspace left-gutter wheel channel scrolls in 18..44px and leaves >44px and header rows to the outer sidebar", () => {
-  const dom = installWorkspaceOverflowDom();
-  const { groupEl, sessions } = dom.addWorkspaceGroup({ workspaceKey: "workspace:wheel-band", sessionCount: 12 });
-  let outerWheelCount = 0;
-  dom.body.addEventListener("wheel", () => {
-    outerWheelCount += 1;
-  });
-
-  const dispose = installWorkspaceSessionAutoExpand();
-  const rail = groupEl.querySelector("[data-rs-ws-rail]");
-  assert.ok(rail);
-  groupEl.getBoundingClientRect = () => ({ top: 100, left: 200, width: 300, height: 306, bottom: 406 });
-  rail.getBoundingClientRect = () => ({ top: 140, left: 204, width: 14, height: 260, bottom: 400 });
-
-  // x = gutterLeft + 31 sits outside the shifted rail (204..218) and centered on the status dot inside 0..44px.
-  const bandEvent = sessions[0].dispatchEvent({ type: "wheel", deltaY: 85, clientX: 231, clientY: 200 });
-  assert.equal(bandEvent.defaultPrevented, true, "wheel in 18..44px must call preventDefault()");
-  assert.equal(bandEvent.propagationStopped, true, "wheel in 18..44px must stopPropagation()");
-  assert.equal(groupEl.scrollTop, 85, "wheel in 18..44px must scroll the workspace group");
-  assert.equal(outerWheelCount, 0, "wheel in 18..44px must not reach the outer sidebar");
-  assert.equal(rail.getAttribute("data-rs-ws-active"), "true", "wheel in the band must mark the rail active");
-
-  // x = gutterLeft + 19 is the shifted visible session bubble left edge, still in the wheel band.
-  const clickStripEvent = sessions[1].dispatchEvent({ type: "wheel", deltaY: 10, clientX: 219, clientY: 200 });
-  assert.equal(clickStripEvent.defaultPrevented, true);
-  assert.equal(groupEl.scrollTop, 95, "wheel at +19px must still scroll the workspace");
-
-  // x = gutterLeft + 44 is the inclusive outer boundary of the wheel band.
-  const edgeEvent = sessions[1].dispatchEvent({ type: "wheel", deltaY: 5, clientX: 244, clientY: 200 });
-  assert.equal(edgeEvent.defaultPrevented, true);
-  assert.equal(groupEl.scrollTop, 100, "wheel at +44px must still scroll the workspace");
-
-  // x = gutterLeft + 60 over a session title keeps bubbling to the outer sidebar.
-  const titleEvent = sessions[2].dispatchEvent({ type: "wheel", deltaY: 68, clientX: 260, clientY: 200 });
-  assert.equal(titleEvent.defaultPrevented, false, "wheel on session titles must not be prevented");
-  assert.equal(titleEvent.propagationStopped, false, "wheel on session titles must bubble");
-  assert.equal(groupEl.scrollTop, 100, "wheel on session titles must not scroll the workspace group");
-  assert.equal(outerWheelCount, 1, "wheel on session titles must reach the outer sidebar");
-
-  // Same gutter X but on the sticky header row (above the rail) bubbles unchanged.
-  const headerEvent = groupEl.dispatchEvent({ type: "wheel", deltaY: 68, clientX: 214, clientY: 120 });
-  assert.equal(headerEvent.defaultPrevented, false, "wheel on the header row must not be prevented");
-  assert.equal(groupEl.scrollTop, 100);
-  assert.equal(outerWheelCount, 2, "wheel on the header row must reach the outer sidebar");
-
-  // An already-prevented wheel is never hijacked.
-  sessions[3].dispatchEvent({ type: "wheel", deltaY: 68, clientX: 214, clientY: 200, defaultPrevented: true });
-  assert.equal(groupEl.scrollTop, 100, "an already-prevented wheel must not scroll the workspace");
-  assert.equal(outerWheelCount, 3);
-
-  dispose();
-  const afterDispose = groupEl.dispatchEvent({ type: "wheel", deltaY: 50, clientX: 214, clientY: 200 });
-  assert.equal(afterDispose.defaultPrevented, false, "dispose() must remove the group wheel listener");
-  assert.equal(groupEl.scrollTop, 0);
-});
-
-test("workspace proximity state and group listeners are fully removed on dispose", () => {
-  const dom = installWorkspaceOverflowDom();
-  const { groupEl } = dom.addWorkspaceGroup({ workspaceKey: "workspace:proximity-cleanup", sessionCount: 10 });
-  const dispose = installWorkspaceSessionAutoExpand();
-  const rail = groupEl.querySelector("[data-rs-ws-rail]");
-  assert.ok(rail);
-
-  groupEl.getBoundingClientRect = () => ({ top: 100, left: 200, width: 300, height: 306, bottom: 406 });
-  rail.getBoundingClientRect = () => ({ top: 140, left: 204, width: 14, height: 260, bottom: 400 });
-
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 210, clientY: 200 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), "true");
-
-  dispose();
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "dispose() must clear data-rs-ws-proximity");
-  assert.equal(groupEl.querySelector("[data-rs-ws-rail]"), null);
-
-  groupEl.dispatchEvent({ type: "pointermove", clientX: 210, clientY: 200 });
-  assert.equal(rail.getAttribute("data-rs-ws-proximity"), null, "dispose() must remove the pointermove listener");
-  const wheelEvent = groupEl.dispatchEvent({ type: "wheel", deltaY: 40, clientX: 210, clientY: 200 });
-  assert.equal(wheelEvent.defaultPrevented, false, "dispose() must remove the group wheel listener");
-  assert.equal(groupEl.scrollTop, 0);
-});
-
-test("workspace left-gutter rail clears data-rs-ws-active after 700ms timeout and cancels timer on dispose", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const dom = installWorkspaceOverflowDom();
-  const { groupEl } = dom.addWorkspaceGroup({ workspaceKey: "workspace:timer", sessionCount: 10 });
-  const dispose = installWorkspaceSessionAutoExpand();
-  const rail = groupEl.querySelector("[data-rs-ws-rail]");
-  assert.ok(rail);
-
-  rail.dispatchEvent({ type: "wheel", deltaY: 50 });
-  assert.equal(rail.getAttribute("data-rs-ws-active"), "true");
-
-  t.mock.timers.tick(699);
-  assert.equal(rail.getAttribute("data-rs-ws-active"), "true");
-
-  t.mock.timers.tick(1);
-  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
-
-  // Trigger wheel again and dispose immediately before 700ms elapses.
-  rail.dispatchEvent({ type: "wheel", deltaY: 50 });
-  assert.equal(rail.getAttribute("data-rs-ws-active"), "true");
-  dispose();
-  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
-  t.mock.timers.tick(700);
-  assert.equal(rail.getAttribute("data-rs-ws-active"), null);
-});
-
-test("workspace left-gutter rail handles HoverCard span wrappers, nested role=group, and getBoundingClientRect layout", () => {
-  const dom = installWorkspaceOverflowDom();
-  const tree = dom.createElement("div");
-  tree.setAttribute("role", "tree");
-  dom.body.appendChild(tree);
-
-  // Parent workspace: 3 direct sessions + a nested role="group" containing a child with 10 sessions.
-  const parent = dom.addWorkspaceGroup({
-    workspaceKey: "workspace:parent",
-    sessionCount: 3,
-    parent: tree,
-    wrapHoverCard: true,
-    groupClass: "H-B1mq_groupSection",
-    useRects: true,
-  });
-  const nestedRoleGroup = dom.createElement("div");
-  nestedRoleGroup.setAttribute("role", "group");
-  // Insert nested role="group" right after parent's headerChild (like WorkspaceBrowser.tsx).
-  parent.groupEl.removeChild(nestedRoleGroup);
-  parent.groupEl.childNodes.splice(1, 0, nestedRoleGroup);
-  nestedRoleGroup.parentNode = parent.groupEl;
-
-  const child = dom.addWorkspaceGroup({
-    workspaceKey: "workspace:child",
-    sessionCount: 10,
-    parent: nestedRoleGroup,
-    wrapHoverCard: true,
-    groupClass: "H-B1mq_groupSection",
-    useRects: true,
-  });
-
-  // Top-level HoverCard-wrapped workspace with 11 sessions.
-  const wrappedLarge = dom.addWorkspaceGroup({
-    workspaceKey: "workspace:wrapped-large",
-    sessionCount: 11,
-    parent: tree,
-    wrapHoverCard: true,
-    groupClass: "H-B1mq_groupSection",
-    useRects: true,
-  });
-
-  const dispose = installWorkspaceSessionAutoExpand();
-
-  // Parent only has 3 direct sessions, so nested child's 10 sessions must NOT make parent scrollable.
-  assert.equal(parent.groupEl.getAttribute("data-rs-ws-group"), null);
-  assert.equal(parent.headerChild.getAttribute("data-rs-ws-header"), null);
-  assert.equal(
-    parent.groupEl.children.some((node) => node.getAttribute("data-rs-ws-rail") === "true"),
-    false,
-  );
-
-  // Nested child inside role="group" has 10 direct sessions, so it IS scrollable.
-  assert.equal(child.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
-  assert.equal(child.headerChild.getAttribute("data-rs-ws-header"), "true");
-  assert.equal(child.header.getAttribute("data-rs-ws-header"), null);
-  assert.ok(child.groupEl.querySelector("[data-rs-ws-rail]"));
-
-  // Wrapped large workspace uses getBoundingClientRect() and marks headerChild (outer span).
-  assert.equal(wrappedLarge.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
-  assert.equal(wrappedLarge.groupEl.style.maxHeight, "306px");
-  assert.equal(wrappedLarge.headerChild.getAttribute("data-rs-ws-header"), "true");
-  assert.equal(wrappedLarge.header.getAttribute("data-rs-ws-header"), null);
-
-  const rail = wrappedLarge.groupEl.querySelector("[data-rs-ws-rail]");
-  assert.ok(rail);
-  assert.equal(rail.style.top, "40px");
-  assert.equal(rail.style.height, "260px");
-
-  // Wheel on wrapped session row does NOT scroll group; wheel on rail DOES scroll group.
-  const rowEvent = wrappedLarge.sessions[0].dispatchEvent({ type: "wheel", deltaY: 68 });
-  assert.equal(rowEvent.defaultPrevented, false);
-  assert.equal(wrappedLarge.groupEl.scrollTop, 0);
-
-  const railEvent = rail.dispatchEvent({ type: "wheel", deltaY: 68 });
-  assert.equal(railEvent.defaultPrevented, true);
-  assert.equal(wrappedLarge.groupEl.scrollTop, 68);
-
-  // Re-syncing while scrolled keeps maxHeight and sessionsTop stable via scrollTop compensation.
-  dispose.refresh();
-  assert.equal(wrappedLarge.groupEl.style.maxHeight, "306px");
-  assert.equal(rail.style.top, "108px");
-
-  // Disposing clears data-rs-ws-header on both wrapped groups.
-  dispose();
-  assert.equal(wrappedLarge.headerChild.getAttribute("data-rs-ws-header"), null);
-  assert.equal(child.headerChild.getAttribute("data-rs-ws-header"), null);
-  assert.equal(wrappedLarge.groupEl.getAttribute("data-rs-ws-group"), null);
-  assert.equal(child.groupEl.getAttribute("data-rs-ws-group"), null);
-});
-
-test("workspace left-gutter rail falls back cleanly for HoverCard-wrapped DOM without role=tree", () => {
-  const dom = installWorkspaceOverflowDom();
-  const simplified = dom.addWorkspaceGroup({
-    workspaceKey: "workspace:simplified-hovercard",
-    sessionCount: 10,
-    wrapHoverCard: true,
-  });
-
-  const dispose = installWorkspaceSessionAutoExpand();
-
-  assert.equal(simplified.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
-  assert.equal(simplified.headerChild.getAttribute("data-rs-ws-header"), "true");
-  assert.equal(simplified.groupEl.style.maxHeight, "306px");
-  assert.ok(simplified.groupEl.querySelector("[data-rs-ws-rail]"));
-
-  dispose();
-  assert.equal(simplified.headerChild.getAttribute("data-rs-ws-header"), null);
-});
-
-test("workspace left-gutter rail ignores FLIP translateY rect offsets via direct-child offsetTop", () => {
-  const dom = installWorkspaceOverflowDom();
-  const tree = dom.createElement("div");
-  tree.setAttribute("role", "tree");
-  dom.body.appendChild(tree);
-
-  const flipGroup = dom.addWorkspaceGroup({
-    workspaceKey: "workspace:flip-offset-top",
-    sessionCount: 11,
-    parent: tree,
-    wrapHoverCard: true,
-    groupClass: "H-B1mq_groupSection",
-    useRects: true,
-  });
-
-  // Simulate AnimatedRows FLIP transform (translateY(+34px)) right after removing
-  // a blank new session: childEl.offsetTop stays at 34, 68, ..., while rects
-  // temporarily report +34px lower.
-  for (const row of flipGroup.sessions) {
-    const baseRect = row.getBoundingClientRect;
-    row.getBoundingClientRect = () => {
-      const rect = baseRect();
-      return { ...rect, top: rect.top + 34 };
-    };
-  }
-  for (const child of flipGroup.sessionChildren) {
-    const baseRect = child.getBoundingClientRect;
-    child.getBoundingClientRect = () => {
-      const rect = baseRect();
-      return { ...rect, top: rect.top + 34 };
-    };
-  }
-
-  const dispose = installWorkspaceSessionAutoExpand();
-
-  assert.equal(flipGroup.groupEl.getAttribute("data-rs-ws-group"), "scrollable");
-  assert.equal(flipGroup.groupEl.style.maxHeight, "306px");
-  const rail = flipGroup.groupEl.querySelector("[data-rs-ws-rail]");
-  assert.ok(rail);
-  assert.equal(rail.style.top, "40px");
-  assert.equal(rail.style.height, "260px");
-
-  dispose();
-  assert.equal(flipGroup.groupEl.getAttribute("data-rs-ws-group"), null);
-});
-
-test("workspace left-gutter rail falls back to getBoundingClientRect when offsetTop is 0 and strips transform ty", () => {
-  const dom = installWorkspaceOverflowDom();
-  const tree = dom.createElement("div");
-  tree.setAttribute("role", "tree");
-  dom.body.appendChild(tree);
-
-  const matrix2dGroup = dom.addWorkspaceGroup({
-    workspaceKey: "workspace:flip-fallback-2d",
-    sessionCount: 11,
-    headerHeight: 40,
-    rowStep: 36,
-    parent: tree,
-    wrapHoverCard: true,
-    groupClass: "H-B1mq_groupSection",
-    useRects: true,
-  });
-  const matrix3dGroup = dom.addWorkspaceGroup({
-    workspaceKey: "workspace:flip-fallback-3d",
-    sessionCount: 11,
-    headerHeight: 34,
-    rowStep: 34,
-    parent: tree,
-    wrapHoverCard: true,
-    groupClass: "H-B1mq_groupSection",
-    useRects: true,
-  });
-
-  const transforms = new Map();
-  for (const [group, transform] of [
-    [matrix2dGroup, "matrix(1, 0, 0, 1, 0, 34)"],
-    [matrix3dGroup, "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 34, 0, 1)"],
-  ]) {
-    for (let i = 0; i < group.sessions.length; i += 1) {
-      const row = group.sessions[i];
-      const child = group.sessionChildren[i];
-      child.offsetTop = 0;
-      row.offsetTop = 0;
-      const baseRowRect = row.getBoundingClientRect;
-      row.getBoundingClientRect = () => {
-        const rect = baseRowRect();
-        return { ...rect, top: rect.top + 34 };
-      };
-      const baseChildRect = child.getBoundingClientRect;
-      child.getBoundingClientRect = () => {
-        const rect = baseChildRect();
-        return { ...rect, top: rect.top + 34 };
-      };
-      transforms.set(row, transform);
-    }
-  }
-
-  const prevGetComputedStyle = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = (el) => ({ transform: transforms.get(el) ?? "none" });
-  let dispose = null;
-  try {
-    dispose = installWorkspaceSessionAutoExpand();
-
-    assert.equal(matrix2dGroup.groupEl.style.maxHeight, "328px");
-    const rail2d = matrix2dGroup.groupEl.querySelector("[data-rs-ws-rail]");
-    assert.ok(rail2d);
-    assert.equal(rail2d.style.top, "46px");
-    assert.equal(rail2d.style.height, "276px");
-
-    assert.equal(matrix3dGroup.groupEl.style.maxHeight, "306px");
-    const rail3d = matrix3dGroup.groupEl.querySelector("[data-rs-ws-rail]");
-    assert.ok(rail3d);
-    assert.equal(rail3d.style.top, "40px");
-    assert.equal(rail3d.style.height, "260px");
-  } finally {
-    if (dispose) dispose();
-    if (prevGetComputedStyle === undefined) delete globalThis.getComputedStyle;
-    else globalThis.getComputedStyle = prevGetComputedStyle;
-  }
 });
 
 // ── Left-sidebar cleanup controls ───────────────────────────────────────────
@@ -3147,17 +2480,24 @@ function headerOf(dom, groupId) {
   return headersOf(dom).find((header) => header.getAttribute("data-rs-wsg-header") === groupId) ?? null;
 }
 
-function assignButtonOf(row) {
-  return childWithAttr(row, "data-rs-wsg-assign-btn");
+function menuOf(dom) {
+  return dom.body.children.find((child) => child.hasAttribute?.("data-rs-wsg-menu")) ?? null;
 }
 
-function popoverOf(dom) {
-  return dom.body.children.find((child) => child.hasAttribute?.("data-rs-wsg-popover")) ?? null;
+function cardOf(dom) {
+  return dom.body.children.find((child) => child.hasAttribute?.("data-rs-wsg-card")) ?? null;
 }
 
-function popoverItem(popover, attr, value) {
-  return (popover?.children ?? []).find((child) => child.getAttribute?.(attr) === value) ?? null;
+function panelAction(panel, action) {
+  return panel?.querySelector?.(`[data-rs-wsg-action="${action}"]`) ?? null;
 }
+
+function selectedSections(dom) {
+  return dom.sections.filter((section) => section.getAttribute("data-rs-wsg-selected") === "true");
+}
+
+const rightClick = (el, x = 40, y = 60) =>
+  el.dispatchEvent({ type: "contextmenu", clientX: x, clientY: y, button: 2 });
 
 test("workspaceGroupsData normalizes structure, ids and cross-group duplicates", () => {
   assert.equal(normalizeWorkspaceGroupsData(undefined), "");
@@ -3173,17 +2513,19 @@ test("workspaceGroupsData normalizes structure, ids and cross-group duplicates",
 
   const normalized = normalizeWorkspaceGroupsData(
     JSON.stringify([
-      { id: "g2", name: " 乙 ", workspaces: ["w-3", "w-3", " w-1 ", "", 3] },
+      { id: "g2", name: " 乙 ", color: "teal", workspaces: ["w-3", "w-3", " w-1 ", "", 3] },
       { id: "g2", name: "duplicate id", workspaces: ["w-9"] },
-      { id: "g1", name: "", workspaces: ["w-1", "w-2"] },
+      { id: "g1", name: "", color: "rainbow", workspaces: ["w-1", "w-2"] },
+      { id: "g4", name: "灰度", color: "neutral", workspaces: ["w-4"] },
       { id: "g3", workspaces: [] },
       null,
       "bad",
     ]),
   );
   assert.deepEqual(JSON.parse(normalized), [
-    { id: "g2", name: "乙", workspaces: ["w-3", "w-1"] },
-    { id: "g1", name: "g1", workspaces: ["w-2"] },
+    { id: "g2", name: "乙", color: "teal", workspaces: ["w-3", "w-1"] },
+    { id: "g1", name: "g1", color: "blue", workspaces: ["w-2"] },
+    { id: "g4", name: "灰度", color: "neutral", workspaces: ["w-4"] },
   ]);
   // Normalization is idempotent, so a second write never drifts.
   assert.equal(normalizeWorkspaceGroupsData(normalized), normalized);
@@ -3197,19 +2539,19 @@ test("workspaceGroups settings default, validate and normalize through readSetti
   assert.equal(readSettings({ workspaceGroups: "yes" }).workspaceGroups, true);
   assert.deepEqual(
     JSON.parse(readSettings({ workspaceGroupsData: '[{"id":"g1","name":"A","workspaces":["ws-1"]}]' }).workspaceGroupsData),
-    [{ id: "g1", name: "A", workspaces: ["ws-1"] }],
+    [{ id: "g1", name: "A", color: "blue", workspaces: ["ws-1"] }],
   );
   assert.equal(readSettings({ workspaceGroupsData: "[]" }).workspaceGroupsData, "");
   assert.equal(readSettings({ workspaceGroupsData: 7 }).workspaceGroupsData, "");
   assert.equal(FIELD_OPTIONS.workspaceGroups, null);
   assert.equal(FIELD_OPTIONS.workspaceGroupsData, "string");
-  assert.equal(FIELD_NAMES.length, 17);
+  assert.equal(FIELD_NAMES.length, 16);
 });
 
-test("workspace groups order the tree sections, insert headers and skip nested groups", () => {
+test("workspace groups order sections, add colour rails and never touch the official row", () => {
   const mount = mountWorkspaceGroups(
     groupsJson([
-      { id: "g1", name: "甲组", workspaces: ["ws-2"] },
+      { id: "g1", name: "甲组", color: "teal", workspaces: ["ws-2"] },
       { id: "g2", name: "乙组", workspaces: ["ws-1"] },
       { id: "empty", name: "空组", workspaces: ["missing"] },
     ]),
@@ -3222,14 +2564,31 @@ test("workspace groups order the tree sections, insert headers and skip nested g
   const headers = headersOf(dom);
   assert.equal(headers.length, 2, "only non-empty groups get a header");
   assert.equal(headerOf(dom, "g1").style.order, "0");
-  assert.equal(headerOf(dom, "g2").style.order, "2");
+  assert.equal(headerOf(dom, "g2").style.order, "1000");
 
+  // Members take `groupIndex * 1000 + memberIndex + 1`; ungrouped workspaces
+  // keep their original relative order below every group.
   assert.equal(ws2.getAttribute("data-rs-wsg-member"), "g1");
   assert.equal(ws2.style.order, "1");
   assert.equal(ws1.getAttribute("data-rs-wsg-member"), "g2");
-  assert.equal(ws1.style.order, "3");
+  assert.equal(ws1.style.order, "1001");
   assert.equal(ws3.hasAttribute("data-rs-wsg-member"), false);
-  assert.equal(ws3.style.order, "10000", "ungrouped workspaces stay last");
+  assert.equal(ws3.style.order, "100002", "ungrouped workspaces stay last");
+
+  // Colour comes from the group and defaults to blue; nothing is indented.
+  assert.equal(ws2.getAttribute("data-rs-wsg-color"), "teal");
+  assert.equal(ws1.getAttribute("data-rs-wsg-color"), "blue");
+  assert.equal(ws3.hasAttribute("data-rs-wsg-color"), false);
+  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-color"), "teal");
+  for (const section of dom.sections) {
+    assert.equal(section.style.padding, undefined);
+    assert.equal(section.style.marginInlineStart, undefined);
+  }
+
+  // The expanded group marks its last member as the group end.
+  assert.equal(ws2.getAttribute("data-rs-wsg-end"), "true");
+  assert.equal(ws1.getAttribute("data-rs-wsg-end"), "true");
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-end"), false);
 
   const g1Header = headerOf(dom, "g1");
   assert.equal(g1Header.getAttribute("role"), "button");
@@ -3237,11 +2596,17 @@ test("workspace groups order the tree sections, insert headers and skip nested g
   assert.equal(g1Header.getAttribute("aria-expanded"), "true");
   assert.equal(childWithAttr(g1Header, "data-rs-wsg-count").textContent, "1");
   assert.equal(g1Header.children[1].textContent, "甲组");
+  // The chevron is a plugin-owned SVG, and the only header action is `···`.
+  assert.ok(g1Header.querySelector("svg"), "header carries the collapse chevron");
+  assert.ok(panelAction(g1Header, "edit"), "header offers the ··· entry");
+  assert.equal(panelAction(g1Header, "rename"), null);
 
-  // Only top-level workspace rows get the assign affordance.
-  for (const row of dom.rows) assert.ok(assignButtonOf(row), "missing assign button");
+  // The official row is left untouched: no injected button, no extra children.
+  for (const row of dom.rows) {
+    assert.equal(childWithAttr(row, "data-rs-wsg-assign-btn"), null);
+    assert.equal(row.children.length, 0);
+  }
   for (const nested of dom.nestedRows) {
-    assert.equal(assignButtonOf(nested), null);
     assert.equal(nested.hasAttribute("data-rs-wsg-member"), false);
     assert.equal(nested.style.order, undefined);
   }
@@ -3256,7 +2621,7 @@ test("workspace groups order the tree sections, insert headers and skip nested g
   mount.handle();
 });
 
-test("workspace group collapse hides members, persists and survives a reinstall", async () => {
+test("workspace group collapse hides members, marks the group end and survives a reinstall", async () => {
   const data = groupsJson([
     { id: "g1", name: "甲组", workspaces: ["ws-1"] },
     { id: "g2", name: "乙组", workspaces: ["ws-2"] },
@@ -3269,6 +2634,8 @@ test("workspace group collapse hides members, persists and survives a reinstall"
   await tick();
   assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "false");
   assert.equal(ws1.getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-end"), "true");
+  assert.equal(ws1.hasAttribute("data-rs-wsg-end"), false);
   assert.equal(ws2.hasAttribute("data-rs-wsg-collapsed"), false);
   assert.deepEqual(JSON.parse(dom.storage.get(GROUP_STORAGE_KEY)), ["g1"]);
 
@@ -3277,6 +2644,7 @@ test("workspace group collapse hides members, persists and survives a reinstall"
   await tick();
   assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true");
   assert.equal(ws1.hasAttribute("data-rs-wsg-collapsed"), false);
+  assert.equal(ws1.getAttribute("data-rs-wsg-end"), "true");
   assert.deepEqual(JSON.parse(dom.storage.get(GROUP_STORAGE_KEY)), []);
 
   // Keyboard activation works on the focused header.
@@ -3304,120 +2672,257 @@ test("workspace group collapse hides members, persists and survives a reinstall"
   mount.handle();
 });
 
-test("workspace groups assign, move out, create, rename and delete through one popover", async () => {
-  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]));
+test("shift-click selects workspace rows and a right click groups the selection", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1"] }]));
   const { dom } = mount;
   const [, ws2Row, ws3Row] = dom.rows;
 
-  // Assign ws-2 into g1.
-  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
-  const popover = popoverOf(dom);
-  assert.ok(popover, "assign button opens one floating popover on document.body");
-  assert.equal(popover.getAttribute("role"), "menu");
-  assert.ok(popover.style.left !== "" && popover.style.top !== "");
-  popoverItem(popover, "data-rs-wsg-pick", "g1").dispatchEvent({ type: "click" });
+  // Shift-click toggles a silent selection instead of expanding the workspace.
+  ws2Row.dispatchEvent({ type: "click", shiftKey: true });
   await tick();
-  assert.deepEqual(JSON.parse(mount.getData()), [{ id: "g1", name: "甲组", workspaces: ["ws-1", "ws-2"] }]);
-  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-member"), "g1");
-  assert.equal(popoverOf(dom), null, "popover closes after a choice");
+  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-selected"), "true");
+  assert.equal(selectedSections(dom).length, 1);
+  ws3Row.dispatchEvent({ type: "click", ctrlKey: true });
+  await tick();
+  assert.equal(selectedSections(dom).length, 2);
+  ws3Row.dispatchEvent({ type: "click", shiftKey: true });
+  await tick();
+  assert.equal(selectedSections(dom).length, 1);
+  assert.equal(dom.sections[2].hasAttribute("data-rs-wsg-selected"), false);
 
-  // Move ws-2 back out.
-  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
-  popoverItem(popoverOf(dom), "data-rs-wsg-action", "remove").dispatchEvent({ type: "click" });
+  // Right click on a selected row opens the minimal menu on document.body.
+  rightClick(ws2Row);
+  const menu = menuOf(dom);
+  assert.ok(menu, "context menu is appended to body");
+  assert.equal(menu.getAttribute("role"), "menu");
+  assert.ok(menu.style.left !== "" && menu.style.top !== "");
+  assert.ok(panelAction(menu, "new-group"), "menu offers New group");
+  const assign = panelAction(menu, "assign");
+  assert.ok(assign, "menu lists the existing groups");
+  assert.equal(assign.getAttribute("data-rs-wsg-pick"), "g1");
+  assert.equal(childWithAttr(assign, "data-rs-wsg-dot").getAttribute("data-rs-wsg-dot"), "teal");
+  assert.equal(panelAction(menu, "remove"), null, "nothing to remove for an ungrouped selection");
+
+  panelAction(menu, "assign").dispatchEvent({ type: "click" });
   await tick();
-  assert.deepEqual(JSON.parse(mount.getData()), [{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
+  assert.deepEqual(JSON.parse(mount.getData()), [
+    { id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1", "ws-2"] },
+  ]);
+  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-member"), "g1");
+  assert.equal(dom.sections[1].style.order, "2");
+  assert.equal(selectedSections(dom).length, 0, "selection clears after grouping");
+  assert.equal(menuOf(dom), null, "menu closes after a choice");
+
+  // A selected member can be removed again.
+  ws2Row.dispatchEvent({ type: "click", shiftKey: true });
+  await tick();
+  rightClick(ws2Row);
+  assert.ok(panelAction(menuOf(dom), "remove"), "grouped selections offer Remove from group");
+  panelAction(menuOf(dom), "remove").dispatchEvent({ type: "click" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData()), [
+    { id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1"] },
+  ]);
   assert.equal(dom.sections[1].hasAttribute("data-rs-wsg-member"), false);
 
-  // Create a new group inline and move ws-3 into it.
-  assignButtonOf(ws3Row).dispatchEvent({ type: "click" });
-  popoverItem(popoverOf(dom), "data-rs-wsg-action", "new").dispatchEvent({ type: "click" });
-  const createPopover = popoverOf(dom);
-  const newInput = childWithAttr(createPopover, "data-rs-wsg-new-input");
-  assert.ok(newInput, "create mode offers an inline name input");
-  newInput.value = "新组";
-  popoverItem(createPopover, "data-rs-wsg-action", "create").dispatchEvent({ type: "click" });
+  // Escape and an outside click both drop the selection.
+  ws3Row.dispatchEvent({ type: "click", metaKey: true });
   await tick();
-  const created = JSON.parse(mount.getData());
-  assert.equal(created.length, 2);
-  const newGroup = created.find((group) => group.name === "新组");
-  assert.ok(newGroup);
-  assert.deepEqual(newGroup.workspaces, ["ws-3"]);
-  assert.equal(dom.sections[2].getAttribute("data-rs-wsg-member"), newGroup.id);
+  assert.equal(selectedSections(dom).length, 1);
+  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  await tick();
+  assert.equal(selectedSections(dom).length, 0);
 
-  // Rename g1 from the header actions.
-  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  ws3Row.dispatchEvent({ type: "click", shiftKey: true });
   await tick();
-  const expandedAgain = headerOf(dom, "g1").getAttribute("aria-expanded");
-  assert.equal(expandedAgain, "false");
-  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  assert.equal(selectedSections(dom).length, 1);
+  dom.body.dispatchEvent({ type: "click" });
   await tick();
-  headerOf(dom, "g1").querySelector('[data-rs-wsg-action="rename"]').dispatchEvent({ type: "click" });
-  const renameInput = childWithAttr(headerOf(dom, "g1"), "data-rs-wsg-rename-input");
-  assert.ok(renameInput, "rename shows an inline input in the header");
-  renameInput.value = "重命名";
-  renameInput.dispatchEvent({ type: "keydown", key: "Enter" });
-  await tick();
-  assert.equal(JSON.parse(mount.getData())[0].name, "重命名");
-
-  // Delete the group: its workspace returns to the ungrouped tail.
-  headerOf(dom, "g1").querySelector('[data-rs-wsg-action="delete"]').dispatchEvent({ type: "click" });
-  await tick();
-  assert.equal(JSON.parse(mount.getData()).length, 1);
-  assert.equal(headerOf(dom, "g1"), null);
-  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-member"), false);
-  assert.equal(dom.sections[0].style.order, "10000");
+  assert.equal(selectedSections(dom).length, 0, "a plain click outside clears the selection");
   mount.handle();
 });
 
-test("workspace groups close the popover on outside click and Escape", async () => {
+test("right-clicking an unselected workspace targets just that row", async () => {
   const mount = mountWorkspaceGroups("");
   const { dom } = mount;
   const [, ws2Row] = dom.rows;
 
-  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
-  assert.ok(popoverOf(dom));
-  dom.body.dispatchEvent({ type: "click" });
-  assert.equal(popoverOf(dom), null, "outside click closes the popover");
+  rightClick(ws2Row);
+  assert.equal(selectedSections(dom).length, 1);
+  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-selected"), "true");
 
-  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
-  assert.ok(popoverOf(dom));
-  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
-  assert.equal(popoverOf(dom), null, "Escape closes the popover");
+  // New group… reuses the same card with no dissolve action.
+  panelAction(menuOf(dom), "new-group").dispatchEvent({ type: "click" });
+  const card = cardOf(dom);
+  assert.ok(card, "the card replaces the menu");
+  assert.equal(menuOf(dom), null);
+  assert.equal(panelAction(card, "dissolve"), null, "a new group cannot be dissolved yet");
+  assert.equal(card.querySelector(".rs-wsg-cardTitle").textContent, "新建分组");
+  assert.equal(card.querySelectorAll('[data-rs-wsg-action="color"]').length, 6);
+
+  childWithAttr(card, "data-rs-wsg-name-input").value = "新组";
+  card.querySelector('[data-rs-wsg-dot="amber"]').dispatchEvent({ type: "click" });
+  assert.equal(card.querySelector('[data-rs-wsg-dot="amber"]').getAttribute("data-rs-wsg-dot-on"), "true");
+  assert.equal(card.querySelector('[data-rs-wsg-dot="blue"]').getAttribute("aria-pressed"), "false");
+  panelAction(card, "save").dispatchEvent({ type: "click" });
+  await tick();
+  const created = JSON.parse(mount.getData());
+  assert.equal(created.length, 1);
+  assert.equal(created[0].name, "新组");
+  assert.equal(created[0].color, "amber");
+  assert.deepEqual(created[0].workspaces, ["ws-2"]);
+  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-member"), created[0].id);
+  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-color"), "amber");
+  assert.equal(selectedSections(dom).length, 0);
+  assert.equal(cardOf(dom), null);
   mount.handle();
 });
 
-test("workspace groups coexist with the workspace session rail and refresh layout", async () => {
-  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1", sessions: 9 }, { key: "ws-2" }] });
-  const scroll = installWorkspaceSessionAutoExpand();
-  let current = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
-  let layoutCalls = 0;
-  let handle = null;
-  handle = installWorkspaceGroups({
-    getData: () => current,
-    setData: (next) => {
-      current = next;
-      handle.refresh();
-    },
-    t: translate,
-    onLayoutChange: () => {
-      layoutCalls += 1;
-      scroll.refresh();
-    },
-  });
+test("the header card edits colour and name and can dissolve the group", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1"] }]));
+  const { dom } = mount;
 
+  // Right click on the header opens the edit card.
+  rightClick(headerOf(dom, "g1"));
+  let card = cardOf(dom);
+  assert.ok(card);
+  assert.equal(card.querySelector(".rs-wsg-cardTitle").textContent, "分组设置");
+  assert.ok(panelAction(card, "dissolve"), "an existing group can be dissolved");
+  assert.equal(childWithAttr(card, "data-rs-wsg-name-input").value, "甲组");
+  assert.equal(card.querySelector('[data-rs-wsg-dot="teal"]').getAttribute("data-rs-wsg-dot-on"), "true");
+
+  card.querySelector('[data-rs-wsg-dot="plum"]').dispatchEvent({ type: "click" });
+  childWithAttr(card, "data-rs-wsg-name-input").value = "改名";
+  panelAction(card, "save").dispatchEvent({ type: "click" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData()), [
+    { id: "g1", name: "改名", color: "plum", workspaces: ["ws-1"] },
+  ]);
+  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-color"), "plum");
+  assert.equal(dom.sections[0].getAttribute("data-rs-wsg-color"), "plum");
+  assert.equal(headerOf(dom, "g1").children[1].textContent, "改名");
+  assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true", "editing never collapses");
+
+  // The hover `···` opens the same card.
+  panelAction(headerOf(dom, "g1"), "edit").dispatchEvent({ type: "click" });
+  card = cardOf(dom);
+  assert.ok(card, "··· opens the card");
+  // Cancel keeps the stored value.
+  childWithAttr(card, "data-rs-wsg-name-input").value = "丢弃";
+  panelAction(card, "cancel").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(cardOf(dom), null);
+  assert.equal(JSON.parse(mount.getData())[0].name, "改名");
+
+  // Dissolve returns the workspace to the ungrouped tail.
+  panelAction(headerOf(dom, "g1"), "edit").dispatchEvent({ type: "click" });
+  panelAction(cardOf(dom), "dissolve").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(mount.getData(), "", "the empty blob is the canonical no-group state");
+  assert.equal(headerOf(dom, "g1"), null);
+  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-color"), false);
+  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-end"), false);
+  assert.equal(dom.sections[0].style.order, "100000");
+  mount.handle();
+});
+
+test("dragging a workspace onto a header, a member or an ungrouped row moves it", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]), {
+    workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }, { key: "ws-4" }],
+  });
+  const { dom } = mount;
+  const [ws1, ws2, ws3, ws4] = dom.sections;
+  const [, ws2Row, ws3Row, ws4Row] = dom.rows;
+
+  // Drop into the group from the header.
+  ws2Row.dispatchEvent({ type: "dragstart" });
+  headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 5 });
+  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-drop"), "into");
+  headerOf(dom, "g1").dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-2"]);
+  assert.equal(ws2.getAttribute("data-rs-wsg-member"), "g1");
+  assert.equal(ws2.style.order, "2");
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-drop"), false, "marker clears on drop");
+
+  // Drop on the lower half of a member inserts after it.
+  ws3Row.dispatchEvent({ type: "dragstart" });
+  ws1.dispatchEvent({ type: "dragover", clientY: 18 });
+  assert.equal(ws1.getAttribute("data-rs-wsg-drop"), "after");
+  ws1.dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-3", "ws-2"]);
+  assert.equal(ws3.style.order, "2");
+  assert.equal(ws2.style.order, "3");
+
+  // Drop on the upper half inserts before it.
+  ws2Row.dispatchEvent({ type: "dragstart" });
+  ws3.dispatchEvent({ type: "dragover", clientY: 2 });
+  assert.equal(ws3.getAttribute("data-rs-wsg-drop"), "before");
+  ws3.dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-2", "ws-3"]);
+
+  // Dropping a grouped workspace on an ungrouped row takes it out again.
+  ws1.dispatchEvent({ type: "dragstart" });
+  ws4Row.dispatchEvent({ type: "dragover", clientY: 2 });
+  assert.equal(ws4.getAttribute("data-rs-wsg-drop"), "before");
+  ws4Row.dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
+  assert.equal(ws1.hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(ws1.style.order, "100000", "the freed workspace joins the ungrouped tail");
+  assert.equal(ws4.style.order, "100003", "the remaining ungrouped row keeps its tree order");
+  assert.equal(ws2.style.order, "1");
+  assert.equal(ws3.style.order, "2");
+
+  // `dragend` clears a pending marker without touching the data.
+  ws3Row.dispatchEvent({ type: "dragstart" });
+  ws1.dispatchEvent({ type: "dragover", clientY: 2 });
+  assert.equal(ws1.hasAttribute("data-rs-wsg-drop"), true);
+  ws3Row.dispatchEvent({ type: "dragend" });
+  assert.equal(ws1.hasAttribute("data-rs-wsg-drop"), false);
+  assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
+  mount.handle();
+});
+
+test("workspace groups close the menu and the card on outside click and Escape", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]));
+  const { dom } = mount;
+
+  rightClick(dom.rows[1]);
+  assert.ok(menuOf(dom));
+  dom.body.dispatchEvent({ type: "click" });
+  assert.equal(menuOf(dom), null, "outside click closes the menu");
+
+  rightClick(headerOf(dom, "g1"));
+  assert.ok(cardOf(dom));
+  dom.body.dispatchEvent({ type: "click" });
+  assert.equal(cardOf(dom), null, "outside click closes the card");
+
+  rightClick(headerOf(dom, "g1"));
+  assert.ok(cardOf(dom));
+  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(cardOf(dom), null, "Escape closes the card");
+  mount.handle();
+});
+
+test("workspace groups report layout changes and keep the session rows intact", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]), {
+    workspaces: [{ key: "ws-1", sessions: 9 }, { key: "ws-2" }],
+  });
+  const { dom } = mount;
   const section = dom.sections[0];
-  assert.ok(section.querySelector('[data-rs-ws-rail="true"]'), "scroll rail still mounts");
-  assert.equal(section.getAttribute("data-rs-ws-group"), "scrollable");
-  const callsBefore = layoutCalls;
+  assert.equal(section.querySelectorAll('[data-row-key^="session:"]').length, 9);
+  const callsBefore = mount.layoutCalls();
 
   headerOf(dom, "g1").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(section.getAttribute("data-rs-wsg-collapsed"), "true");
-  assert.ok(section.querySelector('[data-rs-ws-rail="true"]'), "rail survives the group collapse");
-  assert.ok(layoutCalls > callsBefore, "grouping changes trigger onLayoutChange");
-
-  handle();
-  scroll();
+  assert.equal(section.querySelectorAll('[data-row-key^="session:"]').length, 9);
+  assert.ok(mount.layoutCalls() > callsBefore, "grouping changes trigger onLayoutChange");
+  mount.handle();
 });
 
 test("workspace groups dispose removes every node, attribute and inline order", async () => {
@@ -3425,20 +2930,26 @@ test("workspace groups dispose removes every node, attribute and inline order", 
     workspaces: [{ key: "ws-1", nested: "child-1" }, { key: "ws-2" }],
   });
   const { dom } = mount;
-  assignButtonOf(dom.rows[1]).dispatchEvent({ type: "click" });
-  assert.ok(popoverOf(dom));
+  dom.rows[1].dispatchEvent({ type: "click", shiftKey: true });
+  await tick();
+  rightClick(dom.rows[1]);
+  assert.ok(menuOf(dom));
   const header = headerOf(dom, "g1");
   assert.ok(header);
+  assert.ok(dom.sections[1].hasAttribute("data-rs-wsg-selected"));
 
   mount.handle();
 
   assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
-  assert.equal(popoverOf(dom), null);
+  assert.equal(menuOf(dom), null);
   assert.equal(headerOf(dom, "g1"), null);
-  for (const row of dom.rows) assert.equal(assignButtonOf(row), null);
   for (const section of dom.sections) {
     assert.equal(section.hasAttribute("data-rs-wsg-member"), false);
     assert.equal(section.hasAttribute("data-rs-wsg-collapsed"), false);
+    assert.equal(section.hasAttribute("data-rs-wsg-color"), false);
+    assert.equal(section.hasAttribute("data-rs-wsg-end"), false);
+    assert.equal(section.hasAttribute("data-rs-wsg-selected"), false);
+    assert.equal(section.hasAttribute("data-rs-wsg-drop"), false);
     assert.deepEqual(Object.keys(section.style), []);
   }
   for (const nested of dom.nestedRows) assert.deepEqual(Object.keys(nested.style), []);
@@ -3446,7 +2957,7 @@ test("workspace groups dispose removes every node, attribute and inline order", 
   // A stale header reference no longer reacts after teardown.
   header.dispatchEvent({ type: "click" });
   await tick();
-  assert.equal(popoverOf(dom), null);
+  assert.equal(cardOf(dom), null);
 });
 
 test("workspaceGroups hot-toggles data-rs-workspace-groups and the controller", async () => {

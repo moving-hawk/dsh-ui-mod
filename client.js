@@ -1,7 +1,7 @@
 /**
  * Client half of `dsh-ui-mod` — GENERATED FILE, do not edit.
  *
- * Source: src/{schema,palettes,styles,hover-models,step-accordion,workspace-scroll,workspace-groups,sidebar-cleanup,ui,sidebar-panels,system-prompt,client-main}.ts
+ * Source: src/{schema,palettes,styles,hover-models,step-accordion,workspace-groups,sidebar-cleanup,ui,sidebar-panels,system-prompt,client-main}.ts
  *         locale/{zh,en}.json
  * Build:  npm run build      Check: node tools/build.mjs --check
  *
@@ -142,15 +142,29 @@ window.__ModuleLoader__.load({
           "systemPrompt.title": "系统提示词",
           "title": "UI 修改",
           "workspaceGroups": "工作区分组",
-          "workspaceGroups.desc": "按分组把左侧栏工作目录折叠收纳，标题行可一键折叠整组；分组通过工作区行悬停出现的按钮「归入分组」维护。",
+          "workspaceGroups.desc": "按分组把左侧栏工作目录折叠收纳，标题行可一键折叠整组；Shift/⌘ 单击工作区行多选后右键即可归组，拖拽可调整归属与组内顺序。",
           "workspaceGroups.off": "关",
           "workspaceGroups.on": "开",
+          "workspaceGroups.edit": "编辑分组",
+          "workspaceGroups.new": "新建分组…",
+          "workspaceGroups.into": "加入分组",
+          "workspaceGroups.remove": "移出分组",
+          "workspaceGroups.cardNew": "新建分组",
+          "workspaceGroups.cardEdit": "分组设置",
+          "workspaceGroups.name": "分组名称",
+          "workspaceGroups.namePlaceholder": "分组名称",
+          "workspaceGroups.cancel": "取消",
+          "workspaceGroups.done": "完成",
+          "workspaceGroups.dissolve": "解散分组",
+          "workspaceGroups.untitled": "未命名分组",
+          "workspaceGroups.color.blue": "蓝色",
+          "workspaceGroups.color.teal": "青色",
+          "workspaceGroups.color.emerald": "翠绿",
+          "workspaceGroups.color.amber": "琥珀",
+          "workspaceGroups.color.plum": "梅紫",
+          "workspaceGroups.color.neutral": "灰度",
           "workspaceGroupsData": "工作区分组数据",
-          "workspaceGroupsData.desc": "分组的持久化结构（JSON），由左侧栏的分组操作自动维护，无需手动编辑。",
-          "workspaceSessionScroll": "工作目录会话滚轴",
-          "workspaceSessionScroll.desc": "展开工作目录下全部会话，超过 8 条时在左侧显示滚轴，替代官方超过 5 条后的折叠隐藏",
-          "workspaceSessionScroll.off": "关",
-          "workspaceSessionScroll.on": "开"
+          "workspaceGroupsData.desc": "分组的持久化结构（JSON），由左侧栏的分组操作自动维护，无需手动编辑。"
         }
       },
       "en": {
@@ -266,15 +280,29 @@ window.__ModuleLoader__.load({
           "systemPrompt.title": "System prompt",
           "title": "UI Mod",
           "workspaceGroups": "Workspace groups",
-          "workspaceGroups.desc": "Collapse left-sidebar workspaces into named groups with a one-click group toggle; assign a workspace from the hover button on its row.",
+          "workspaceGroups.desc": "Collapse left-sidebar workspaces into named groups with a one-click group toggle; Shift/Cmd-click rows to select a set, then right-click to group them, or drag to move workspaces between groups.",
           "workspaceGroups.off": "Off",
           "workspaceGroups.on": "On",
+          "workspaceGroups.edit": "Edit group",
+          "workspaceGroups.new": "New group…",
+          "workspaceGroups.into": "Add to group",
+          "workspaceGroups.remove": "Remove from group",
+          "workspaceGroups.cardNew": "New group",
+          "workspaceGroups.cardEdit": "Group settings",
+          "workspaceGroups.name": "Group name",
+          "workspaceGroups.namePlaceholder": "Group name",
+          "workspaceGroups.cancel": "Cancel",
+          "workspaceGroups.done": "Done",
+          "workspaceGroups.dissolve": "Dissolve group",
+          "workspaceGroups.untitled": "Untitled group",
+          "workspaceGroups.color.blue": "Blue",
+          "workspaceGroups.color.teal": "Teal",
+          "workspaceGroups.color.emerald": "Emerald",
+          "workspaceGroups.color.amber": "Amber",
+          "workspaceGroups.color.plum": "Plum",
+          "workspaceGroups.color.neutral": "Neutral",
           "workspaceGroupsData": "Workspace group data",
-          "workspaceGroupsData.desc": "Persisted group structure (JSON), maintained automatically by the sidebar group actions; no manual editing needed.",
-          "workspaceSessionScroll": "Workspace session scrollbar",
-          "workspaceSessionScroll.desc": "Show all sessions under each workspace and add a left-side scrollbar past eight instead of collapsing past five",
-          "workspaceSessionScroll.off": "Off",
-          "workspaceSessionScroll.on": "On"
+          "workspaceGroupsData.desc": "Persisted group structure (JSON), maintained automatically by the sidebar group actions; no manual editing needed."
         }
       }
     };
@@ -289,7 +317,7 @@ window.__ModuleLoader__.load({
     const LEADING_IDS = ["compact", "normal", "loose"];
     const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
     const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-    /** The single source of truth for the plugin's seventeen settings. */
+    /** The single source of truth for the plugin's sixteen settings. */
     const FIELD_OPTIONS = Object.freeze({
         light: LIGHT_IDS,
         dark: DARK_IDS,
@@ -302,7 +330,6 @@ window.__ModuleLoader__.load({
         showModelProvider: null,
         stepAutoAccordion: null,
         showSystemPrompt: null,
-        workspaceSessionScroll: null,
         workspaceGroups: null,
         workspaceGroupsData: "string",
         sidebarDirectSettings: null,
@@ -321,7 +348,6 @@ window.__ModuleLoader__.load({
         showModelProvider: true,
         stepAutoAccordion: true,
         showSystemPrompt: true,
-        workspaceSessionScroll: true,
         workspaceGroups: true,
         workspaceGroupsData: "",
         sidebarDirectSettings: true,
@@ -373,11 +399,12 @@ window.__ModuleLoader__.load({
     /**
      * Normalize the JSON blob that stores left-sidebar workspace groups.
      *
-     * Accepts only `Array<{ id: string; name: string; workspaces: string[] }>`:
+     * Accepts only `Array<{ id: string; name: string; color?: AccentId; workspaces: string[] }>`:
      * unknown shapes, empty input and malformed JSON all collapse to `""` (the
      * documented default). Group ids are unique, a workspace key may belong to at
-     * most one group, and a group that ends up empty is dropped. The serialized
-     * form is stable (fixed key order) so repeated normalization is idempotent.
+     * most one group, an unknown `color` falls back to `blue`, and a group that
+     * ends up empty is dropped. The serialized form is stable (fixed key order,
+     * `color` always written) so repeated normalization is idempotent.
      */
     function normalizeWorkspaceGroupsData(raw) {
         if (typeof raw !== "string")
@@ -405,6 +432,9 @@ window.__ModuleLoader__.load({
             if (id === "" || /\s/.test(id) || seenIds.has(id))
                 continue;
             const name = typeof record.name === "string" ? record.name.trim() : "";
+            const color = typeof record.color === "string" && ACCENT_IDS.includes(record.color)
+                ? record.color
+                : "blue";
             const workspaces = [];
             if (Array.isArray(record.workspaces)) {
                 for (const entry of record.workspaces) {
@@ -418,7 +448,7 @@ window.__ModuleLoader__.load({
             if (workspaces.length === 0)
                 continue;
             seenIds.add(id);
-            groups.push({ id, name: name === "" ? id : name, workspaces });
+            groups.push({ id, name: name === "" ? id : name, color, workspaces });
         }
         return groups.length === 0 ? "" : JSON.stringify(groups);
     }
@@ -459,7 +489,6 @@ window.__ModuleLoader__.load({
             showModelProvider: readField(raw, "showModelProvider"),
             stepAutoAccordion: readField(raw, "stepAutoAccordion"),
             showSystemPrompt: readField(raw, "showSystemPrompt"),
-            workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
             workspaceGroups: readField(raw, "workspaceGroups"),
             workspaceGroupsData: readField(raw, "workspaceGroupsData"),
             sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
@@ -1055,6 +1084,14 @@ window.__ModuleLoader__.load({
         put("--dsh-rs-accent-wash", accent.light.wash, accent.dark.wash);
         put("--dsw-specific-bubble", accent.light.bubble, accent.dark.bubble);
         put("--dsw-specific-bubble-highlight", accent.light.bubbleHighlight, accent.dark.bubbleHighlight);
+        // Every accent is published for the left-sidebar group rail, independent of
+        // the selected accent: a group keeps its own colour while the page accent
+        // changes. `-wash` is the low-alpha plate the card and hover states use.
+        for (const id of ACCENT_IDS) {
+            const table = ACCENTS[id];
+            put(`--dsh-rs-wsg-${id}`, table.light.accent, table.dark.accent);
+            put(`--dsh-rs-wsg-${id}-wash`, table.light.wash, table.dark.wash);
+        }
         // `--shiki-*` variables are not DSH tokens, but they travel through the same
         // layer: the presenter writes them onto <body>, where shiki's inline lookups
         // resolve, and unloading the plugin removes them with everything else.
@@ -1092,7 +1129,6 @@ window.__ModuleLoader__.load({
     const ATTR = Object.freeze({
         reasoningScroll: "data-rs-reasoning-scroll",
         composerHeight: "data-rs-composer-height",
-        workspaceSessionScroll: "data-rs-ws-scroll",
         workspaceGroups: "data-rs-workspace-groups",
         hideNewSession: "data-rs-hide-new-session",
         hiddenPanel: "data-rs-hidden-panel",
@@ -1168,12 +1204,20 @@ window.__ModuleLoader__.load({
         count: "rs-wsg-count",
         actions: "rs-wsg-actions",
         iconBtn: "rs-wsg-iconBtn",
-        assign: "rs-wsg-assign",
-        popover: "rs-wsg-popover",
-        popoverHead: "rs-wsg-popoverHead",
+        panel: "rs-wsg-panel",
+        menu: "rs-wsg-menu",
+        card: "rs-wsg-card",
+        cardTitle: "rs-wsg-cardTitle",
+        dots: "rs-wsg-dots",
+        dotBtn: "rs-wsg-dotBtn",
+        dot: "rs-wsg-dot",
+        label: "rs-wsg-label",
         item: "rs-wsg-item",
-        itemOn: "rs-wsg-itemOn",
+        itemDot: "rs-wsg-itemDot",
+        itemName: "rs-wsg-itemName",
         primary: "rs-wsg-primary",
+        danger: "rs-wsg-danger",
+        actionsRow: "rs-wsg-panelActions",
         input: "rs-wsg-input",
     });
     /** Class names for the initial System prompt disclosure row. */
@@ -1257,83 +1301,6 @@ window.__ModuleLoader__.load({
         for (const [level, height] of Object.entries(COMPOSER_HEIGHT)) {
             blocks.push(rule(`html[${ATTR.composerHeight}="${level}"] ${COMPOSER_SEAT}`, `  --dsh-composer-text-max-height: ${height}px;`));
         }
-        // ── Workspace session left-side scroll ──────────────────────────────────
-        // Replaces the collapsed overflow button under each workspace group with a
-        // local left-gutter scrollbar rail (mounted by `workspace-scroll.ts` when a
-        // workspace has > 8 direct sessions) and a sticky workspace header. Direct
-        // session rows yield `16px` via `margin-inline-start` (plus `4px`
-        // `padding-inline-start`), so `.sessionRow` starts at `+16px` and with its
-        // 3px transparent border (`background-clip: padding-box`) the visible
-        // hover/selected bubble starts at `+19px`, the 16px leading `.slot` sits at
-        // `+23..+39px` (dot center `+31px`), and the session title starts at
-        // `+45px`. The rail spans `+4..+18px`
-        // (`left: calc(var(--dsh-workspace-indent, 0px) + 4px); width: 14px`), ending
-        // 1px before the `+19px` visible bubble. Inside the rail, the visual bar is
-        // `2..3px` wide: at rest `left: 9px; width: 2px` (absolute `+13..+15px`,
-        // aligned straight down from the folder icon's left edge), widening to
-        // `left: 8.5px; width: 3px` on hover/proximity/drag (absolute `+12.5..+15.5px`,
-        // leaving `8.5px` left and `2.5px` right grab margin inside the 14px rail and
-        // a crisp `3.5px` visual gap before the `+19px` bubble). A 44px left gutter
-        // band (`+0..+44px`, `workspace-scroll.ts`) wakes the rail and channels the
-        // wheel without blocking `+18..+44px` (leaving visible session bubbles,
-        // leading slot and status dot clickable); `overflow-y: hidden` keeps wheel
-        // events over session titles (`>= +45px`) flowing to the outer sidebar.
-        const wsScope = `html[${ATTR.workspaceSessionScroll}="on"]`;
-        const wsGroup = `${wsScope} [data-rs-ws-group="scrollable"]`;
-        const wsRail = `${wsGroup} > .rs-ws-rail`;
-        blocks.push(rule(`${wsScope} button[data-row-key^="overflow:"]:not([data-rs-ws-overflow-visible="true"])`, "  display: none !important;"), rule(wsGroup, [
-            "  position: relative;",
-            "  overflow-x: hidden;",
-            "  overflow-y: hidden;",
-        ].join("\n")), rule(`${wsGroup} > [data-rs-ws-header="true"]`, [
-            "  position: sticky;",
-            "  top: 0;",
-            "  z-index: 3;",
-            "  display: block;",
-            "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
-        ].join("\n")), rule(`${wsGroup} > [data-row-key^="session:"],\n${wsGroup} > :not([data-rs-ws-group]):not([role="group"]) > [data-row-key^="session:"]`, [
-            "  margin-inline-start: calc(var(--dsh-workspace-indent, 0px) + 16px);",
-            "  padding-inline-start: 4px;",
-        ].join("\n")), rule(wsRail, [
-            "  position: absolute;",
-            "  left: calc(var(--dsh-workspace-indent, 0px) + 4px);",
-            "  width: 14px;",
-            "  margin-top: 0 !important;",
-            "  z-index: 2;",
-            "  box-sizing: border-box;",
-            "  cursor: default;",
-            "  background: transparent !important;",
-        ].join("\n")), rule(`${wsRail}::before`, [
-            '  content: "";',
-            "  position: absolute;",
-            "  top: 0;",
-            "  bottom: 0;",
-            "  left: 9px;",
-            "  width: 2px;",
-            "  border-radius: 999px;",
-            "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);",
-            "  opacity: 0;",
-            "  pointer-events: none;",
-            "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
-        ].join("\n")), 
-        // Hovering anywhere inside the scrollable workspace early-reveals a soft
-        // track, so users do not have to hunt for the invisible rail.
-        rule(`${wsGroup}:hover > .rs-ws-rail::before,\n${wsGroup}:hover > .rs-ws-rail > .rs-ws-thumb`, "  opacity: 0.45;"), rule(`${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-active="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before`, "  opacity: 1;"), rule(`${wsRail} > .rs-ws-thumb`, [
-            "  position: absolute;",
-            "  top: 0;",
-            "  left: 9px;",
-            "  width: 2px;",
-            "  border-radius: 999px;",
-            "  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);",
-            "  opacity: 0;",
-            "  transition: opacity 180ms ease, width 140ms ease, left 140ms ease, background-color 140ms ease;",
-        ].join("\n")), rule(`${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-active="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, "  opacity: 1;"), rule(`${wsRail}:hover::before,\n${wsRail}[data-rs-ws-proximity="true"]::before,\n${wsRail}[data-rs-ws-dragging="true"]::before,\n${wsRail}:hover > .rs-ws-thumb,\n${wsRail}[data-rs-ws-proximity="true"] > .rs-ws-thumb,\n${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
-            "  left: 8.5px;",
-            "  width: 3px;",
-        ].join("\n")), rule(`${wsRail}:hover > .rs-ws-thumb`, "  cursor: grab;"), rule(`${wsRail} > .rs-ws-thumb:hover`, "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);"), rule(`${wsRail}[data-rs-ws-dragging="true"]`, "  cursor: grabbing;"), rule(`${wsRail}[data-rs-ws-dragging="true"] > .rs-ws-thumb`, [
-            "  cursor: grabbing;",
-            "  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 80%, transparent);",
-        ].join("\n")));
         // ── Left-sidebar cleanup ──────────────────────────────────────────────────
         blocks.push(rule(`html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`, "  display: none !important;"), rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"));
         // ── Workspace groups (left sidebar) ───────────────────────────────────────
@@ -1341,23 +1308,45 @@ window.__ModuleLoader__.load({
         // markers and inline `order`, so this stylesheet owns the whole look. The
         // tree becomes a flex column so `order` can reorder the official group
         // sections without wrapping or reparenting a single React node.
+        //
+        // Hierarchy is carried by a 2.5px colour rail on the leading edge plus
+        // vertical rhythm — never by an indent, so a narrow sidebar keeps its width.
         const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
         const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
         const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
-        // Any workspace row inside the tree; the controller only mounts the button on
-        // top-level rows, so nested child workspaces simply never match.
-        const wsgRow = `${wsgTree} [data-row-key^="workspace:"]`;
-        blocks.push(rule(wsgTree, [
-            "  display: flex;",
-            "  flex-direction: column;",
-            "  min-width: 0;",
+        const wsgRail = `${wsgTree} > [data-rs-wsg-color]`;
+        /** Any workspace row inside the tree, relative to the selected section. */
+        const wsgRowDesc = `[data-row-key^="workspace:"]`;
+        // Each accent reused verbatim from `palettes.ts`: the rail takes the accent
+        // itself, the tint the low-alpha wash of the same accent.
+        for (const id of ACCENT_IDS) {
+            blocks.push(rule(`${wsgScope} [data-rs-wsg-color="${id}"],\n${wsgScope} [data-rs-wsg-dot="${id}"]`, `  --dsh-rs-wsg-bar: var(--dsh-rs-wsg-${id});\n  --dsh-rs-wsg-tint: var(--dsh-rs-wsg-${id}-wash);`));
+        }
+        blocks.push(rule(wsgTree, ["  display: flex;", "  flex-direction: column;", "  min-width: 0;"].join("\n")), 
+        // Continuous rail: each segment owns its slice and the ±1px overlap hides
+        // the rounded caps between neighbours, so only the group's two ends show a
+        // rounded tip.
+        // The official sheet adds a 4px top margin between sibling sections; the
+        // rail has to run through, so grouped sections opt out of it.
+        rule(wsgRail, "  position: relative;\n  margin-top: 0;"), rule(`${wsgRail}::before`, [
+            "  content: \"\";",
+            "  position: absolute;",
+            "  z-index: 1;",
+            "  inset-block: -1px;",
+            "  inset-inline-start: 0;",
+            "  width: 2.5px;",
+            "  border-radius: 2px;",
+            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+            "  pointer-events: none;",
         ].join("\n")), rule(wsgHeader, [
+            "  position: relative;",
             "  display: flex;",
             "  align-items: center;",
-            "  gap: 6px;",
+            "  gap: 4px;",
             "  box-sizing: border-box;",
             "  min-height: 28px;",
-            "  padding: 0 8px 0 calc(var(--dsh-sidebar-row-padding, 8px) + var(--dsh-workspace-indent, 0px));",
+            "  margin: 6px 0 0;",
+            "  padding: 0 6px 0 8px;",
             "  border-radius: var(--dsw-radius-md);",
             "  color: var(--dsw-alias-label-tertiary);",
             "  font-size: 12px;",
@@ -1369,19 +1358,22 @@ window.__ModuleLoader__.load({
             "  transition: color .15s, background-color .15s;",
         ].join("\n")), rule(`${wsgHeader}:hover`, [
             "  color: var(--dsw-alias-label-secondary);",
-            "  background: var(--dsw-alias-interactive-bg-hover);",
-        ].join("\n")), rule(`${wsgHeader}:focus-visible`, [
+            "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
+        ].join("\n")), rule(`${wsgHeader}:hover > .${WG_CLASS.actions},\n${wsgHeader}:focus-within > .${WG_CLASS.actions}`, "  display: inline-flex;"), rule(`${wsgHeader}:focus-visible`, [
             "  outline: 2px solid var(--dsw-alias-state-business-primary);",
             "  outline-offset: -2px;",
-        ].join("\n")), rule(`${wsgHeader} > .${WG_CLASS.arrow}`, [
+        ].join("\n")), 
+        // The chevron is a plugin-owned SVG that rotates between the two states.
+        rule(`${wsgHeader} > .${WG_CLASS.arrow}`, [
             "  flex: none;",
-            "  width: 0;",
-            "  height: 0;",
-            "  border-top: 4px solid transparent;",
-            "  border-bottom: 4px solid transparent;",
-            "  border-left: 5px solid currentColor;",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  width: 14px;",
+            "  height: 14px;",
+            "  color: inherit;",
             "  transform: rotate(90deg);",
-            "  transition: transform .15s;",
+            "  transition: transform .18s ease;",
         ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
             "  flex: 0 1 auto;",
             "  min-width: 0;",
@@ -1390,27 +1382,24 @@ window.__ModuleLoader__.load({
             "  white-space: nowrap;",
         ].join("\n")), rule(`${wsgHeader} > .${WG_CLASS.count}`, [
             "  flex: none;",
-            "  min-width: 16px;",
-            "  padding: 0 5px;",
-            "  border-radius: 999px;",
-            "  background: var(--dsw-alias-bg-module-platform);",
+            "  min-width: 14px;",
             "  color: var(--dsw-alias-label-tertiary);",
             "  font-size: 11px;",
             "  line-height: 16px;",
-            "  text-align: center;",
+            "  font-weight: 500;",
             "  font-variant-numeric: tabular-nums;",
+            "  text-align: center;",
         ].join("\n")), rule(`${wsgHeader} > .${WG_CLASS.actions}`, [
             "  display: none;",
             "  flex: none;",
             "  align-items: center;",
-            "  gap: 2px;",
             "  margin-inline-start: auto;",
-        ].join("\n")), rule(`${wsgHeader}:hover > .${WG_CLASS.actions},\n${wsgHeader}:focus-within > .${WG_CLASS.actions}`, "  display: inline-flex;"), rule(`${wsgHeader} .${WG_CLASS.iconBtn}`, [
+        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}`, [
             "  appearance: none;",
             "  display: inline-flex;",
             "  align-items: center;",
             "  justify-content: center;",
-            "  width: 18px;",
+            "  width: 20px;",
             "  height: 18px;",
             "  padding: 0;",
             "  border: 0;",
@@ -1419,42 +1408,48 @@ window.__ModuleLoader__.load({
             "  color: var(--dsw-alias-label-tertiary);",
             "  font: inherit;",
             "  font-size: 12px;",
+            "  letter-spacing: 1px;",
             "  line-height: 1;",
             "  cursor: pointer;",
         ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:hover`, [
             "  color: var(--dsw-alias-label-primary);",
-            "  background: var(--dsw-alias-bg-module-platform);",
+            "  background: var(--dsw-alias-interactive-bg-hover);",
+        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"), 
+        // Selected workspaces: the official soft fill plus a hairline edge, no badge.
+        rule(`${wsgTree} > [data-rs-wsg-selected="true"] ${wsgRowDesc}`, [
+            "  background: var(--dsw-alias-interactive-bg-hover);",
+            "  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);",
+            "  border-radius: var(--dsw-radius-sm);",
         ].join("\n")), 
-        // The assign affordance stays invisible until the workspace row is hovered
-        // or focused, matching the official row actions instead of adding chrome.
-        rule(`${wsgRow} > .${WG_CLASS.assign}`, [
-            "  display: none;",
-            "  flex: none;",
-            "  align-items: center;",
-            "  justify-content: center;",
-            "  width: 18px;",
-            "  height: 18px;",
-            "  padding: 0;",
-            "  border: 0;",
-            "  border-radius: var(--dsw-radius-xs);",
-            "  background: transparent;",
-            "  color: var(--dsw-alias-label-tertiary);",
-            "  font: inherit;",
-            "  font-size: 12px;",
-            "  line-height: 1;",
-            "  cursor: pointer;",
-        ].join("\n")), rule(`${wsgRow}:hover > .${WG_CLASS.assign},\n${wsgRow}:focus-within > .${WG_CLASS.assign}`, "  display: inline-flex;"), rule(`${wsgRow} > .${WG_CLASS.assign}:hover`, [
+        // Group end: breathing room plus a hairline, so groups read as blocks.
+        rule(`${wsgTree} > [data-rs-wsg-end="true"]`, [
+            "  margin-bottom: 8px;",
+            "  padding-bottom: 4px;",
+            "  border-bottom: .5px solid var(--dsh-rs-divider, var(--dsw-alias-border-l2));",
+        ].join("\n")), 
+        // Drop markers follow the official `workspaceDropBefore/After` line style.
+        rule(`${wsgTree} > [data-rs-wsg-drop="before"]::after,\n${wsgTree} > [data-rs-wsg-drop="after"]::after`, [
+            "  content: \"\";",
+            "  position: absolute;",
+            "  z-index: 2;",
+            "  inset-inline: 0;",
+            "  height: 2px;",
+            "  border-radius: 1px;",
+            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+            "  pointer-events: none;",
+        ].join("\n")), rule(`${wsgTree} > [data-rs-wsg-drop="before"]::after`, "  top: -3px;"), rule(`${wsgTree} > [data-rs-wsg-drop="after"]::after`, "  bottom: -3px;"), rule(`${wsgHeader}[data-rs-wsg-drop="into"]`, [
             "  color: var(--dsw-alias-label-primary);",
-            "  background: var(--dsw-alias-bg-module-platform);",
-        ].join("\n")), rule(`${wsgScope} [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"), rule(`${wsgScope} [data-rs-wsg-popover="true"]`, [
+            "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
+            "  box-shadow: inset 0 0 0 1px var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+        ].join("\n")), 
+        // ── Floating panel: context menu and group card ────────────────────────
+        rule(`.${WG_CLASS.panel}`, [
             "  position: fixed;",
             "  z-index: 2147483000;",
             "  box-sizing: border-box;",
             "  display: flex;",
             "  flex-direction: column;",
             "  gap: 2px;",
-            "  min-width: 200px;",
-            "  max-width: 280px;",
             "  padding: 6px;",
             "  border: .5px solid var(--dsw-alias-border-l2);",
             "  border-radius: var(--dsw-radius-md);",
@@ -1464,15 +1459,26 @@ window.__ModuleLoader__.load({
             "  font-size: 12px;",
             "  line-height: 18px;",
             "  color: var(--dsw-alias-label-primary);",
-        ].join("\n")), rule(`.${WG_CLASS.popoverHead}`, [
-            "  padding: 4px 8px;",
+            "  user-select: none;",
+        ].join("\n")), rule(`.${WG_CLASS.menu}`, "  min-width: 200px;\n  max-width: 260px;"), rule(`.${WG_CLASS.card}`, "  width: 232px;\n  gap: 6px;\n  padding: 8px;"), rule(`.${WG_CLASS.cardTitle}`, [
+            "  padding: 0 2px;",
             "  color: var(--dsw-alias-label-tertiary);",
             "  font-size: 11px;",
-            "  overflow: hidden;",
-            "  text-overflow: ellipsis;",
-            "  white-space: nowrap;",
+            "  line-height: 16px;",
+            "  font-weight: 600;",
+        ].join("\n")), rule(`.${WG_CLASS.label}`, [
+            "  margin-top: 4px;",
+            "  padding: 2px 8px;",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font-size: 11px;",
+            "  line-height: 16px;",
         ].join("\n")), rule(`.${WG_CLASS.item}`, [
             "  appearance: none;",
+            "  display: flex;",
+            "  align-items: center;",
+            "  gap: 6px;",
+            "  width: 100%;",
+            "  box-sizing: border-box;",
             "  padding: 5px 8px;",
             "  border: 0;",
             "  border-radius: var(--dsw-radius-xs);",
@@ -1484,12 +1490,49 @@ window.__ModuleLoader__.load({
             "  text-align: start;",
             "  white-space: nowrap;",
             "  overflow: hidden;",
-            "  text-overflow: ellipsis;",
             "  cursor: pointer;",
-        ].join("\n")), rule(`.${WG_CLASS.item}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);"), rule(`.${WG_CLASS.itemOn}`, "  color: var(--dsw-alias-state-business-primary);"), rule(`.${WG_CLASS.primary}`, "  font-weight: 600;"), rule(`.${WG_CLASS.input}`, [
+        ].join("\n")), rule(`.${WG_CLASS.item}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);"), rule(`.${WG_CLASS.item}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`.${WG_CLASS.primary}`, "  font-weight: 600;"), rule(`.${WG_CLASS.danger}`, "  color: var(--dsw-alias-state-error-primary);"), rule(`.${WG_CLASS.itemDot}`, [
+            "  flex: none;",
+            "  width: 8px;",
+            "  height: 8px;",
+            "  border-radius: 999px;",
+            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+        ].join("\n")), rule(`.${WG_CLASS.itemName}`, "  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;"), 
+        // Six 12px dots; the selected one carries the double ring.
+        rule(`.${WG_CLASS.dots}`, "  display: flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 2px;"), rule(`.${WG_CLASS.dotBtn}`, [
+            "  appearance: none;",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  width: 22px;",
+            "  height: 22px;",
+            "  padding: 0;",
+            "  border: 0;",
+            "  border-radius: 999px;",
+            "  background: transparent;",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`.${WG_CLASS.dot}`, [
+            "  width: 12px;",
+            "  height: 12px;",
+            "  border-radius: 999px;",
+            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+            "  transition: transform .12s ease;",
+        ].join("\n")), rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"), rule(`.${WG_CLASS.dotBtn}[data-rs-wsg-dot-on="true"]`, [
+            "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1),",
+            "    0 0 0 3.5px var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+        ].join("\n")), rule(`.${WG_CLASS.dotBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 1px;"), rule(`.${WG_CLASS.actionsRow}`, [
+            "  display: flex;",
+            "  justify-content: flex-end;",
+            "  gap: 4px;",
+            "  width: 100%;",
+            "  box-sizing: border-box;",
+            "  margin-top: 2px;",
+            "  padding-top: 6px;",
+            "  border-top: .5px solid var(--dsh-rs-divider, var(--dsw-alias-border-l2));",
+        ].join("\n")), rule(`.${WG_CLASS.actionsRow} > .${WG_CLASS.item}`, "  width: auto;\n  padding: 4px 10px;"), rule(`.${WG_CLASS.input}`, [
             "  box-sizing: border-box;",
             "  width: 100%;",
-            "  padding: 4px 8px;",
+            "  padding: 5px 8px;",
             "  border: .5px solid var(--dsw-alias-border-l2);",
             "  border-radius: var(--dsw-radius-xs);",
             "  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-base));",
@@ -3121,774 +3164,69 @@ window.__ModuleLoader__.load({
         return Object.assign(dispose, { refresh: reconcile });
     }
 
-    // ── src/workspace-scroll.ts ───────────────────────────────────────────
-
-    /**
-     * Auto-expand collapsed workspace session groups and mount a left-gutter
-     * scrollbar rail for workspaces with more than 8 direct sessions, without
-     * wrapping or reparenting any React-owned DOM nodes.
-     */
-    const OVERFLOW_COLLAPSED_SELECTOR = 'button[data-row-key^="overflow:"][aria-expanded="false"]';
-    const OVERFLOW_ANY_SELECTOR = 'button[data-row-key^="overflow:"]';
-    const WORKSPACE_ROW_SELECTOR = '[data-row-key^="workspace:"]';
-    const SESSION_ROW_SELECTOR = '[data-row-key^="session:"]';
-    const WS_GROUP_ATTR = "data-rs-ws-group";
-    const WS_HEADER_ATTR = "data-rs-ws-header";
-    const WS_RAIL_ATTR = "data-rs-ws-rail";
-    const WS_THUMB_ATTR = "data-rs-ws-thumb";
-    const WS_ACTIVE_ATTR = "data-rs-ws-active";
-    const WS_DRAGGING_ATTR = "data-rs-ws-dragging";
-    const WS_PROXIMITY_ATTR = "data-rs-ws-proximity";
-    const WS_OVERFLOW_VISIBLE_ATTR = "data-rs-ws-overflow-visible";
-    const WS_VISIBLE_SESSION_COUNT = 8;
-    const WS_DEFAULT_ROW_STEP = 34;
-    const WS_RAIL_INSET = 6;
-    const WS_PROXIMITY_WIDTH = 44;
-    const WS_ACTIVE_TIMEOUT_MS = 700;
-    const WS_MIN_THUMB_HEIGHT = 24;
-    const MAX_CLICKS_PER_GROUP = 30;
-    function clampScroll(value, min, max) {
-        if (value < min)
-            return min;
-        if (value > max)
-            return max;
-        return value;
-    }
-    function isOverflowButton(node) {
-        if (!node || node.nodeType !== 1)
-            return false;
-        const el = node;
-        if (el.tagName !== "BUTTON")
-            return false;
-        const rowKey = el.getAttribute?.("data-row-key");
-        return typeof rowKey === "string" && rowKey.startsWith("overflow:");
-    }
-    function isOwnWorkspaceRail(node) {
-        if (!node || node.nodeType !== 1)
-            return false;
-        const el = node;
-        return el.getAttribute?.(WS_RAIL_ATTR) === "true" || el.getAttribute?.(WS_THUMB_ATTR) === "true";
-    }
-    function isWorkspaceOrSessionRow(node) {
-        if (!node || node.nodeType !== 1)
-            return false;
-        const el = node;
-        const rowKey = el.getAttribute?.("data-row-key");
-        if (typeof rowKey !== "string")
-            return false;
-        return rowKey.startsWith("workspace:") || rowKey.startsWith("session:") || rowKey.startsWith("overflow:");
-    }
-    function nodeMatchesOrContainsWorkspaceTarget(node) {
-        if (node.nodeType !== 1)
-            return false;
-        if (isOwnWorkspaceRail(node))
-            return false;
-        if (isWorkspaceOrSessionRow(node))
-            return true;
-        const el = node;
-        if (typeof el.querySelector === "function") {
-            return (el.querySelector(OVERFLOW_ANY_SELECTOR) !== null ||
-                el.querySelector(WORKSPACE_ROW_SELECTOR) !== null ||
-                el.querySelector('[data-row-key^="session:"]') !== null);
-        }
-        if (typeof el.querySelectorAll === "function") {
-            return (el.querySelectorAll(OVERFLOW_ANY_SELECTOR).length > 0 ||
-                el.querySelectorAll(WORKSPACE_ROW_SELECTOR).length > 0 ||
-                el.querySelectorAll('[data-row-key^="session:"]').length > 0);
-        }
-        return false;
-    }
-    function getParentElement(node) {
-        if (node.parentElement)
-            return node.parentElement;
-        const parent = node.parentNode;
-        if (parent && parent.nodeType === 1)
-            return parent;
-        return null;
-    }
-    function getElementChildren(el) {
-        if (el.children)
-            return Array.from(el.children);
-        return Array.from(el.childNodes ?? []).filter((node) => node.nodeType === 1);
-    }
-    function isDocumentBoundary(el) {
-        if (!el)
-            return true;
-        if (typeof document !== "undefined" && (el === document.body || el === document.documentElement))
-            return true;
-        return el.tagName === "BODY" || el.tagName === "HTML";
-    }
-    function isTreeOrGroupRole(el) {
-        if (!el)
-            return false;
-        const role = el.getAttribute?.("role");
-        return role === "tree" || role === "group";
-    }
-    function hasClassToken(el, token) {
-        return typeof el.className === "string" && el.className.includes(token);
-    }
-    function getDirectSessionRows(groupEl) {
-        const rows = [];
-        for (const child of getElementChildren(groupEl)) {
-            if (child.getAttribute?.("role") === "group")
-                continue;
-            if (child.getAttribute?.(WS_RAIL_ATTR) === "true")
-                continue;
-            const key = child.getAttribute?.("data-row-key");
-            if (typeof key === "string" && key.startsWith("session:")) {
-                rows.push({ childEl: child, sessionEl: child });
-                continue;
-            }
-            if (typeof child.querySelector === "function") {
-                const inner = child.querySelector(SESSION_ROW_SELECTOR);
-                if (inner) {
-                    rows.push({ childEl: child, sessionEl: inner });
-                }
-            }
-        }
-        return rows;
-    }
-    function findWorkspaceGroup(workspaceRow) {
-        let headerChild = workspaceRow;
-        let candidate = getParentElement(workspaceRow);
-        const directFallback = candidate && !isDocumentBoundary(candidate) ? { groupEl: candidate, headerChild: workspaceRow } : null;
-        let sessionFallback = null;
-        while (candidate && !isDocumentBoundary(candidate)) {
-            if (isTreeOrGroupRole(candidate))
-                break;
-            const parent = getParentElement(candidate);
-            if (hasClassToken(candidate, "groupSection") || isTreeOrGroupRole(parent)) {
-                return { groupEl: candidate, headerChild };
-            }
-            if (!sessionFallback && getDirectSessionRows(candidate).length > 0) {
-                sessionFallback = { groupEl: candidate, headerChild };
-            }
-            headerChild = candidate;
-            candidate = parent;
-        }
-        return sessionFallback ?? directFallback;
-    }
-    function hasMeasuredRect(el) {
-        if (typeof el.getBoundingClientRect !== "function")
-            return false;
-        const rect = el.getBoundingClientRect();
-        return Boolean(rect && typeof rect.top === "number" && typeof rect.height === "number" && rect.height > 0);
-    }
-    function getRowOffsetTop(row) {
-        if (typeof row.childEl.offsetTop === "number" && row.childEl.offsetTop > 0) {
-            return row.childEl.offsetTop;
-        }
-        if (typeof row.sessionEl.offsetTop === "number" && row.sessionEl.offsetTop > 0) {
-            return row.sessionEl.offsetTop;
-        }
-        return 0;
-    }
-    function parseTransformTranslateY(transform) {
-        if (!transform || transform === "none")
-            return 0;
-        const match = /^(matrix|matrix3d)\(([^)]+)\)$/.exec(transform.trim());
-        if (!match?.[1] || !match[2])
-            return 0;
-        const parts = match[2].split(",").map((part) => Number(part.trim()));
-        const is3d = match[1] === "matrix3d";
-        if (parts.length !== (is3d ? 16 : 6))
-            return 0;
-        const ty = parts[is3d ? 13 : 5];
-        return typeof ty === "number" && Number.isFinite(ty) ? ty : 0;
-    }
-    function getElementTranslateY(el) {
-        const getStyle = typeof getComputedStyle === "function"
-            ? getComputedStyle
-            : typeof window !== "undefined" && typeof window.getComputedStyle === "function"
-                ? window.getComputedStyle
-                : null;
-        if (!getStyle)
-            return 0;
-        return parseTransformTranslateY(getStyle(el)?.transform);
-    }
-    function getRowTranslateY(row, target) {
-        let ty = getElementTranslateY(target);
-        if (target === row.sessionEl && row.childEl !== row.sessionEl) {
-            ty += getElementTranslateY(row.childEl);
-        }
-        return ty;
-    }
-    function measureSessionLayout(groupEl, sessionRows) {
-        const first = sessionRows[0];
-        const second = sessionRows[1];
-        // Prefer layout-only offsetTop on the direct child: CSS transforms (such as
-        // AnimatedRows FLIP translateY) do not affect offsetTop, and using childEl
-        // avoids inner HoverCard position:relative resetting sessionEl.offsetTop to 0.
-        const firstChildTop = first && typeof first.childEl.offsetTop === "number" ? first.childEl.offsetTop : 0;
-        if (firstChildTop > 0) {
-            const secondChildTop = second && typeof second.childEl.offsetTop === "number" ? second.childEl.offsetTop : 0;
-            const measuredStep = secondChildTop > firstChildTop ? secondChildTop - firstChildTop : 0;
-            return {
-                sessionsTop: firstChildTop,
-                rowStep: measuredStep > 0 ? measuredStep : WS_DEFAULT_ROW_STEP,
-            };
-        }
-        // Fallback when childEl.offsetTop is 0 (e.g. display: contents or rect-only
-        // fixtures): measure via getBoundingClientRect() and subtract any active
-        // vertical transform translation so FLIP animations cannot skew sessionsTop.
-        const scrollTop = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
-        if (first && hasMeasuredRect(groupEl)) {
-            const firstTarget = hasMeasuredRect(first.sessionEl)
-                ? first.sessionEl
-                : hasMeasuredRect(first.childEl)
-                    ? first.childEl
-                    : null;
-            if (firstTarget) {
-                const groupRect = groupEl.getBoundingClientRect();
-                const firstRect = firstTarget.getBoundingClientRect();
-                const firstTop = firstRect.top - getRowTranslateY(first, firstTarget);
-                const measuredTop = Math.round(firstTop - groupRect.top + scrollTop);
-                const sessionsTop = measuredTop > 0 ? measuredTop : WS_DEFAULT_ROW_STEP;
-                let rowStep = WS_DEFAULT_ROW_STEP;
-                if (second) {
-                    const secondTarget = hasMeasuredRect(second.sessionEl)
-                        ? second.sessionEl
-                        : hasMeasuredRect(second.childEl)
-                            ? second.childEl
-                            : null;
-                    if (secondTarget) {
-                        const secondRect = secondTarget.getBoundingClientRect();
-                        const secondTop = secondRect.top - getRowTranslateY(second, secondTarget);
-                        const measuredStep = Math.round(secondTop - firstTop);
-                        if (measuredStep > 0)
-                            rowStep = measuredStep;
-                    }
-                }
-                return { sessionsTop, rowStep };
-            }
-        }
-        const firstOffset = first ? getRowOffsetTop(first) : 0;
-        const sessionsTop = firstOffset > 0 ? firstOffset : WS_DEFAULT_ROW_STEP;
-        const secondOffset = second ? getRowOffsetTop(second) : 0;
-        const measuredStep = secondOffset > sessionsTop ? secondOffset - sessionsTop : 0;
-        const rowStep = measuredStep > 0 ? measuredStep : WS_DEFAULT_ROW_STEP;
-        return { sessionsTop, rowStep };
-    }
-    function getGlobalPointerTarget() {
-        if (typeof window !== "undefined" && typeof window.addEventListener === "function")
-            return window;
-        if (typeof document !== "undefined" && typeof document.addEventListener === "function")
-            return document;
-        return null;
-    }
-    function readWorkspaceIndent(groupEl) {
-        const getStyle = typeof getComputedStyle === "function"
-            ? getComputedStyle
-            : typeof window !== "undefined" && typeof window.getComputedStyle === "function"
-                ? window.getComputedStyle
-                : null;
-        if (!getStyle)
-            return 0;
-        const raw = getStyle(groupEl)?.getPropertyValue?.("--dsh-workspace-indent");
-        const parsed = typeof raw === "string" ? Number.parseFloat(raw) : Number.NaN;
-        return Number.isFinite(parsed) ? parsed : 0;
-    }
-    /**
-     * Observe `document.body`, auto-expand collapsed workspace overflow buttons
-     * (`button[data-row-key^="overflow:"][aria-expanded="false"]`), and mount a
-     * left-gutter scrollbar rail on workspace groups with more than 8 direct
-     * sessions.
-     *
-     * The rail itself (`+4..+18px`) owns drag and wheel; the group additionally
-     * owns a non-blocking `0..44px` left-gutter band (anchored at `groupLeft + indent`)
-     * that wakes the rail (`pointermove`) and channels the wheel into the group.
-     * Because `.rs-ws-rail` ends at `+18px` (1px before the `+19px` visible bubble),
-     * `+18..+44px` stays completely non-blocking and clickable for shifted session
-     * bubbles (`+19px`), leading `.slot` (`+23..+39px`), and status dots (`+31px`)
-     * right up to the `+45px` session title, while wheel events over session
-     * titles (`>44px`) continue to bubble to the outer sidebar.
-     */
-    function installWorkspaceSessionAutoExpand() {
-        if (typeof document === "undefined" ||
-            typeof MutationObserver === "undefined" ||
-            !document.body ||
-            typeof document.body.querySelectorAll !== "function") {
-            const noop = Object.assign(() => { }, { refresh: () => { } });
-            return noop;
-        }
-        const clickCounts = new Map();
-        const managedGroups = new Map();
-        let scheduled = false;
-        let disposed = false;
-        const createManagedGroup = (groupEl, headerChild) => {
-            const rail = document.createElement("div");
-            rail.setAttribute(WS_RAIL_ATTR, "true");
-            rail.className = "rs-ws-rail";
-            rail.setAttribute("aria-hidden", "true");
-            const thumb = document.createElement("div");
-            thumb.setAttribute(WS_THUMB_ATTR, "true");
-            thumb.className = "rs-ws-thumb";
-            rail.appendChild(thumb);
-            groupEl.appendChild(rail);
-            let stopActiveDrag = null;
-            let activeTimer = null;
-            const clearActiveTimer = () => {
-                if (activeTimer !== null) {
-                    clearTimeout(activeTimer);
-                    activeTimer = null;
-                }
-            };
-            const markScrollActive = () => {
-                clearActiveTimer();
-                rail.setAttribute(WS_ACTIVE_ATTR, "true");
-                activeTimer = setTimeout(() => {
-                    activeTimer = null;
-                    rail.removeAttribute(WS_ACTIVE_ATTR);
-                }, WS_ACTIVE_TIMEOUT_MS);
-            };
-            const managed = {
-                groupEl,
-                headerChild,
-                rail,
-                thumb,
-                sessionsTop: WS_DEFAULT_ROW_STEP,
-                visibleSessionsHeight: WS_VISIBLE_SESSION_COUNT * WS_DEFAULT_ROW_STEP,
-                rowStep: WS_DEFAULT_ROW_STEP,
-                sessionCount: 0,
-                updateRail: () => { },
-                cleanup: () => { },
-            };
-            const getMaxScroll = () => {
-                const scrollHeight = typeof groupEl.scrollHeight === "number" ? groupEl.scrollHeight : 0;
-                const clientHeight = typeof groupEl.clientHeight === "number" ? groupEl.clientHeight : 0;
-                if (scrollHeight > 0 && clientHeight > 0) {
-                    return Math.max(0, scrollHeight - clientHeight);
-                }
-                return Math.max(0, (managed.sessionCount - WS_VISIBLE_SESSION_COUNT) * managed.rowStep);
-            };
-            const getTrackHeight = () => Math.max(0, managed.visibleSessionsHeight - WS_RAIL_INSET * 2);
-            const getThumbMetrics = (maxScroll) => {
-                const trackHeight = getTrackHeight();
-                const visibleHeight = Math.max(1, managed.visibleSessionsHeight);
-                const thumbHeight = Math.min(trackHeight, Math.max(WS_MIN_THUMB_HEIGHT, Math.round(trackHeight * (visibleHeight / Math.max(1, visibleHeight + maxScroll)))));
-                const maxThumbTravel = Math.max(0, trackHeight - thumbHeight);
-                return { thumbHeight, maxThumbTravel };
-            };
-            const updateRail = () => {
-                const maxScroll = getMaxScroll();
-                const currentScroll = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
-                const clamped = clampScroll(currentScroll, 0, maxScroll);
-                if (groupEl.scrollTop !== clamped) {
-                    groupEl.scrollTop = clamped;
-                }
-                const trackHeight = getTrackHeight();
-                rail.style.top = `${managed.sessionsTop + clamped + WS_RAIL_INSET}px`;
-                rail.style.height = `${trackHeight}px`;
-                const { thumbHeight, maxThumbTravel } = getThumbMetrics(maxScroll);
-                const thumbTop = maxScroll > 0 ? Math.round((clamped / maxScroll) * maxThumbTravel) : 0;
-                thumb.style.height = `${thumbHeight}px`;
-                thumb.style.transform = `translateY(${thumbTop}px)`;
-            };
-            const onWheel = (event) => {
-                const wheelEvent = event;
-                if (typeof wheelEvent.preventDefault === "function")
-                    wheelEvent.preventDefault();
-                if (typeof wheelEvent.stopPropagation === "function")
-                    wheelEvent.stopPropagation();
-                const maxScroll = getMaxScroll();
-                const currentScroll = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
-                const deltaY = typeof wheelEvent.deltaY === "number" ? wheelEvent.deltaY : 0;
-                groupEl.scrollTop = clampScroll(currentScroll + deltaY, 0, maxScroll);
-                markScrollActive();
-                updateRail();
-            };
-            const getLeftGutterBounds = () => {
-                const groupRect = typeof groupEl.getBoundingClientRect === "function" ? groupEl.getBoundingClientRect() : null;
-                const railRect = typeof rail.getBoundingClientRect === "function" ? rail.getBoundingClientRect() : null;
-                if (!groupRect)
-                    return null;
-                const indent = readWorkspaceIndent(groupEl);
-                const groupLeft = typeof groupRect.left === "number" ? groupRect.left : 0;
-                const gutterLeft = groupLeft + indent;
-                // Vertical bounds keep the sticky workspace header out of the wheel
-                // channel: the rail only spans the session viewport.
-                if (railRect && typeof railRect.height === "number" && railRect.height > 0) {
-                    const railTop = typeof railRect.top === "number" ? railRect.top : 0;
-                    const railBottom = typeof railRect.bottom === "number" ? railRect.bottom : railTop + railRect.height;
-                    return { gutterLeft, top: railTop - WS_RAIL_INSET, bottom: railBottom + WS_RAIL_INSET };
-                }
-                const groupHeight = typeof groupRect.height === "number" ? groupRect.height : 0;
-                if (groupHeight > 0) {
-                    const sessionsTop = (typeof groupRect.top === "number" ? groupRect.top : 0) + managed.sessionsTop;
-                    return { gutterLeft, top: sessionsTop, bottom: sessionsTop + managed.visibleSessionsHeight };
-                }
-                return null;
-            };
-            const isInLeftGutterZone = (event) => {
-                const clientX = typeof event.clientX === "number" ? event.clientX : Number.NaN;
-                const clientY = typeof event.clientY === "number" ? event.clientY : Number.NaN;
-                if (!Number.isFinite(clientX) || !Number.isFinite(clientY))
-                    return false;
-                const bounds = getLeftGutterBounds();
-                if (!bounds)
-                    return false;
-                const dx = clientX - bounds.gutterLeft;
-                if (!(dx >= 0 && dx <= WS_PROXIMITY_WIDTH))
-                    return false;
-                return clientY >= bounds.top && clientY <= bounds.bottom;
-            };
-            const clearProximity = () => {
-                if (rail.getAttribute(WS_PROXIMITY_ATTR) !== null)
-                    rail.removeAttribute(WS_PROXIMITY_ATTR);
-            };
-            const onGroupPointerMove = (event) => {
-                if (!isInLeftGutterZone(event)) {
-                    clearProximity();
-                    return;
-                }
-                if (rail.getAttribute(WS_PROXIMITY_ATTR) !== "true")
-                    rail.setAttribute(WS_PROXIMITY_ATTR, "true");
-            };
-            const onGroupPointerLeave = () => {
-                clearProximity();
-            };
-            // A wheel inside the left-gutter band scrolls the workspace exactly like
-            // the rail, while the same wheel over a session title keeps bubbling out.
-            const onGroupWheel = (event) => {
-                const wheelEvent = event;
-                if (wheelEvent.defaultPrevented)
-                    return;
-                if (!isInLeftGutterZone(wheelEvent))
-                    return;
-                onWheel(wheelEvent);
-            };
-            const onPointerDown = (event) => {
-                const pointerEvent = event;
-                if (typeof pointerEvent.button === "number" && pointerEvent.button !== 0)
-                    return;
-                if (typeof pointerEvent.preventDefault === "function")
-                    pointerEvent.preventDefault();
-                if (typeof pointerEvent.stopPropagation === "function")
-                    pointerEvent.stopPropagation();
-                if (stopActiveDrag)
-                    stopActiveDrag();
-                const maxScroll = getMaxScroll();
-                const { thumbHeight, maxThumbTravel } = getThumbMetrics(maxScroll);
-                const clientY = typeof pointerEvent.clientY === "number" ? pointerEvent.clientY : 0;
-                if (pointerEvent.target !== thumb && maxScroll > 0) {
-                    const rect = typeof rail.getBoundingClientRect === "function"
-                        ? rail.getBoundingClientRect()
-                        : { top: 0, height: getTrackHeight() };
-                    const clickOffset = clientY - rect.top - thumbHeight / 2;
-                    const ratio = maxThumbTravel > 0 ? clampScroll(clickOffset / maxThumbTravel, 0, 1) : 0;
-                    groupEl.scrollTop = Math.round(ratio * maxScroll);
-                    updateRail();
-                }
-                const startY = clientY;
-                const startScrollTop = typeof groupEl.scrollTop === "number" ? groupEl.scrollTop : 0;
-                rail.setAttribute(WS_DRAGGING_ATTR, "true");
-                const globalTarget = getGlobalPointerTarget();
-                const onPointerMove = (moveEvent) => {
-                    const move = moveEvent;
-                    const moveY = typeof move.clientY === "number" ? move.clientY : startY;
-                    const currentMaxScroll = getMaxScroll();
-                    const { maxThumbTravel: currentMaxTravel } = getThumbMetrics(currentMaxScroll);
-                    const deltaY = moveY - startY;
-                    const scrollDelta = currentMaxTravel > 0 ? (deltaY / currentMaxTravel) * currentMaxScroll : 0;
-                    groupEl.scrollTop = clampScroll(startScrollTop + scrollDelta, 0, currentMaxScroll);
-                    updateRail();
-                };
-                const stopDrag = () => {
-                    rail.removeAttribute(WS_DRAGGING_ATTR);
-                    if (globalTarget) {
-                        globalTarget.removeEventListener("pointermove", onPointerMove);
-                        globalTarget.removeEventListener("pointerup", stopDrag);
-                        globalTarget.removeEventListener("pointercancel", stopDrag);
-                    }
-                    if (stopActiveDrag === stopDrag)
-                        stopActiveDrag = null;
-                };
-                stopActiveDrag = stopDrag;
-                if (globalTarget) {
-                    globalTarget.addEventListener("pointermove", onPointerMove);
-                    globalTarget.addEventListener("pointerup", stopDrag);
-                    globalTarget.addEventListener("pointercancel", stopDrag);
-                }
-            };
-            if (typeof rail.addEventListener === "function") {
-                rail.addEventListener("wheel", onWheel, { passive: false });
-                rail.addEventListener("pointerdown", onPointerDown);
-            }
-            if (typeof groupEl.addEventListener === "function") {
-                groupEl.addEventListener("pointermove", onGroupPointerMove);
-                groupEl.addEventListener("pointerleave", onGroupPointerLeave);
-                groupEl.addEventListener("wheel", onGroupWheel, { passive: false });
-            }
-            managed.updateRail = updateRail;
-            managed.cleanup = () => {
-                clearActiveTimer();
-                rail.removeAttribute(WS_ACTIVE_ATTR);
-                clearProximity();
-                if (stopActiveDrag)
-                    stopActiveDrag();
-                if (typeof rail.removeEventListener === "function") {
-                    rail.removeEventListener("wheel", onWheel);
-                    rail.removeEventListener("pointerdown", onPointerDown);
-                }
-                if (typeof groupEl.removeEventListener === "function") {
-                    groupEl.removeEventListener("pointermove", onGroupPointerMove);
-                    groupEl.removeEventListener("pointerleave", onGroupPointerLeave);
-                    groupEl.removeEventListener("wheel", onGroupWheel);
-                }
-                if (typeof rail.remove === "function")
-                    rail.remove();
-                else
-                    rail.parentNode?.removeChild(rail);
-            };
-            return managed;
-        };
-        const teardownGroup = (groupEl) => {
-            const managed = managedGroups.get(groupEl);
-            if (managed) {
-                managed.headerChild.removeAttribute(WS_HEADER_ATTR);
-                managed.cleanup();
-                managedGroups.delete(groupEl);
-            }
-            for (const child of getElementChildren(groupEl)) {
-                if (child.getAttribute?.(WS_HEADER_ATTR) === "true") {
-                    child.removeAttribute(WS_HEADER_ATTR);
-                }
-            }
-            groupEl.removeAttribute(WS_GROUP_ATTR);
-            if (groupEl.style)
-                groupEl.style.maxHeight = "";
-            if (typeof groupEl.scrollTop === "number")
-                groupEl.scrollTop = 0;
-        };
-        const expandAll = () => {
-            if (disposed || !document.body || typeof document.body.querySelectorAll !== "function")
-                return;
-            const buttons = Array.from(document.body.querySelectorAll(OVERFLOW_ANY_SELECTOR));
-            const activeKeys = new Set();
-            for (const button of buttons) {
-                const key = button.getAttribute("data-row-key") ?? "";
-                const collapsed = button.getAttribute("aria-expanded") === "false";
-                if (!collapsed) {
-                    // The button already expanded: the escape hatch no longer applies.
-                    if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
-                        button.removeAttribute(WS_OVERFLOW_VISIBLE_ATTR);
-                    }
-                    continue;
-                }
-                activeKeys.add(key);
-                const count = clickCounts.get(key) ?? 0;
-                if (count >= MAX_CLICKS_PER_GROUP) {
-                    // Auto-expand is capped but the group is still collapsed: keep a manual
-                    // escape hatch visible instead of leaving an unreachable collapsed state.
-                    if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== "true") {
-                        button.setAttribute(WS_OVERFLOW_VISIBLE_ATTR, "true");
-                    }
-                    continue;
-                }
-                if (button.getAttribute(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
-                    button.removeAttribute(WS_OVERFLOW_VISIBLE_ATTR);
-                }
-                clickCounts.set(key, count + 1);
-                if (typeof button.click === "function")
-                    button.click();
-            }
-            for (const key of Array.from(clickCounts.keys())) {
-                if (!activeKeys.has(key))
-                    clickCounts.delete(key);
-            }
-        };
-        const syncGroups = () => {
-            if (disposed || !document.body || typeof document.body.querySelectorAll !== "function")
-                return;
-            const workspaceRows = Array.from(document.body.querySelectorAll(WORKSPACE_ROW_SELECTOR));
-            const activeGroups = new Set();
-            const seenGroups = new Set();
-            for (const workspaceRow of workspaceRows) {
-                const match = findWorkspaceGroup(workspaceRow);
-                if (!match)
-                    continue;
-                const { groupEl, headerChild } = match;
-                if (seenGroups.has(groupEl))
-                    continue;
-                seenGroups.add(groupEl);
-                const sessionRows = getDirectSessionRows(groupEl);
-                if (sessionRows.length <= WS_VISIBLE_SESSION_COUNT) {
-                    if (managedGroups.has(groupEl) || groupEl.hasAttribute(WS_GROUP_ATTR)) {
-                        teardownGroup(groupEl);
-                    }
-                    continue;
-                }
-                activeGroups.add(groupEl);
-                const { sessionsTop, rowStep } = measureSessionLayout(groupEl, sessionRows);
-                const visibleSessionsHeight = WS_VISIBLE_SESSION_COUNT * rowStep;
-                const containerMaxHeight = sessionsTop + visibleSessionsHeight;
-                if (groupEl.getAttribute(WS_GROUP_ATTR) !== "scrollable") {
-                    groupEl.setAttribute(WS_GROUP_ATTR, "scrollable");
-                }
-                if (headerChild.getAttribute?.(WS_HEADER_ATTR) !== "true") {
-                    headerChild.setAttribute(WS_HEADER_ATTR, "true");
-                }
-                const maxHeightCss = `${containerMaxHeight}px`;
-                if (groupEl.style && groupEl.style.maxHeight !== maxHeightCss) {
-                    groupEl.style.maxHeight = maxHeightCss;
-                }
-                let managed = managedGroups.get(groupEl);
-                if (!managed) {
-                    managed = createManagedGroup(groupEl, headerChild);
-                    managedGroups.set(groupEl, managed);
-                }
-                else {
-                    if (managed.headerChild !== headerChild) {
-                        managed.headerChild.removeAttribute(WS_HEADER_ATTR);
-                        managed.headerChild = headerChild;
-                    }
-                    if (managed.rail.parentNode !== groupEl) {
-                        groupEl.appendChild(managed.rail);
-                    }
-                }
-                managed.sessionsTop = sessionsTop;
-                managed.visibleSessionsHeight = visibleSessionsHeight;
-                managed.rowStep = rowStep;
-                managed.sessionCount = sessionRows.length;
-                managed.updateRail();
-            }
-            for (const groupEl of Array.from(managedGroups.keys())) {
-                if (!activeGroups.has(groupEl)) {
-                    teardownGroup(groupEl);
-                }
-            }
-        };
-        const syncAll = () => {
-            expandAll();
-            syncGroups();
-        };
-        const shouldSchedule = (records) => {
-            if (!Array.isArray(records) || records.length === 0)
-                return true;
-            let bodyHasCollapsed = null;
-            const hasCollapsed = () => {
-                if (bodyHasCollapsed === null) {
-                    bodyHasCollapsed =
-                        typeof document.body.querySelector === "function"
-                            ? document.body.querySelector(OVERFLOW_COLLAPSED_SELECTOR) !== null
-                            : document.body.querySelectorAll(OVERFLOW_COLLAPSED_SELECTOR).length > 0;
-                }
-                return bodyHasCollapsed;
-            };
-            for (const mutation of records) {
-                if (mutation.type === "attributes") {
-                    if (isOverflowButton(mutation.target))
-                        return true;
-                    continue;
-                }
-                if (mutation.type === "childList") {
-                    const added = Array.from(mutation.addedNodes ?? []);
-                    const removed = Array.from(mutation.removedNodes ?? []);
-                    const onlyOwnRail = (added.length > 0 || removed.length > 0) &&
-                        added.every((node) => isOwnWorkspaceRail(node)) &&
-                        removed.every((node) => isOwnWorkspaceRail(node));
-                    if (onlyOwnRail)
-                        continue;
-                    if (hasCollapsed())
-                        return true;
-                    for (const node of added) {
-                        if (nodeMatchesOrContainsWorkspaceTarget(node))
-                            return true;
-                    }
-                    for (const node of removed) {
-                        if (nodeMatchesOrContainsWorkspaceTarget(node))
-                            return true;
-                    }
-                    if (managedGroups.size > 0 && added.length === 0 && removed.length === 0) {
-                        return true;
-                    }
-                    continue;
-                }
-                return true;
-            }
-            return false;
-        };
-        const scheduleSync = () => {
-            if (disposed || scheduled)
-                return;
-            scheduled = true;
-            queueMicrotask(() => {
-                scheduled = false;
-                if (disposed)
-                    return;
-                syncAll();
-            });
-        };
-        syncAll();
-        const observer = new MutationObserver((records) => {
-            if (shouldSchedule(records))
-                scheduleSync();
-        });
-        observer.observe(document.body, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ["aria-expanded"],
-        });
-        const dispose = Object.assign(() => {
-            disposed = true;
-            scheduled = false;
-            observer.disconnect();
-            clickCounts.clear();
-            for (const groupEl of Array.from(managedGroups.keys())) {
-                teardownGroup(groupEl);
-            }
-            const buttons = Array.from(document.querySelectorAll(OVERFLOW_ANY_SELECTOR));
-            for (const button of buttons) {
-                if (button.getAttribute?.(WS_OVERFLOW_VISIBLE_ATTR) !== null) {
-                    button.removeAttribute?.(WS_OVERFLOW_VISIBLE_ATTR);
-                }
-            }
-        }, { refresh: syncAll });
-        return dispose;
-    }
-
     // ── src/workspace-groups.ts ───────────────────────────────────────────
 
     /**
      * Left-sidebar workspace groups.
      *
-     * The official sidebar renders every workspace as a `.groupSection` div that is
-     * a direct child of one `[role="tree"]` element (flat lists and the search tree
-     * have different shapes and are therefore left alone). This controller groups
-     * those top-level workspace sections **visually** with CSS Flex `order`:
+     * The official sidebar renders every top-level workspace as a `.groupSection`
+     * div that is a direct child of one `[role="tree"]` element (flat lists and the
+     * search tree have different shapes and are therefore left alone). This
+     * controller groups those sections **visually** with CSS Flex `order`:
      *
      *   - the tree gets `data-rs-wsg-tree="true"` (and `display: flex` in the
-     *     stylesheet), every non-empty group gets a plugin-owned header row
-     *     `[data-rs-wsg-header="<groupId>"]` at `order = i * 2`, and its workspace
-     *     sections get `data-rs-wsg-member="<groupId>"` at `order = i * 2 + 1`;
+     *     stylesheet); every non-empty group gets a plugin-owned header row
+     *     `[data-rs-wsg-header="<groupId>"]` at `order = i * 1000`, and its
+     *     workspace sections get `data-rs-wsg-member="<groupId>"` at
+     *     `order = i * 1000 + memberIndex + 1`;
      *   - ungrouped workspaces keep their original relative order at
-     *     `order = 10000`, without a header.
+     *     `order = 100000 + i`, without a header.
      *
      * Nothing is wrapped or reparented: the only inserted nodes are the controller's
-     * own header rows, one assign button per workspace row and one floating popover
-     * appended to `document.body`. `dispose()` (or switching the feature off)
-     * removes every node, every `data-rs-wsg-*` attribute and every inline
-     * `style.order`, so the official markup is byte-identical again.
+     * own header rows and at most one floating panel (a context menu or the group
+     * card) appended to `document.body`. The workspace row itself is untouched, so
+     * the official `···` menu and the “new session” button stay exactly as shipped.
+     *
+     * Interaction surface:
+     *   - click a header: collapse/expand the whole group (persisted in
+     *     `localStorage`); `···` on hover or a right click opens the group card;
+     *   - `Shift`/`Ctrl`/`Meta` click a workspace row: toggle its selection;
+     *     right click then assigns the selection to a group;
+     *   - drag a workspace onto a header (into the group) or onto another workspace
+     *     (before/after it), following the official `workspaceGroupHalf` rule.
+     *
+     * `dispose()` (or switching the feature off) removes every node, every
+     * `data-rs-wsg-*` attribute and every inline `style.order`, so the official
+     * markup is byte-identical again.
      */
     const TREE_SELECTOR = '[role="tree"]';
+    const ROW_KEY_ATTR = "data-row-key";
     const WORKSPACE_ROW_PREFIX = "workspace:";
     const TREE_ATTR = "data-rs-wsg-tree";
     const HEADER_ATTR = "data-rs-wsg-header";
     const MEMBER_ATTR = "data-rs-wsg-member";
     const COLLAPSED_ATTR = "data-rs-wsg-collapsed";
-    const ASSIGN_ATTR = "data-rs-wsg-assign-btn";
-    const POPOVER_ATTR = "data-rs-wsg-popover";
+    const SELECTED_ATTR = "data-rs-wsg-selected";
+    const COLOR_ATTR = "data-rs-wsg-color";
+    const END_ATTR = "data-rs-wsg-end";
+    const DROP_ATTR = "data-rs-wsg-drop";
+    const MENU_ATTR = "data-rs-wsg-menu";
+    const CARD_ATTR = "data-rs-wsg-card";
     const ACTION_ATTR = "data-rs-wsg-action";
     const PICK_ATTR = "data-rs-wsg-pick";
-    const NEW_INPUT_ATTR = "data-rs-wsg-new-input";
-    const RENAME_INPUT_ATTR = "data-rs-wsg-rename-input";
+    const DOT_ATTR = "data-rs-wsg-dot";
+    const NAME_INPUT_ATTR = "data-rs-wsg-name-input";
     const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
+    /** Gap between two groups in the Flex order space; also the member stride. */
+    const GROUP_ORDER_STRIDE = 1000;
     /** Sorts below every group so ungrouped workspaces stay last, in tree order. */
-    const UNGROUPED_ORDER = 10000;
-    const POPOVER_WIDTH = 220;
-    const POPOVER_HEIGHT = 240;
-    const MAX_TITLE_LENGTH = 48;
+    const UNGROUPED_BASE = 100000;
+    const DEFAULT_COLOR = "blue";
+    const MENU_WIDTH = 216;
+    const MENU_HEIGHT = 232;
+    const CARD_WIDTH = 236;
+    const CARD_HEIGHT = 188;
+    const EDGE_MARGIN = 8;
     /** Element children without depending on a live `HTMLCollection`. */
     function childElements(el) {
         if (el.children)
@@ -3896,7 +3234,7 @@ window.__ModuleLoader__.load({
         return Array.from(el.childNodes ?? []).filter((node) => node.nodeType === 1);
     }
     function readRowKey(el) {
-        const value = el.getAttribute?.("data-row-key");
+        const value = el.getAttribute?.(ROW_KEY_ATTR);
         return typeof value === "string" ? value : null;
     }
     function isInside(node, ancestor) {
@@ -3909,6 +3247,12 @@ window.__ModuleLoader__.load({
         return false;
     }
     function createElement(tag) {
+        return document.createElement(tag);
+    }
+    function createSvgElement(tag) {
+        if (typeof document.createElementNS === "function") {
+            return document.createElementNS("http://www.w3.org/2000/svg", tag);
+        }
         return document.createElement(tag);
     }
     function clearChildren(el) {
@@ -3952,6 +3296,18 @@ window.__ModuleLoader__.load({
         }
         return null;
     }
+    function setAttr(el, name, value) {
+        if (el.getAttribute?.(name) === value)
+            return false;
+        el.setAttribute?.(name, value);
+        return true;
+    }
+    function removeAttr(el, name) {
+        if (!el.hasAttribute?.(name))
+            return false;
+        el.removeAttribute?.(name);
+        return true;
+    }
     function readCollapsed() {
         try {
             if (typeof localStorage === "undefined")
@@ -3987,6 +3343,11 @@ window.__ModuleLoader__.load({
         const tag = target.tagName;
         return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable === true;
     }
+    function accentOf(value) {
+        return typeof value === "string" && ACCENT_IDS.includes(value)
+            ? value
+            : DEFAULT_COLOR;
+    }
     function readGroups(getData) {
         const normalized = normalizeWorkspaceGroupsData(getData());
         if (normalized === "")
@@ -4004,7 +3365,7 @@ window.__ModuleLoader__.load({
                     continue;
                 }
                 const workspaces = record.workspaces.filter((key) => typeof key === "string");
-                groups.push({ id: record.id, name: record.name, workspaces });
+                groups.push({ id: record.id, name: record.name, color: accentOf(record.color), workspaces });
             }
             return groups;
         }
@@ -4012,12 +3373,38 @@ window.__ModuleLoader__.load({
             return [];
         }
     }
+    /** Serialize with a fixed key order so a written blob is already canonical. */
     function serializeGroups(groups) {
-        return groups.length === 0 ? "" : JSON.stringify(groups);
+        if (groups.length === 0)
+            return "";
+        return JSON.stringify(groups.map((group) => ({
+            id: group.id,
+            name: group.name,
+            color: group.color ?? DEFAULT_COLOR,
+            workspaces: group.workspaces,
+        })));
+    }
+    /** The chevron used by a group header; rotates with `aria-expanded`. */
+    function createChevron() {
+        const svg = createSvgElement("svg");
+        svg.setAttribute("viewBox", "0 0 16 16");
+        svg.setAttribute("width", "12");
+        svg.setAttribute("height", "12");
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("focusable", "false");
+        const path = createSvgElement("path");
+        path.setAttribute("d", "M6.2 3.6 10.4 8l-4.2 4.4");
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "currentColor");
+        path.setAttribute("stroke-width", "1.7");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        svg.appendChild(path);
+        return svg;
     }
     /**
-     * Observe `[role="tree"]` containers, apply the Flex-`order` grouping, and mount
-     * the assign button, the group headers and the single floating popover.
+     * Observe `[role="tree"]` containers, apply the Flex-`order` grouping, mount the
+     * group headers and the single floating panel (context menu or group card).
      */
     function installWorkspaceGroups(options) {
         if (typeof document === "undefined" ||
@@ -4034,17 +3421,23 @@ window.__ModuleLoader__.load({
         let layoutChanged = false;
         const headersByTree = new Map();
         const headerContentKey = new WeakMap();
-        const assignByRow = new Map();
+        const segmentByRow = new Map();
+        const segmentByEl = new Map();
         const segmentEls = new Set();
         const orderEls = new Set();
         const treeEls = new Set();
-        let popover = null;
-        let popoverKey = null;
-        let popoverMode = "list";
-        let popoverTitle = "";
-        let popoverInput = null;
-        let renameInput = null;
-        let renamingId = null;
+        const selected = new Set();
+        let panel = null;
+        let panelKind = null;
+        let panelKeys = [];
+        /** Card target; `null` means “create a new group”. */
+        let cardGroupId = null;
+        let cardColor = DEFAULT_COLOR;
+        let cardInput = null;
+        let lastAnchor = { x: EDGE_MARGIN, y: EDGE_MARGIN };
+        let dragKey = null;
+        let dropEl = null;
+        let dropKind = null;
         const label = (key) => {
             const text = options.t(key);
             return typeof text === "string" && text !== "" ? text : key;
@@ -4055,38 +3448,52 @@ window.__ModuleLoader__.load({
             options.setData(serializeGroups(next));
             syncAll();
         };
-        const assignWorkspace = (groupId, workspaceKey) => {
-            const groups = readGroups(options.getData);
+        /** Drop keys from every group and from `keep` when it ends up empty. */
+        const withoutKeys = (groups, keys) => {
             const next = [];
             for (const group of groups) {
-                if (group.id === groupId) {
-                    if (!group.workspaces.includes(workspaceKey)) {
-                        next.push({ id: group.id, name: group.name, workspaces: [...group.workspaces, workspaceKey] });
-                    }
-                    else {
-                        next.push(group);
-                    }
-                    continue;
-                }
-                const remains = group.workspaces.filter((key) => key !== workspaceKey);
-                if (remains.length > 0)
-                    next.push({ id: group.id, name: group.name, workspaces: remains });
-            }
-            commitGroups(next);
-        };
-        const unassignWorkspace = (workspaceKey) => {
-            const groups = readGroups(options.getData);
-            const next = [];
-            for (const group of groups) {
-                const remains = group.workspaces.filter((key) => key !== workspaceKey);
+                const remains = group.workspaces.filter((key) => !keys.has(key));
                 if (remains.length === 0)
                     continue;
-                next.push({ id: group.id, name: group.name, workspaces: remains });
+                next.push({ ...group, workspaces: remains });
             }
+            return next;
+        };
+        const assignKeysToGroup = (groupId, keys) => {
+            const moving = new Set(keys);
+            const groups = withoutKeys(readGroups(options.getData), moving);
+            let found = false;
+            const next = groups.map((group) => {
+                if (group.id !== groupId)
+                    return group;
+                found = true;
+                return { ...group, workspaces: [...group.workspaces, ...keys.filter((key) => !group.workspaces.includes(key))] };
+            });
+            if (found)
+                commitGroups(next);
+        };
+        const ungroupKeys = (keys) => {
+            commitGroups(withoutKeys(readGroups(options.getData), new Set(keys)));
+        };
+        /** Move one workspace to the end of `groupId` (or out of every group). */
+        const moveWorkspace = (workspaceKey, groupId, index) => {
+            if (groupId === null) {
+                ungroupKeys([workspaceKey]);
+                return;
+            }
+            const groups = withoutKeys(readGroups(options.getData), new Set([workspaceKey]));
+            const next = groups.map((group) => {
+                if (group.id !== groupId)
+                    return group;
+                const members = [...group.workspaces];
+                const at = index === undefined ? members.length : Math.max(0, Math.min(index, members.length));
+                members.splice(at, 0, workspaceKey);
+                return { ...group, workspaces: members };
+            });
             commitGroups(next);
         };
-        const createGroup = (name, workspaceKey) => {
-            const groups = readGroups(options.getData);
+        const createGroup = (name, color, keys) => {
+            const groups = withoutKeys(readGroups(options.getData), new Set(keys));
             const base = `g${Date.now().toString(36)}`;
             let id = base;
             let counter = 1;
@@ -4096,25 +3503,24 @@ window.__ModuleLoader__.load({
             }
             const trimmed = name.trim();
             const next = [
-                ...groups.map((group) => ({
-                    id: group.id,
-                    name: group.name,
-                    workspaces: group.workspaces.filter((key) => key !== workspaceKey),
-                })),
-                { id, name: trimmed === "" ? label("workspaceGroups.untitled") : trimmed, workspaces: [workspaceKey] },
-            ].filter((group) => group.workspaces.length > 0);
+                ...groups,
+                { id, name: trimmed === "" ? label("workspaceGroups.untitled") : trimmed, color, workspaces: [...keys] },
+            ];
             commitGroups(next);
         };
-        const renameGroup = (groupId, name) => {
+        const updateGroup = (groupId, name, color) => {
             const trimmed = name.trim();
-            if (trimmed === "")
+            const groups = readGroups(options.getData);
+            const current = groups.find((group) => group.id === groupId);
+            if (!current)
                 return;
-            const groups = readGroups(options.getData);
-            commitGroups(groups.map((group) => (group.id === groupId ? { ...group, name: trimmed } : group)));
+            const nextName = trimmed === "" ? current.name : trimmed;
+            if (nextName === current.name && color === current.color)
+                return;
+            commitGroups(groups.map((group) => (group.id === groupId ? { ...group, name: nextName, color } : group)));
         };
-        const removeGroup = (groupId) => {
-            const groups = readGroups(options.getData);
-            commitGroups(groups.filter((group) => group.id !== groupId));
+        const dissolveGroup = (groupId) => {
+            commitGroups(readGroups(options.getData).filter((group) => group.id !== groupId));
         };
         const toggleGroup = (groupId) => {
             const next = new Set(collapsed);
@@ -4125,6 +3531,24 @@ window.__ModuleLoader__.load({
             collapsed = next;
             writeCollapsed(next);
             layoutChanged = true;
+            syncAll();
+        };
+        // ── Selection ─────────────────────────────────────────────────────────────
+        const setSelected = (key, on) => {
+            if (on)
+                selected.add(key);
+            else
+                selected.delete(key);
+        };
+        const clearSelection = () => {
+            if (selected.size === 0)
+                return;
+            selected.clear();
+            syncAll();
+        };
+        const toggleSelection = (key) => {
+            setSelected(key, !selected.has(key));
+            closePanel();
             syncAll();
         };
         // ── Tree discovery ────────────────────────────────────────────────────────
@@ -4170,65 +3594,28 @@ window.__ModuleLoader__.load({
             }
             return segments;
         };
-        // ── Assign buttons ────────────────────────────────────────────────────────
-        const ensureAssignButton = (row) => {
-            const existing = assignByRow.get(row);
-            if (existing && existing.parentNode === row)
-                return;
-            if (existing)
-                removeNode(existing);
-            const button = createElement("button");
-            button.setAttribute("type", "button");
-            button.setAttribute(ASSIGN_ATTR, readRowKey(row)?.slice(WORKSPACE_ROW_PREFIX.length) ?? "");
-            button.setAttribute("aria-label", label("workspaceGroups.assign"));
-            button.setAttribute("title", label("workspaceGroups.assign"));
-            button.className = WG_CLASS.assign;
-            button.textContent = "+";
-            row.appendChild(button);
-            assignByRow.set(row, button);
-            layoutChanged = true;
-        };
         // ── Headers ───────────────────────────────────────────────────────────────
         const renderHeader = (header, group, count, isCollapsed) => {
-            const renaming = renamingId === group.id;
-            // While renaming, keep the live input (value, selection, focus) untouched.
-            if (renaming && renameInput && renameInput.parentNode === header)
-                return renameInput;
-            const contentKey = `${group.name}|${count}|${isCollapsed ? 1 : 0}|${renaming ? 1 : 0}`;
-            if (headerContentKey.get(header) === contentKey)
-                return null;
-            headerContentKey.set(header, contentKey);
-            header.setAttribute("role", "button");
-            header.setAttribute("tabindex", "0");
-            header.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
-            header.setAttribute("aria-label", group.name);
+            const color = group.color ?? DEFAULT_COLOR;
+            const contentKey = `${group.name}|${count}|${isCollapsed ? 1 : 0}|${color}`;
+            setAttr(header, "role", "button");
+            setAttr(header, "tabindex", "0");
+            setAttr(header, "aria-expanded", isCollapsed ? "false" : "true");
+            setAttr(header, "aria-label", group.name);
+            setAttr(header, COLOR_ATTR, color);
             if (isCollapsed)
-                header.setAttribute(COLLAPSED_ATTR, "true");
+                setAttr(header, COLLAPSED_ATTR, "true");
             else
-                header.removeAttribute(COLLAPSED_ATTR);
+                removeAttr(header, COLLAPSED_ATTR);
+            if (headerContentKey.get(header) === contentKey)
+                return;
+            headerContentKey.set(header, contentKey);
             clearChildren(header);
             const arrow = createElement("span");
             arrow.className = WG_CLASS.arrow;
             arrow.setAttribute("aria-hidden", "true");
+            arrow.appendChild(createChevron());
             header.appendChild(arrow);
-            if (renaming) {
-                const input = createElement("input");
-                input.setAttribute(RENAME_INPUT_ATTR, "true");
-                input.setAttribute("type", "text");
-                input.setAttribute("value", group.name);
-                input.value = group.name;
-                input.className = WG_CLASS.input;
-                header.appendChild(input);
-                const cancel = createElement("button");
-                cancel.setAttribute("type", "button");
-                cancel.setAttribute(ACTION_ATTR, "rename-cancel");
-                cancel.className = WG_CLASS.iconBtn;
-                cancel.setAttribute("aria-label", label("workspaceGroups.cancel"));
-                cancel.textContent = "×";
-                header.appendChild(cancel);
-                renameInput = input;
-                return input;
-            }
             const name = createElement("span");
             name.className = WG_CLASS.name;
             name.textContent = group.name;
@@ -4240,24 +3627,16 @@ window.__ModuleLoader__.load({
             header.appendChild(badge);
             const actions = createElement("span");
             actions.className = WG_CLASS.actions;
-            const rename = createElement("button");
-            rename.setAttribute("type", "button");
-            rename.setAttribute(ACTION_ATTR, "rename");
-            rename.className = WG_CLASS.iconBtn;
-            rename.setAttribute("aria-label", label("workspaceGroups.rename"));
-            rename.setAttribute("title", label("workspaceGroups.rename"));
-            rename.textContent = "✎";
-            const remove = createElement("button");
-            remove.setAttribute("type", "button");
-            remove.setAttribute(ACTION_ATTR, "delete");
-            remove.className = WG_CLASS.iconBtn;
-            remove.setAttribute("aria-label", label("workspaceGroups.delete"));
-            remove.setAttribute("title", label("workspaceGroups.delete"));
-            remove.textContent = "×";
-            actions.appendChild(rename);
-            actions.appendChild(remove);
+            const more = createElement("button");
+            more.setAttribute("type", "button");
+            more.setAttribute(ACTION_ATTR, "edit");
+            more.className = WG_CLASS.iconBtn;
+            more.setAttribute("aria-label", label("workspaceGroups.edit"));
+            more.setAttribute("title", label("workspaceGroups.edit"));
+            more.setAttribute("aria-haspopup", "dialog");
+            more.textContent = "···";
+            actions.appendChild(more);
             header.appendChild(actions);
-            return null;
         };
         const ensureHeader = (tree, groupId) => {
             let map = headersByTree.get(tree);
@@ -4278,227 +3657,332 @@ window.__ModuleLoader__.load({
             layoutChanged = true;
             return header;
         };
-        // ── Popover ───────────────────────────────────────────────────────────────
-        const closePopover = () => {
-            if (popover)
-                removeNode(popover);
-            popover = null;
-            popoverKey = null;
-            popoverMode = "list";
-            popoverInput = null;
-            popoverTitle = "";
+        // ── Floating panel (context menu and group card) ───────────────────────────
+        const closePanel = () => {
+            if (panel)
+                removeNode(panel);
+            panel = null;
+            panelKind = null;
+            panelKeys = [];
+            cardGroupId = null;
+            cardInput = null;
         };
-        const popoverItem = (text, attrs, className) => {
+        /** Anchor for the next panel: a pointer event, a row rect, or the last spot. */
+        const anchorPanel = (el, width, height, anchor, event) => {
+            const point = event;
+            const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
+            const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
+            const rect = anchor && typeof anchor.getBoundingClientRect === "function" ? anchor.getBoundingClientRect() : null;
+            const atPoint = typeof point?.clientX === "number";
+            // A header `···` (no pointer event) opens the card under the header's
+            // trailing edge; a right click opens it at the pointer.
+            const rawX = atPoint
+                ? (point?.clientX ?? 0)
+                : rect
+                    ? rect.left + rect.width - width
+                    : lastAnchor.x;
+            const rawY = atPoint ? (point?.clientY ?? 0) + 4 : rect ? rect.top + rect.height + 2 : lastAnchor.y;
+            const x = viewportWidth > 0 ? Math.max(EDGE_MARGIN, Math.min(rawX, viewportWidth - width - EDGE_MARGIN)) : rawX;
+            const y = viewportHeight > 0 ? Math.max(EDGE_MARGIN, Math.min(rawY, viewportHeight - height - EDGE_MARGIN)) : rawY;
+            lastAnchor = { x, y };
+            el.style.position = "fixed";
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.zIndex = "2147483000";
+        };
+        const panelButton = (attrs, className, text) => {
             const button = createElement("button");
             button.setAttribute("type", "button");
             button.className = className;
             for (const [name, value] of Object.entries(attrs))
                 button.setAttribute(name, value);
-            button.textContent = text;
+            if (text !== "")
+                button.textContent = text;
             return button;
         };
-        const renderPopover = () => {
-            if (!popover || popoverKey === null)
+        /** A small filled circle; the group colour comes from the CSS variable. */
+        const colorDot = (color, className) => {
+            const dot = createElement("span");
+            dot.className = className;
+            dot.setAttribute("aria-hidden", "true");
+            dot.setAttribute(DOT_ATTR, color);
+            return dot;
+        };
+        const renderMenu = () => {
+            if (!panel)
                 return;
-            const workspaceKey = popoverKey;
-            clearChildren(popover);
-            popoverInput = null;
-            const head = createElement("div");
-            head.className = WG_CLASS.popoverHead;
-            head.textContent = popoverTitle === "" ? workspaceKey : popoverTitle;
-            popover.appendChild(head);
-            if (popoverMode === "create") {
-                const input = createElement("input");
-                input.setAttribute(NEW_INPUT_ATTR, "true");
-                input.setAttribute("type", "text");
-                input.setAttribute("placeholder", label("workspaceGroups.newPlaceholder"));
-                input.className = WG_CLASS.input;
-                popover.appendChild(input);
-                popoverInput = input;
-                popover.appendChild(popoverItem(label("workspaceGroups.create"), { [ACTION_ATTR]: "create" }, `${WG_CLASS.item} ${WG_CLASS.primary}`));
-                popover.appendChild(popoverItem(label("workspaceGroups.cancel"), { [ACTION_ATTR]: "cancel" }, WG_CLASS.item));
-                return;
-            }
+            clearChildren(panel);
+            panel.appendChild(panelButton({ [ACTION_ATTR]: "new-group" }, `${WG_CLASS.item} ${WG_CLASS.primary}`, label("workspaceGroups.new")));
             const groups = readGroups(options.getData);
-            const current = groups.find((group) => group.workspaces.includes(workspaceKey));
-            for (const group of groups) {
-                const picked = current?.id === group.id;
-                popover.appendChild(popoverItem(`${picked ? "✓ " : ""}${group.name}`, { [ACTION_ATTR]: "assign", [PICK_ATTR]: group.id }, picked ? `${WG_CLASS.item} ${WG_CLASS.itemOn}` : WG_CLASS.item));
+            if (groups.length > 0) {
+                const caption = createElement("div");
+                caption.className = WG_CLASS.label;
+                caption.textContent = label("workspaceGroups.into");
+                panel.appendChild(caption);
+                for (const group of groups) {
+                    const item = panelButton({ [ACTION_ATTR]: "assign", [PICK_ATTR]: group.id }, WG_CLASS.item, "");
+                    item.appendChild(colorDot(group.color ?? DEFAULT_COLOR, WG_CLASS.itemDot));
+                    const text = createElement("span");
+                    text.className = WG_CLASS.itemName;
+                    text.textContent = group.name;
+                    item.appendChild(text);
+                    panel.appendChild(item);
+                }
             }
-            if (current) {
-                popover.appendChild(popoverItem(label("workspaceGroups.remove"), { [ACTION_ATTR]: "remove" }, WG_CLASS.item));
+            const grouped = groups.some((group) => panelKeys.some((key) => group.workspaces.includes(key)));
+            if (grouped) {
+                panel.appendChild(panelButton({ [ACTION_ATTR]: "remove" }, WG_CLASS.item, label("workspaceGroups.remove")));
             }
-            popover.appendChild(popoverItem(label("workspaceGroups.new"), { [ACTION_ATTR]: "new" }, WG_CLASS.item));
         };
-        const openPopover = (workspaceKey, event) => {
-            closePopover();
-            const point = event;
-            const x = typeof point.clientX === "number" ? point.clientX : 0;
-            const y = typeof point.clientY === "number" ? point.clientY : 0;
-            popover = createElement("div");
-            popover.setAttribute(POPOVER_ATTR, "true");
-            popover.setAttribute("role", "menu");
-            popover.className = WG_CLASS.popover;
-            popover.style.position = "fixed";
-            const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
-            const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
-            const left = viewportWidth > 0 ? Math.max(4, Math.min(x, viewportWidth - POPOVER_WIDTH - 8)) : x;
-            const top = viewportHeight > 0 ? Math.max(4, Math.min(y + 18, viewportHeight - POPOVER_HEIGHT)) : y + 18;
-            popover.style.left = `${left}px`;
-            popover.style.top = `${top}px`;
-            popoverTitle = "";
-            const row = findRowByKey(workspaceKey);
-            if (row) {
-                const title = (row.textContent ?? "").trim();
-                if (title !== "")
-                    popoverTitle = title.slice(0, MAX_TITLE_LENGTH);
-            }
-            popoverKey = workspaceKey;
-            popoverMode = "list";
-            renderPopover();
-            body.appendChild(popover);
-        };
-        const findRowByKey = (workspaceKey) => {
-            const key = `${WORKSPACE_ROW_PREFIX}${workspaceKey}`;
-            for (const row of assignByRow.keys()) {
-                if (readRowKey(row) === key)
-                    return row;
-            }
-            return null;
-        };
-        const startCreateMode = () => {
-            if (!popover)
+        const paintCardDots = () => {
+            if (!panel)
                 return;
-            popoverMode = "create";
-            renderPopover();
-            const input = popoverInput;
-            if (input && typeof input.focus === "function") {
+            for (const node of Array.from(panel.querySelectorAll?.(`[${DOT_ATTR}]`) ?? [])) {
+                const el = node;
+                const color = el.getAttribute(DOT_ATTR);
+                const on = color === cardColor;
+                setAttr(el, "aria-pressed", on ? "true" : "false");
+                if (on)
+                    setAttr(el, "data-rs-wsg-dot-on", "true");
+                else
+                    removeAttr(el, "data-rs-wsg-dot-on");
+            }
+        };
+        const renderCard = () => {
+            if (!panel)
+                return;
+            clearChildren(panel);
+            const groups = readGroups(options.getData);
+            const group = cardGroupId === null ? null : groups.find((item) => item.id === cardGroupId) ?? null;
+            if (cardGroupId !== null && group === null) {
+                closePanel();
+                return;
+            }
+            cardColor = group?.color ?? cardColor;
+            const title = createElement("div");
+            title.className = WG_CLASS.cardTitle;
+            title.textContent = label(group ? "workspaceGroups.cardEdit" : "workspaceGroups.cardNew");
+            panel.appendChild(title);
+            const dots = createElement("div");
+            dots.className = WG_CLASS.dots;
+            for (const color of ACCENT_IDS) {
+                const button = createElement("button");
+                button.setAttribute("type", "button");
+                button.setAttribute(ACTION_ATTR, "color");
+                button.setAttribute(DOT_ATTR, color);
+                button.setAttribute("aria-label", label(`workspaceGroups.color.${color}`));
+                button.className = WG_CLASS.dotBtn;
+                const dot = colorDot(color, WG_CLASS.dot);
+                button.appendChild(dot);
+                dots.appendChild(button);
+            }
+            panel.appendChild(dots);
+            const input = createElement("input");
+            input.setAttribute("type", "text");
+            input.setAttribute(NAME_INPUT_ATTR, "true");
+            input.setAttribute("placeholder", label("workspaceGroups.namePlaceholder"));
+            input.setAttribute("aria-label", label("workspaceGroups.name"));
+            input.className = WG_CLASS.input;
+            input.value = group?.name ?? "";
+            panel.appendChild(input);
+            cardInput = input;
+            const actions = createElement("div");
+            actions.className = WG_CLASS.actionsRow;
+            actions.appendChild(panelButton({ [ACTION_ATTR]: "cancel" }, WG_CLASS.item, label("workspaceGroups.cancel")));
+            actions.appendChild(panelButton({ [ACTION_ATTR]: "save" }, `${WG_CLASS.item} ${WG_CLASS.primary}`, label("workspaceGroups.done")));
+            panel.appendChild(actions);
+            if (group) {
+                panel.appendChild(panelButton({ [ACTION_ATTR]: "dissolve" }, `${WG_CLASS.item} ${WG_CLASS.danger}`, label("workspaceGroups.dissolve")));
+            }
+            paintCardDots();
+            if (typeof input.focus === "function") {
                 input.focus();
                 input.select?.();
             }
         };
-        const startRename = (groupId) => {
-            renameInput = null;
-            renamingId = groupId;
-            for (const map of headersByTree.values()) {
-                const header = map.get(groupId);
-                if (!header)
-                    continue;
-                const group = readGroups(options.getData).find((item) => item.id === groupId);
-                if (!group)
-                    continue;
-                const input = renderHeader(header, group, group.workspaces.length, collapsed.has(groupId));
-                if (input && typeof input.focus === "function") {
-                    input.focus();
-                    input.select?.();
-                }
-                break;
+        const openMenu = (keys, event) => {
+            closePanel();
+            panel = createElement("div");
+            panel.setAttribute(MENU_ATTR, "true");
+            panel.setAttribute("role", "menu");
+            panel.className = `${WG_CLASS.panel} ${WG_CLASS.menu}`;
+            panelKeys = [...keys];
+            panelKind = "menu";
+            renderMenu();
+            body.appendChild(panel);
+            anchorPanel(panel, MENU_WIDTH, MENU_HEIGHT, null, event);
+        };
+        const openCard = (groupId, anchor, event) => {
+            closePanel();
+            panel = createElement("div");
+            panel.setAttribute(CARD_ATTR, groupId ?? "");
+            panel.setAttribute("role", "dialog");
+            panel.className = `${WG_CLASS.panel} ${WG_CLASS.card}`;
+            panelKind = "card";
+            cardGroupId = groupId;
+            const group = groupId === null ? null : readGroups(options.getData).find((item) => item.id === groupId);
+            cardColor = group?.color ?? DEFAULT_COLOR;
+            body.appendChild(panel);
+            renderCard();
+            anchorPanel(panel, CARD_WIDTH, CARD_HEIGHT, anchor, event);
+        };
+        const cardNameValue = () => {
+            const input = cardInput;
+            return input && typeof input.value === "string" ? input.value : "";
+        };
+        const commitCard = () => {
+            const name = cardNameValue();
+            const color = cardColor;
+            const groupId = cardGroupId;
+            const keys = [...panelKeys];
+            closePanel();
+            if (groupId === null) {
+                if (keys.length === 0)
+                    return;
+                createGroup(name, color, keys);
+                clearSelection();
+                return;
             }
+            updateGroup(groupId, name, color);
         };
-        const commitRename = (groupId) => {
-            const input = renameInput;
-            renamingId = null;
-            renameInput = null;
-            if (!input)
-                return;
-            const value = typeof input.value === "string" ? input.value : (input.textContent ?? "");
-            renameGroup(groupId, value);
-            syncAll();
-        };
-        const cancelRename = () => {
-            renamingId = null;
-            renameInput = null;
-            syncAll();
-        };
-        const handlePopoverAction = (target) => {
-            if (popoverKey === null)
-                return;
-            const workspaceKey = popoverKey;
+        const handlePanelAction = (target) => {
             const action = target.getAttribute(ACTION_ATTR);
+            if (action === "close") {
+                closePanel();
+                return;
+            }
+            if (panelKind === "card") {
+                if (action === "color") {
+                    cardColor = accentOf(target.getAttribute(DOT_ATTR));
+                    paintCardDots();
+                    return;
+                }
+                if (action === "cancel") {
+                    closePanel();
+                    return;
+                }
+                if (action === "save") {
+                    commitCard();
+                    return;
+                }
+                if (action === "dissolve") {
+                    const groupId = cardGroupId;
+                    closePanel();
+                    if (groupId !== null)
+                        dissolveGroup(groupId);
+                }
+                return;
+            }
+            if (action === "new-group") {
+                const keys = [...panelKeys];
+                openCard(null, null);
+                panelKeys = keys;
+                return;
+            }
             if (action === "assign") {
                 const groupId = target.getAttribute(PICK_ATTR);
-                if (groupId)
-                    assignWorkspace(groupId, workspaceKey);
-                closePopover();
+                const keys = [...panelKeys];
+                closePanel();
+                if (groupId) {
+                    assignKeysToGroup(groupId, keys);
+                    clearSelection();
+                }
                 return;
             }
             if (action === "remove") {
-                unassignWorkspace(workspaceKey);
-                closePopover();
-                return;
-            }
-            if (action === "new") {
-                startCreateMode();
-                return;
-            }
-            if (action === "cancel") {
-                popoverMode = "list";
-                renderPopover();
-                return;
-            }
-            if (action === "create") {
-                const input = popoverInput;
-                const value = input && typeof input.value === "string" ? input.value : "";
-                createGroup(value, workspaceKey);
-                closePopover();
+                const keys = [...panelKeys];
+                closePanel();
+                ungroupKeys(keys);
+                clearSelection();
             }
         };
-        const handleHeaderClick = (header, target) => {
-            const groupId = header.getAttribute(HEADER_ATTR);
-            if (!groupId)
-                return;
-            const actionHolder = closestAttr(target, ACTION_ATTR);
-            const action = actionHolder?.getAttribute(ACTION_ATTR) ?? null;
-            if (action === "rename") {
-                startRename(groupId);
-                return;
-            }
-            if (action === "delete") {
-                removeGroup(groupId);
-                return;
-            }
-            if (action === "rename-cancel") {
-                cancelRename();
-                return;
-            }
-            toggleGroup(groupId);
+        // ── Interaction ───────────────────────────────────────────────────────────
+        const emitClick = (event) => {
+            return event.button === undefined || event.button === 0;
         };
-        // ── Event handling ────────────────────────────────────────────────────────
         const onClick = (event) => {
             if (disposed)
                 return;
             const target = event.target;
             if (!target || target.nodeType !== 1) {
-                closePopover();
+                closePanel();
                 return;
             }
             const element = target;
-            if (popover && isInside(element, popover)) {
+            if (panel && isInside(element, panel)) {
                 event.preventDefault?.();
                 event.stopPropagation?.();
-                const actionHolder = closestAttr(element, ACTION_ATTR);
-                if (actionHolder)
-                    handlePopoverAction(actionHolder);
-                return;
-            }
-            const assign = closestAttr(element, ASSIGN_ATTR);
-            if (assign) {
-                event.preventDefault?.();
-                event.stopPropagation?.();
-                const workspaceKey = assign.getAttribute(ASSIGN_ATTR) ?? "";
-                if (workspaceKey !== "")
-                    openPopover(workspaceKey, event);
+                const holder = closestAttr(element, ACTION_ATTR);
+                if (holder)
+                    handlePanelAction(holder);
                 return;
             }
             const header = closestAttr(element, HEADER_ATTR);
             if (header) {
                 event.preventDefault?.();
                 event.stopPropagation?.();
-                closePopover();
-                handleHeaderClick(header, element);
+                const groupId = header.getAttribute(HEADER_ATTR) ?? "";
+                const action = closestAttr(element, ACTION_ATTR)?.getAttribute(ACTION_ATTR) ?? null;
+                closePanel();
+                if (action === "edit") {
+                    openCard(groupId === "" ? null : groupId, header);
+                    return;
+                }
+                if (groupId !== "")
+                    toggleGroup(groupId);
                 return;
             }
-            closePopover();
+            const row = closestAttr(element, ROW_KEY_ATTR);
+            const segment = row ? segmentByRow.get(row) : undefined;
+            if (segment) {
+                if (!emitClick(event))
+                    return;
+                if (event.shiftKey === true || event.ctrlKey === true || event.metaKey === true) {
+                    event.preventDefault?.();
+                    event.stopPropagation?.();
+                    toggleSelection(segment.key);
+                    return;
+                }
+                closePanel();
+                clearSelection();
+                return;
+            }
+            closePanel();
+            clearSelection();
+        };
+        const onContextMenu = (event) => {
+            if (disposed)
+                return;
+            const target = event.target;
+            if (!target || target.nodeType !== 1)
+                return;
+            const element = target;
+            if (panel && isInside(element, panel)) {
+                event.preventDefault?.();
+                return;
+            }
+            const header = closestAttr(element, HEADER_ATTR);
+            if (header) {
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                const groupId = header.getAttribute(HEADER_ATTR) ?? "";
+                openCard(groupId === "" ? null : groupId, header, event);
+                return;
+            }
+            const row = closestAttr(element, ROW_KEY_ATTR);
+            const segment = row ? segmentByRow.get(row) : undefined;
+            if (segment) {
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                if (!selected.has(segment.key)) {
+                    selected.clear();
+                    selected.add(segment.key);
+                    syncAll();
+                }
+                openMenu([...selected], event);
+                return;
+            }
+            closePanel();
         };
         const onKeyDown = (event) => {
             if (disposed)
@@ -4506,41 +3990,29 @@ window.__ModuleLoader__.load({
             const key = event.key;
             const target = event.target;
             if (key === "Escape") {
-                if (popover) {
+                if (panel) {
                     event.preventDefault?.();
                     event.stopPropagation?.();
-                    closePopover();
+                    closePanel();
                     return;
                 }
-                if (renamingId !== null) {
+                if (selected.size > 0) {
                     event.preventDefault?.();
                     event.stopPropagation?.();
-                    cancelRename();
+                    clearSelection();
                 }
                 return;
             }
             if (!target || target.nodeType !== 1)
                 return;
-            if (key === "Enter") {
-                if (popover && popoverMode === "create") {
-                    event.preventDefault?.();
-                    event.stopPropagation?.();
-                    const input = popoverInput;
-                    const value = input && typeof input.value === "string" ? input.value : "";
-                    if (popoverKey !== null)
-                        createGroup(value, popoverKey);
-                    closePopover();
-                    return;
-                }
-                if (renamingId !== null && renameInput && isInside(target, renameInput)) {
-                    event.preventDefault?.();
-                    event.stopPropagation?.();
-                    commitRename(renamingId);
-                    return;
-                }
+            if (key === "Enter" && panelKind === "card" && cardInput && isInside(target, cardInput)) {
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                commitCard();
+                return;
             }
             const element = target;
-            if (isTextInput(element) || renamingId !== null)
+            if (isTextInput(element) || panel !== null)
                 return;
             if (key !== "Enter" && key !== " ")
                 return;
@@ -4553,16 +4025,112 @@ window.__ModuleLoader__.load({
             if (groupId)
                 toggleGroup(groupId);
         };
-        const onRenameBlur = () => {
-            if (renamingId === null)
-                return;
-            // Commit on blur so a click elsewhere never leaves the header half-edited.
-            commitRename(renamingId);
+        // ── Drag and drop ─────────────────────────────────────────────────────────
+        const clearDropMarker = () => {
+            if (dropEl)
+                removeAttr(dropEl, DROP_ATTR);
+            dropEl = null;
+            dropKind = null;
         };
-        const attachRenameBlur = (input) => {
-            if (!input)
+        const setDropMarker = (el, kind) => {
+            if (dropEl === el && dropKind === kind)
                 return;
-            input.addEventListener("blur", onRenameBlur);
+            if (dropEl && dropEl !== el)
+                removeAttr(dropEl, DROP_ATTR);
+            dropEl = el;
+            dropKind = kind;
+            el.setAttribute?.(DROP_ATTR, kind);
+        };
+        const resetDrag = () => {
+            dragKey = null;
+            clearDropMarker();
+        };
+        /** The top-level segment under a drag target, whatever node the pointer hits. */
+        const segmentAt = (node) => {
+            let cursor = node;
+            while (cursor) {
+                if (cursor.nodeType === 1) {
+                    const el = cursor;
+                    const byEl = segmentByEl.get(el);
+                    if (byEl)
+                        return byEl;
+                    const byRow = segmentByRow.get(el);
+                    if (byRow)
+                        return byRow;
+                }
+                cursor = cursor.parentNode;
+            }
+            return null;
+        };
+        const onDragStart = (event) => {
+            if (disposed)
+                return;
+            const target = event.target;
+            if (!target || target.nodeType !== 1)
+                return;
+            const segment = segmentAt(target);
+            if (!segment)
+                return;
+            dragKey = segment.key;
+            clearDropMarker();
+        };
+        const onDragOver = (event) => {
+            if (disposed || dragKey === null)
+                return;
+            const target = event.target;
+            if (!target || target.nodeType !== 1)
+                return;
+            const element = target;
+            const header = closestAttr(element, HEADER_ATTR);
+            if (header) {
+                event.preventDefault?.();
+                setDropMarker(header, "into");
+                return;
+            }
+            const segment = segmentAt(target);
+            if (!segment)
+                return;
+            event.preventDefault?.();
+            const rect = typeof segment.row.getBoundingClientRect === "function" ? segment.row.getBoundingClientRect() : null;
+            const pointer = typeof event.clientY === "number" ? event.clientY : 0;
+            const half = rect && pointer >= rect.top + rect.height / 2 ? "after" : "before";
+            setDropMarker(segment.el, half);
+        };
+        const onDrop = (event) => {
+            if (disposed)
+                return;
+            if (dragKey === null || dropEl === null || dropKind === null) {
+                resetDrag();
+                return;
+            }
+            event.preventDefault?.();
+            event.stopPropagation?.();
+            const workspaceKey = dragKey;
+            const target = dropEl;
+            const kind = dropKind;
+            resetDrag();
+            if (kind === "into") {
+                const groupId = target.getAttribute(HEADER_ATTR);
+                if (groupId)
+                    moveWorkspace(workspaceKey, groupId);
+                return;
+            }
+            const segment = segmentByEl.get(target) ?? segmentAt(target);
+            if (!segment)
+                return;
+            const groupId = target.getAttribute(MEMBER_ATTR);
+            if (!groupId) {
+                moveWorkspace(workspaceKey, null);
+                return;
+            }
+            const group = readGroups(options.getData).find((item) => item.id === groupId);
+            const members = group?.workspaces ?? [];
+            const index = members.indexOf(segment.key);
+            const at = index === -1 ? members.length : kind === "before" ? index : index + 1;
+            moveWorkspace(workspaceKey, groupId, at);
+        };
+        const onDragEnd = () => {
+            resetDrag();
         };
         // ── Applying the grouping ─────────────────────────────────────────────────
         const applyTree = (tree, segments, groups) => {
@@ -4573,6 +4141,8 @@ window.__ModuleLoader__.load({
             }
             const segmentByKey = new Map();
             for (const segment of segments) {
+                segmentByRow.set(segment.row, segment);
+                segmentByEl.set(segment.el, segment);
                 if (!segmentByKey.has(segment.key))
                     segmentByKey.set(segment.key, segment);
             }
@@ -4581,10 +4151,12 @@ window.__ModuleLoader__.load({
             for (const group of groups) {
                 const members = [];
                 for (const key of group.workspaces) {
-                    const segment = segmentByKey.get(key);
-                    if (!segment || claimed.has(segment))
+                    if (claimed.has(key))
                         continue;
-                    claimed.add(segment);
+                    const segment = segmentByKey.get(key);
+                    if (!segment)
+                        continue;
+                    claimed.add(key);
                     members.push(segment);
                 }
                 if (members.length > 0)
@@ -4596,34 +4168,38 @@ window.__ModuleLoader__.load({
                 if (!entry)
                     continue;
                 const { group, members } = entry;
-                liveGroupIds.add(group.id);
+                const color = group.color ?? DEFAULT_COLOR;
+                const base = index * GROUP_ORDER_STRIDE;
                 const isCollapsed = collapsed.has(group.id);
+                liveGroupIds.add(group.id);
                 const header = ensureHeader(tree, group.id);
-                if (setOrder(header, index * 2))
+                if (setOrder(header, base))
                     layoutChanged = true;
-                for (const member of members) {
+                orderEls.add(header);
+                const headerEnd = isCollapsed ? setAttr(header, END_ATTR, "true") : removeAttr(header, END_ATTR);
+                if (headerEnd)
+                    layoutChanged = true;
+                renderHeader(header, group, members.length, isCollapsed);
+                for (let memberIndex = 0; memberIndex < members.length; memberIndex += 1) {
+                    const member = members[memberIndex];
+                    if (!member)
+                        continue;
+                    const isLast = memberIndex === members.length - 1;
                     segmentEls.add(member.el);
-                    if (member.el.getAttribute(MEMBER_ATTR) !== group.id) {
-                        member.el.setAttribute(MEMBER_ATTR, group.id);
-                        layoutChanged = true;
-                    }
-                    if (isCollapsed) {
-                        if (member.el.getAttribute(COLLAPSED_ATTR) !== "true") {
-                            member.el.setAttribute(COLLAPSED_ATTR, "true");
-                            layoutChanged = true;
-                        }
-                    }
-                    else if (member.el.hasAttribute(COLLAPSED_ATTR)) {
-                        member.el.removeAttribute(COLLAPSED_ATTR);
-                        layoutChanged = true;
-                    }
-                    if (setOrder(member.el, index * 2 + 1))
+                    if (setOrder(member.el, base + memberIndex + 1))
                         layoutChanged = true;
                     orderEls.add(member.el);
-                    ensureAssignButton(member.row);
+                    if (setAttr(member.el, MEMBER_ATTR, group.id))
+                        layoutChanged = true;
+                    if (setAttr(member.el, COLOR_ATTR, color))
+                        layoutChanged = true;
+                    const hidden = isCollapsed ? setAttr(member.el, COLLAPSED_ATTR, "true") : removeAttr(member.el, COLLAPSED_ATTR);
+                    if (hidden)
+                        layoutChanged = true;
+                    const ends = isLast && !isCollapsed ? setAttr(member.el, END_ATTR, "true") : removeAttr(member.el, END_ATTR);
+                    if (ends)
+                        layoutChanged = true;
                 }
-                const input = renderHeader(header, group, members.length, isCollapsed);
-                attachRenameBlur(input);
             }
             const map = headersByTree.get(tree);
             if (map) {
@@ -4633,26 +4209,32 @@ window.__ModuleLoader__.load({
                     removeNode(header);
                     headerContentKey.delete(header);
                     map.delete(groupId);
+                    if (orderEls.delete(header))
+                        layoutChanged = true;
                     layoutChanged = true;
                 }
             }
-            for (const segment of segments) {
-                if (!claimed.has(segment)) {
-                    segmentEls.add(segment.el);
-                    if (segment.el.hasAttribute(MEMBER_ATTR)) {
-                        segment.el.removeAttribute(MEMBER_ATTR);
-                        layoutChanged = true;
-                    }
-                    if (segment.el.hasAttribute(COLLAPSED_ATTR)) {
-                        segment.el.removeAttribute(COLLAPSED_ATTR);
-                        layoutChanged = true;
-                    }
-                    // Ungrouped sections keep their original relative order, below every group.
-                    if (setOrder(segment.el, UNGROUPED_ORDER))
-                        layoutChanged = true;
-                    orderEls.add(segment.el);
-                    ensureAssignButton(segment.row);
-                }
+            for (let index = 0; index < segments.length; index += 1) {
+                const segment = segments[index];
+                if (!segment)
+                    continue;
+                segmentEls.add(segment.el);
+                const isSelected = selected.has(segment.key);
+                const selectionFlipped = isSelected
+                    ? setAttr(segment.el, SELECTED_ATTR, "true")
+                    : removeAttr(segment.el, SELECTED_ATTR);
+                if (selectionFlipped)
+                    layoutChanged = true;
+                if (claimed.has(segment.key))
+                    continue;
+                removeAttr(segment.el, MEMBER_ATTR);
+                removeAttr(segment.el, COLLAPSED_ATTR);
+                removeAttr(segment.el, COLOR_ATTR);
+                removeAttr(segment.el, END_ATTR);
+                // Ungrouped sections keep their original relative order, below every group.
+                if (setOrder(segment.el, UNGROUPED_BASE + index))
+                    layoutChanged = true;
+                orderEls.add(segment.el);
             }
             for (const child of childElements(tree)) {
                 if (child.hasAttribute?.(HEADER_ATTR))
@@ -4660,7 +4242,7 @@ window.__ModuleLoader__.load({
                 if (segments.some((segment) => segment.el === child))
                     continue;
                 // Non-segment children (empty state, drop indicators) stay at the bottom.
-                if (setOrder(child, UNGROUPED_ORDER))
+                if (setOrder(child, UNGROUPED_BASE + segments.length + 1))
                     layoutChanged = true;
                 orderEls.add(child);
             }
@@ -4674,6 +4256,9 @@ window.__ModuleLoader__.load({
                 : [];
             const groups = readGroups(options.getData);
             const liveTrees = new Set();
+            const liveRows = new Set();
+            const liveSegments = new Set();
+            const liveKeys = new Set();
             for (const tree of trees) {
                 if (!tree || tree.nodeType !== 1)
                     continue;
@@ -4683,7 +4268,20 @@ window.__ModuleLoader__.load({
                     continue;
                 }
                 liveTrees.add(tree);
+                for (const segment of segments) {
+                    liveRows.add(segment.row);
+                    liveSegments.add(segment.el);
+                    liveKeys.add(segment.key);
+                }
                 applyTree(tree, segments, groups);
+            }
+            for (const row of Array.from(segmentByRow.keys())) {
+                if (!liveRows.has(row))
+                    segmentByRow.delete(row);
+            }
+            for (const el of Array.from(segmentByEl.keys())) {
+                if (!liveSegments.has(el))
+                    segmentByEl.delete(el);
             }
             for (const tree of Array.from(headersByTree.keys())) {
                 if (!liveTrees.has(tree))
@@ -4693,22 +4291,20 @@ window.__ModuleLoader__.load({
                 if (!liveTrees.has(tree))
                     teardownTree(tree);
             }
-            // Drop buttons whose workspace row is gone (React re-rendered or was removed).
-            for (const [row, button] of Array.from(assignByRow.entries())) {
-                let reachable = false;
-                for (const tree of liveTrees) {
-                    if (isInside(row, tree)) {
-                        reachable = true;
-                        break;
-                    }
+            if (selected.size > 0) {
+                let pruned = false;
+                for (const key of Array.from(selected)) {
+                    if (liveKeys.has(key))
+                        continue;
+                    selected.delete(key);
+                    pruned = true;
                 }
-                if (reachable)
-                    continue;
-                removeNode(button);
-                assignByRow.delete(row);
+                if (pruned && panelKind === "menu")
+                    closePanel();
             }
-            if (popoverKey !== null && !findRowByKey(popoverKey))
-                closePopover();
+            if (panelKind === "card" && cardGroupId !== null && !groups.some((group) => group.id === cardGroupId)) {
+                closePanel();
+            }
             if (layoutChanged)
                 options.onLayoutChange?.();
         };
@@ -4721,17 +4317,14 @@ window.__ModuleLoader__.load({
                 }
                 headersByTree.delete(tree);
             }
-            for (const [row, button] of Array.from(assignByRow.entries())) {
-                if (!isInside(row, tree))
-                    continue;
-                removeNode(button);
-                assignByRow.delete(row);
-            }
             for (const el of Array.from(segmentEls)) {
                 if (!isInside(el, tree))
                     continue;
-                el.removeAttribute?.(MEMBER_ATTR);
-                el.removeAttribute?.(COLLAPSED_ATTR);
+                removeAttr(el, MEMBER_ATTR);
+                removeAttr(el, COLLAPSED_ATTR);
+                removeAttr(el, COLOR_ATTR);
+                removeAttr(el, END_ATTR);
+                removeAttr(el, SELECTED_ATTR);
                 segmentEls.delete(el);
             }
             for (const el of Array.from(orderEls)) {
@@ -4758,8 +4351,8 @@ window.__ModuleLoader__.load({
                 return false;
             const el = node;
             return (el.hasAttribute?.(HEADER_ATTR) ||
-                el.hasAttribute?.(POPOVER_ATTR) ||
-                el.hasAttribute?.(ASSIGN_ATTR) ||
+                el.hasAttribute?.(MENU_ATTR) ||
+                el.hasAttribute?.(CARD_ATTR) ||
                 el.hasAttribute?.(TREE_ATTR));
         };
         const onMutations = (records) => {
@@ -4783,7 +4376,12 @@ window.__ModuleLoader__.load({
         };
         // ── Wiring ────────────────────────────────────────────────────────────────
         body.addEventListener("click", onClick, true);
+        body.addEventListener("contextmenu", onContextMenu, true);
         body.addEventListener("keydown", onKeyDown, true);
+        body.addEventListener("dragstart", onDragStart, true);
+        body.addEventListener("dragover", onDragOver, true);
+        body.addEventListener("drop", onDrop, true);
+        body.addEventListener("dragend", onDragEnd, true);
         const observer = new MutationObserver(onMutations);
         observer.observe(body, { childList: true, subtree: true });
         syncAll();
@@ -4794,19 +4392,25 @@ window.__ModuleLoader__.load({
             scheduled = false;
             observer.disconnect();
             body.removeEventListener?.("click", onClick, true);
+            body.removeEventListener?.("contextmenu", onContextMenu, true);
             body.removeEventListener?.("keydown", onKeyDown, true);
-            closePopover();
+            body.removeEventListener?.("dragstart", onDragStart, true);
+            body.removeEventListener?.("dragover", onDragOver, true);
+            body.removeEventListener?.("drop", onDrop, true);
+            body.removeEventListener?.("dragend", onDragEnd, true);
+            closePanel();
+            resetDrag();
             for (const map of headersByTree.values()) {
                 for (const header of map.values())
                     removeNode(header);
             }
             headersByTree.clear();
-            for (const button of assignByRow.values())
-                removeNode(button);
-            assignByRow.clear();
             for (const el of segmentEls) {
-                el.removeAttribute?.(MEMBER_ATTR);
-                el.removeAttribute?.(COLLAPSED_ATTR);
+                removeAttr(el, MEMBER_ATTR);
+                removeAttr(el, COLLAPSED_ATTR);
+                removeAttr(el, COLOR_ATTR);
+                removeAttr(el, END_ATTR);
+                removeAttr(el, SELECTED_ATTR);
             }
             segmentEls.clear();
             for (const el of orderEls)
@@ -4815,9 +4419,9 @@ window.__ModuleLoader__.load({
             for (const tree of treeEls)
                 tree.removeAttribute?.(TREE_ATTR);
             treeEls.clear();
-            renameInput = null;
-            renamingId = null;
-            popoverInput = null;
+            segmentByRow.clear();
+            segmentByEl.clear();
+            selected.clear();
         }, {
             refresh: () => {
                 if (!disposed)
@@ -5470,7 +5074,6 @@ window.__ModuleLoader__.load({
             const showModelProvider = useStore((state) => state.showModelProvider);
             const stepAutoAccordion = useStore((state) => state.stepAutoAccordion);
             const showSystemPrompt = useStore((state) => state.showSystemPrompt);
-            const workspaceSessionScroll = useStore((state) => state.workspaceSessionScroll);
             const workspaceGroups = useStore((state) => state.workspaceGroups);
             const sidebarDirectSettings = useStore((state) => state.sidebarDirectSettings);
             const hideSidebarNewSession = useStore((state) => state.hideSidebarNewSession);
@@ -5591,12 +5194,6 @@ window.__ModuleLoader__.load({
                 options: panelOptions,
                 current: hiddenSidebarPanels,
                 onToggle: (panelId) => choose("hiddenSidebarPanels", toggleHiddenSidebarPanel(hiddenSidebarPanels, panelId)),
-                disabled,
-            }), h(SwitchRow, {
-                t,
-                labelKey: "workspaceSessionScroll",
-                checked: workspaceSessionScroll,
-                onChange: (v) => choose("workspaceSessionScroll", v),
                 disabled,
             }), h(SwitchRow, {
                 t,
@@ -6185,7 +5782,6 @@ window.__ModuleLoader__.load({
         let notice = null;
         let hoverDispose = null;
         let stepAccordionDispose = null;
-        let workspaceScrollDispose = null;
         let workspaceGroupsDispose = null;
         let directSettingsDispose = null;
         let hideNewSessionDispose = null;
@@ -6328,23 +5924,6 @@ window.__ModuleLoader__.load({
                 stepAccordionDispose = null;
             }
         };
-        const syncWorkspaceSessionScroll = () => {
-            if (destroyed)
-                return;
-            if (current.workspaceSessionScroll === true) {
-                document.documentElement.setAttribute(ATTR.workspaceSessionScroll, "on");
-                if (workspaceScrollDispose === null) {
-                    workspaceScrollDispose = installWorkspaceSessionAutoExpand();
-                }
-            }
-            else {
-                document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
-                if (workspaceScrollDispose !== null) {
-                    workspaceScrollDispose();
-                    workspaceScrollDispose = null;
-                }
-            }
-        };
         const syncWorkspaceGroups = () => {
             if (destroyed)
                 return;
@@ -6355,8 +5934,6 @@ window.__ModuleLoader__.load({
                         getData: () => current.workspaceGroupsData,
                         setData: (next) => choose("workspaceGroupsData", next),
                         t,
-                        // Re-measure the workspace scroll rail after any grouping change.
-                        onLayoutChange: () => workspaceScrollDispose?.refresh(),
                     });
                 }
                 else {
@@ -6449,7 +6026,6 @@ window.__ModuleLoader__.load({
             document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
             syncHoverModels();
             syncStepAutoAccordion();
-            syncWorkspaceSessionScroll();
             syncWorkspaceGroups();
             syncDirectSettings();
             syncHideNewSession();
@@ -6624,10 +6200,6 @@ window.__ModuleLoader__.load({
                 workspaceGroupsDispose();
                 workspaceGroupsDispose = null;
             }
-            if (workspaceScrollDispose !== null) {
-                workspaceScrollDispose();
-                workspaceScrollDispose = null;
-            }
             if (directSettingsDispose !== null) {
                 directSettingsDispose();
                 directSettingsDispose = null;
@@ -6647,7 +6219,6 @@ window.__ModuleLoader__.load({
             subagentRoutesBySession.clear();
             document.documentElement.removeAttribute(ATTR.reasoningScroll);
             document.documentElement.removeAttribute(ATTR.composerHeight);
-            document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
             document.documentElement.removeAttribute(ATTR.workspaceGroups);
             document.documentElement.removeAttribute(ATTR.hideNewSession);
             faces.clear();

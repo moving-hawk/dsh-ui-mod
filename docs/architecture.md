@@ -4,20 +4,19 @@
 
 ## 源码模块职责
 
-`src/` 共 14 个 `.ts` 文件，其中 12 个进入 Client 产物，`types.ts` 与 `host.ts` 只参与编译。
+`src/` 共 13 个 `.ts` 文件，其中 11 个进入 Client 产物，`types.ts` 与 `host.ts` 只参与编译。
 
 | 文件 | 职责 |
 | :--- | :--- |
 | [`types.ts`](../src/types.ts) | 全部共享类型：`Settings`、`TokenMap`、槽位与服务接口、`UiConversationService`、`UiComponents`。运行时无值 |
-| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（17 字段全部 `.default().volatile()`） |
+| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（16 字段全部 `.default().volatile()`） |
 | [`palettes.ts`](../src/palettes.ts) | 颜色表与 token：8 表面、6 强调、墨色五级、chrome/结构线、气泡、Shiki 语法色；`buildTokenMap()` 合成 `{light,dark}` 映射 |
 | [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
 | [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`SubagentModelBadge`、`SubagentModelBridge`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
 | [`sidebar-panels.ts`](../src/sidebar-panels.ts) | 右侧栏 `设置` 标签页：注册 `sidebarRightTabs` 扩展 tab 与 `sidebar.right.pane.tab` 渲染体 |
 | [`sidebar-cleanup.ts`](../src/sidebar-cleanup.ts) | `sidebar.panellist` 条目发现、`hiddenSidebarPanels` 解析与切换、非破坏式 DOM 隐藏 |
 | [`step-accordion.ts`](../src/step-accordion.ts) | 渐进式步骤手风琴控制器 |
-| [`workspace-scroll.ts`](../src/workspace-scroll.ts) | 工作目录会话自动展开 + 左沟槽滚动条轨道 |
-| [`workspace-groups.ts`](../src/workspace-groups.ts) | 左侧栏工作区分组控制器：Flex `order` 视觉分组、标题行折叠/重命名/删除、行内「归入分组」浮动菜单、`localStorage` 折叠记忆与无损清理 |
+| [`workspace-groups.ts`](../src/workspace-groups.ts) | 左侧栏工作区分组控制器：Flex `order` 视觉分组、标题行折叠与分组卡片（6 色 + 改名 + 解散）、多选右键归组、拖拽调整归属与组内顺序、`localStorage` 折叠记忆与无损清理 |
 | [`system-prompt.ts`](../src/system-prompt.ts) | 会话开头系统提示词：两个 `uiConversation` 节点定义 + 折叠展示组件 + 槽位挂载 |
 | [`hover-models.ts`](../src/hover-models.ts) | 唯一的通用 DOM 增强：官方子代理 HoverCard 内追加只读模型行 |
 | [`client-main.ts`](../src/client-main.ts) | Client 入口：注入声明、样式表、字典、store、设置写入/回滚、槽位注册与 teardown；导出 `api = { inject, apply, dictionaries }` |
@@ -30,7 +29,7 @@
 没有 bundler，也没有运行期构建步骤。[`tools/build.mjs`](../tools/build.mjs) 用 `ts.transpileModule` 只做类型擦除（不做类型检查，类型检查由 `npm run typecheck` 负责），再剥掉顶层 `import` 与 `export`，最后拼成单模块作用域：
 
 - **`index.js`（Host）**：`src/schema.ts` + `src/host.ts` 拼接，唯一运行期依赖是 `@deepseek-ai/schemastery`。安装插件不需要 TypeScript。
-- **`client.js`（Client）**：按固定顺序拼接 `schema → palettes → styles → hover-models → step-accordion → workspace-scroll → workspace-groups → sidebar-cleanup → ui → sidebar-panels → system-prompt → client-main`，并把 `locale/zh.json`、`locale/en.json` 原样内联为 `LOCALE` 常量。产物是一个 `window.__ModuleLoader__.load({ id: "dsh-ui-mod", factory(require) { … return api; } })` 工厂，`require` 只取 `react` 与 `@deepseek-ai/dsh-client-store`。
+- **`client.js`（Client）**：按固定顺序拼接 `schema → palettes → styles → hover-models → step-accordion → workspace-groups → sidebar-cleanup → ui → sidebar-panels → system-prompt → client-main`，并把 `locale/zh.json`、`locale/en.json` 原样内联为 `LOCALE` 常量。产物是一个 `window.__ModuleLoader__.load({ id: "dsh-ui-mod", factory(require) { … return api; } })` 工厂，`require` 只取 `react` 与 `@deepseek-ai/dsh-client-store`。
 - **自检**：两个产物都会先经 `new Function()` 解析校验，再与磁盘内容比对。`node tools/build.mjs --check` 在产物过期时以非零状态退出，并打印期望与实际字节数。
 
 因此规则很明确：改 `src/` 或 `locale/` 之后必须 `npm run build`，否则 `npm run check` 与 `npm test` 都会失败（测试会逐字比对 `buildClient()` / `buildIndex()` 的输出）。
@@ -61,7 +60,7 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 | 槽位 | 作用域 | 注册内容 | 条件 |
 | :--- | :--- | :--- | :--- |
 | `settings.general.item` | root | `QuickRow`（浅/深/强调三组快捷选择），`id: "dsh-ui-mod"`，`order 10.8` | 始终 |
-| `settings.section` | root | `FineTuneSection`（16 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
+| `settings.section` | root | `FineTuneSection`（15 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
 | `settings.launcher` | root | `DirectSettingsLauncher`，`priority -10` | `sidebarDirectSettings` |
 | `sidebar.session.action` | root | `HideNewSessionAction`，`id: "dsh-ui-mod"`，`priority -10` | `hideSidebarNewSession` |
 | `conversation.input.right` | session | `SubagentModelBadge`（原位只读 `provider/model` + effort），`order 100` | 始终 |
@@ -112,27 +111,17 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 - 同一时刻只展开一个进行中的步骤；前一步骤在执行推进、正文开始流式输出或 `[data-shimmer="true"]` 结束时折叠；外层组折叠有 150ms 延迟，避免闪烁。
 - **不抢焦点、不改结构**：只点击既有 disclosure 按钮或改 `aria-expanded` 相关状态，不包裹、不重排 React 拥有的节点。点击前保存 `document.activeElement` 与输入框的选区（`selectionStart/End/Direction`）或 DOM Range，点击时临时把目标按钮的 `focus` 方法遮蔽为空操作，点击后按需恢复焦点与光标，因此正在输入的 composing 内容与选区不会被夺走。
 
-### `workspace-scroll`
-
-- 触发条件拆成两条互不耦合的路径：左沟槽 rail 挂载只看该工作目录下的**直接会话 `> 8` 条**（固定展示 8 个可见行；`≤ 8` 条完整展开且不挂载滚动条）；自动展开仍由官方超过 5 条生成的折叠态 `button[data-row-key^="overflow:"][aria-expanded="false"]` 触发。因此没有折叠按钮但有超过 8 条会话时，轨道仍会挂载。
-- 自动点击该 overflow 按钮展开（每组上限 30 次，约 155 条会话），随后在超过 8 条直接会话的工作区左沟槽挂载 `[data-rs-ws-rail]` 与 `[data-rs-ws-thumb]`，组上标 `data-rs-ws-group="scrollable"`，头部标 `data-rs-ws-header="true"` 以保持 sticky。
-- 达到 30 次上限后若按钮仍是折叠态，给它打 `data-rs-ws-overflow-visible="true"`，豁免常规隐藏规则，让用户仍可手动继续展开；按钮展开或未达上限时移除该属性，`dispose()` 时统一清除所有标记。
-- 常规 `Show more / Show less`（`button[data-row-key^="overflow:"]`）在 `workspaceSessionScroll` 开启时有意 `display: none`，只有上述逃生门例外。
-- 左沟槽是**非对称 14px 拖拽区**（位于 `+4..+18px`，即 `left: calc(var(--dsh-workspace-indent, 0px) + 4px); width: 14px`）：视觉条默认 `left: 9px; width: 2px`（绝对位置 `+13..+15px`，从文件夹图标左侧竖直向下对齐），悬停、靠近唤醒或拖拽时平滑加粗到 `left: 8.5px; width: 3px`（绝对位置 `+12.5..+15.5px`），14px 轨道内左侧留出 `8.5px`、右侧留出 `2.5px` 抓握余量，并在 `+18px` 处（`+19px` 可见气泡前 1px）结束。可滚动工作区内的直接会话行通过 `margin-inline-start: calc(var(--dsh-workspace-indent, 0px) + 16px)` 与 `padding-inline-start: 4px` 向右让位，配合官方 `border-inline: 3px`（`background-clip: padding-box`），使悬停/选中气泡从 `+19px` 起算（与展开态轨道 `+15.5px` 右缘保持紧凑的 `3.5px` 间隔）、leading `.slot` 位于 `+23..+39px`（状态点中心 `+31px`）、标题从 `+45px` 起算，轨道与气泡、leading 槽、状态点及会话拖拽完全互不遮挡，也不会被 `overflow-x: hidden` 裁切。
-- 指针进入可滚动工作区容器即 `:hover` 微显（`opacity: 0.45`），用户不必盲找；轨道 `:hover`、靠近唤醒、滚动活跃（700ms 后自动熄灭）与拖拽时提升到 `opacity: 1`。
-- `groupEl` 上另有**非阻塞的 `0..44px` 左沟槽带**（以 `groupLeft + indent` 为起点，一直覆盖到 `+45px` 会话标题前）：`pointermove`/`pointerleave` 维护 `data-rs-ws-proximity="true"`，同一带内的 `wheel` 以 `preventDefault + stopPropagation` 接管。`+18..+44px` 区间没有任何覆盖元素，点击与会话拖拽照常落到会话气泡、leading 槽与状态点，滚轮也能直接拨动工作区；`>44px` 的会话标题与粘性标题行滚轮仍冒泡给外层侧边栏。
-- 纵向命中只认会话可视区：`railRect` 上下各放宽 `6px`；轨道尚未布局时回退到 `groupRect.top + sessionsTop` 起 `visibleSessionsHeight` 的范围，因此在粘性工作区标题行上不会误劫持滚轮。
-- **FLIP 兼容**：纵向位置一律用直接子元素的布局属性 `offsetTop` 计算，再减去 `matrix/matrix3d` 的 translateY；`offsetTop` 不受 CSS transform 影响，因此 AnimatedRows 的 FLIP `translateY` 不会让轨道漂移。
-- 滚轮与拖拽由轨道直接处理，`0..44px` 带只做转发与唤醒，不新增可点击元素；`overflow-y` 交给轨道而不是标题容器。
-
 ### `workspace-groups`
 
 - **只认语义结构**：作用对象是「直接子节点里含 `[data-row-key^="workspace:"]` 的 `[role="tree"]`」。平铺列表与搜索树同样是 `role="tree"`，但其直接子节点只有会话行，因此被自动排除；嵌套子工作区位于段内的 `div[role="group"]`，查找顶层工作区行时显式跳过，不会被重排或加按钮。
-- **视觉分组而非结构改动**：树元素标 `data-rs-wsg-tree="true"` 并在插件样式表里改为 `display: flex; flex-direction: column`；对第 `i` 个非空分组，插入插件自建的标题行 `[data-rs-wsg-header="<groupId>"]`（`order = i * 2`），组内工作区段标 `data-rs-wsg-member="<groupId>"`（`order = i * 2 + 1`），未分组工作区与其它非段落子节点保持 `order = 10000` 置底。DOM 顺序与 React 的 children 从不改动，只改 `order` 与属性。
-- **一键折叠**：折叠状态存 `localStorage["dsh-ui-mod:workspace-groups-collapsed:v1"]`（分组 id 数组，读写均 `try/catch` 且存储不可用时静默降级）。折叠时组内段标 `data-rs-wsg-collapsed="true"`（`display: none !important`），标题行 `aria-expanded="false"` 并把箭头转为向右；标题行始终显示组内工作区数量徽标。
-- **左侧栏轻量交互**：每个顶层工作区行末尾挂载插件自建按钮 `[data-rs-wsg-assign-btn]`（默认 `display: none`，行 `:hover` / `:focus-within` 时显现），`document.body` 上只存在一个浮动菜单 `[data-rs-wsg-popover]`，支持切换归属、移出分组、内联新建分组；标题行支持点击（或聚焦后 `Enter` / `Space`）折叠、悬停出现重命名与删除（删除只解散分组，不删工作区）。所有事件都由 `body` 上的一个捕获阶段 `click` / `keydown` 监听统一分发，命中插件节点时 `stopPropagation()`，因此不会触发行自身的展开/折叠，也不会抢走输入框焦点；`Esc` 与点击外部关闭菜单，重命名输入框失焦即提交。
-- **联动与无损清理**：分组、折叠或重排后调用 `onLayoutChange`（`client-main.ts` 中联动 `workspaceScroll.refresh()`）；`dispose()` 或关闭开关时移除全部标题行、按钮、菜单与 `data-rs-wsg-*` 属性，并清空所有内联 `style.order`，官方 DOM 复原如初。
-- **离线测试边界**：单元测试用 `installWorkspaceGroupsDom()` 的假 DOM 校验排序、属性、折叠持久化和交互分支；真实布局（Flex `order` 是否真的改变绘制位置、`:hover` 显现、浮动菜单位置）以隔离 headless Firefox 静态页实测，尚未在真实 DSH 会话中与官方 `AnimatedRows` 的 FLIP 动画、拖拽排序联合验证。
+- **视觉分组而非结构改动**：树元素标 `data-rs-wsg-tree="true"` 并在插件样式表里改为 `display: flex; flex-direction: column`；对第 `i` 个非空分组，插入插件自建的标题行 `[data-rs-wsg-header="<groupId>"]`（`order = i * 1000`），组内工作区段标 `data-rs-wsg-member="<groupId>"`（`order = i * 1000 + 组内序号 + 1`，顺序即 `workspaces` 数组顺序），未分组工作区按原始树序保持 `order = 100000 + 序号`。DOM 顺序与 React 的 children 从不改动，只改 `order` 与属性；**不向任何工作区行注入节点**，官方 `···` 菜单与「新建会话」按钮保持原样。
+- **层级靠色条与留白，不靠缩进**：标题行与组内成员都带 `data-rs-wsg-color="<accent>"`，样式表把它映射到 `--dsh-rs-wsg-bar`（`palettes.ts` 的 6 套 accent 主色）与 `--dsh-rs-wsg-tint`（同色 wash），由纯 CSS `::before` 在各自最左缘画 2.5px 圆角竖条（`inset-block: -1px` 让相邻段的圆角互相重叠，整组读作一条连续色条）；组尾（展开态最后一项或折叠态标题行）标 `data-rs-wsg-end="true"`，给组间下边距与 `--dsh-rs-divider` 极淡分隔线。组内工作区没有任何水平右移。
+- **一键折叠**：折叠状态存 `localStorage["dsh-ui-mod:workspace-groups-collapsed:v1"]`（分组 id 数组，读写均 `try/catch` 且存储不可用时静默降级）。折叠时组内段标 `data-rs-wsg-collapsed="true"`（`display: none !important`），标题行 `aria-expanded="false"`、自建的 SVG chevron `rotate(0deg)` 并在尾行接管 `data-rs-wsg-end`；标题行始终显示组内工作区数量徽标。
+- **多选与右键归组**：`Shift` / `Ctrl` / `Meta` 单击顶层工作区行会拦截官方展开并切换选中态（段上标 `data-rs-wsg-selected="true"`，样式复用官方 `--dsw-alias-interactive-bg-hover` 柔和底色 + 1px `--dsw-alias-border-l2` 边线，无勾选图标、无底部操作条）；`Esc`、点击外部或再次 `Shift` 单击清空。右键顶层工作区行（官方工作区行本身没有 `contextmenu` 处理）弹出 `[data-rs-wsg-menu]` 极简菜单：`新建分组…` / `加入分组`（逐条列出组色点 + 组名） / `移出分组`；右键未选中行时先把该行设为唯一选中项。
+- **分组卡片**：右键标题行或点击 hover 出现的 `···` 打开 `[data-rs-wsg-card]`：6 色圆点（选中态为「底色间隙 + 强调色」双环）、`Name` 输入框、`取消` / `完成`，编辑既有分组时底部追加 `解散分组`；`新建分组` 复用同一张卡片但隐藏解散项。`Enter` 提交，事件统一在 `body` 捕获阶段分发。
+- **拖拽归属与组内顺序**：沿用官方 `workspaceGroupHalf()` 的判定（`clientY` 与 `getBoundingClientRect()` 中线比较）与上下落点指示线风格：拖到标题行 → 追加进该组（`data-rs-wsg-drop="into"`）；拖到组内工作区上/下半区 → 插入到对应位置（`before` / `after`，2px 指示线由 `::after` 绘制）；拖到未分组工作区 → 若原本在组内则移出分组。`dragstart` / `dragover` / `drop` / `dragend` 均在 `body` 捕获阶段处理，只认控制器登记过的顶层段，嵌套子工作区不受影响。
+- **联动与无损清理**：分组、折叠、选择或重排导致属性变化后调用 `onLayoutChange`（`client-main.ts` 中联动 `workspaceScroll.refresh()`）；`dispose()` 或关闭开关时移除全部标题行、浮动面板与 `data-rs-wsg-*` 属性（含 `selected` / `drop` / `end` / `color`），并清空所有内联 `style.order`，官方 DOM 复原如初。
+- **离线测试边界**：单元测试用 `installWorkspaceGroupsDom()` 的假 DOM 校验排序、属性、折叠持久化、多选、右键菜单、卡片与拖拽分支；真实布局（Flex `order` 是否真的改变绘制位置、`:hover` 显现、浮动面板定位）以隔离 headless Firefox 静态页实测，尚未在真实 DSH 会话中与官方 `AnimatedRows` 的 FLIP 动画、官方原生拖拽弹层联合验证。
 
 ### `system-prompt`
 
@@ -152,9 +141,9 @@ npm run verify      # 以上四步串联：typecheck → lint → check → test
 
 当前测试套件共 **92** 项、0 失败，覆盖：
 
-- 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、17 项 schema / patch / locale 一致性、版本与 `files` 元数据。
+- 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、16 项 schema / patch / locale 一致性、版本与 `files` 元数据。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
-- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区滚动、工作区分组的排序/折叠/归组与清理、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换。
+- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/卡片编辑/拖拽与清理、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。
 
 ### 常见排错
@@ -168,5 +157,6 @@ npm run verify      # 以上四步串联：typecheck → lint → check → test
 | 设置改了但界面不动 | 字段没用 `.volatile()`，或 Client 侧未走 `readSettings()` 重新发布 |
 | 系统提示词不出现 | 宿主未提供 `uiConversation`，或该轮拿不到初始提示 |
 | 分组标题行不出现 | 左侧栏使用了平铺列表/搜索视图（无顶层工作区段），或 `workspaceGroups` 关闭 |
+| 右键菜单没有归组项 | 选中集合为空（先 `Shift` 单击工作区行）或当前还没有任何分组 |
 | 折叠状态没记住 | 浏览器禁用了 `localStorage`；折叠状态存在本地而非配置里 |
 | 子代理模型不显示 | 会话不是子代理、路由不完整，或 `subagentModel` 关闭 |

@@ -21,7 +21,7 @@ const INK_IDS = ["soft", "medium", "deep"];
 const LEADING_IDS = ["compact", "normal", "loose"];
 const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
 const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-/** The single source of truth for the plugin's seventeen settings. */
+/** The single source of truth for the plugin's sixteen settings. */
 const FIELD_OPTIONS = Object.freeze({
     light: LIGHT_IDS,
     dark: DARK_IDS,
@@ -34,7 +34,6 @@ const FIELD_OPTIONS = Object.freeze({
     showModelProvider: null,
     stepAutoAccordion: null,
     showSystemPrompt: null,
-    workspaceSessionScroll: null,
     workspaceGroups: null,
     workspaceGroupsData: "string",
     sidebarDirectSettings: null,
@@ -53,7 +52,6 @@ const DEFAULTS = Object.freeze({
     showModelProvider: true,
     stepAutoAccordion: true,
     showSystemPrompt: true,
-    workspaceSessionScroll: true,
     workspaceGroups: true,
     workspaceGroupsData: "",
     sidebarDirectSettings: true,
@@ -105,11 +103,12 @@ function normalizeHiddenSidebarPanels(raw) {
 /**
  * Normalize the JSON blob that stores left-sidebar workspace groups.
  *
- * Accepts only `Array<{ id: string; name: string; workspaces: string[] }>`:
+ * Accepts only `Array<{ id: string; name: string; color?: AccentId; workspaces: string[] }>`:
  * unknown shapes, empty input and malformed JSON all collapse to `""` (the
  * documented default). Group ids are unique, a workspace key may belong to at
- * most one group, and a group that ends up empty is dropped. The serialized
- * form is stable (fixed key order) so repeated normalization is idempotent.
+ * most one group, an unknown `color` falls back to `blue`, and a group that
+ * ends up empty is dropped. The serialized form is stable (fixed key order,
+ * `color` always written) so repeated normalization is idempotent.
  */
 function normalizeWorkspaceGroupsData(raw) {
     if (typeof raw !== "string")
@@ -137,6 +136,9 @@ function normalizeWorkspaceGroupsData(raw) {
         if (id === "" || /\s/.test(id) || seenIds.has(id))
             continue;
         const name = typeof record.name === "string" ? record.name.trim() : "";
+        const color = typeof record.color === "string" && ACCENT_IDS.includes(record.color)
+            ? record.color
+            : "blue";
         const workspaces = [];
         if (Array.isArray(record.workspaces)) {
             for (const entry of record.workspaces) {
@@ -150,7 +152,7 @@ function normalizeWorkspaceGroupsData(raw) {
         if (workspaces.length === 0)
             continue;
         seenIds.add(id);
-        groups.push({ id, name: name === "" ? id : name, workspaces });
+        groups.push({ id, name: name === "" ? id : name, color, workspaces });
     }
     return groups.length === 0 ? "" : JSON.stringify(groups);
 }
@@ -191,7 +193,6 @@ function readSettings(raw) {
         showModelProvider: readField(raw, "showModelProvider"),
         stepAutoAccordion: readField(raw, "stepAutoAccordion"),
         showSystemPrompt: readField(raw, "showSystemPrompt"),
-        workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
         workspaceGroups: readField(raw, "workspaceGroups"),
         workspaceGroupsData: readField(raw, "workspaceGroupsData"),
         sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),

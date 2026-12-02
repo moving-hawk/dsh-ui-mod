@@ -11,7 +11,6 @@ import { buildTokenMap } from "./palettes.ts";
 import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
 import { installStepAutoAccordion } from "./step-accordion.ts";
-import { installWorkspaceSessionAutoExpand } from "./workspace-scroll.ts";
 import { installWorkspaceGroups } from "./workspace-groups.ts";
 import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
@@ -113,7 +112,6 @@ export function apply(ctx: ClientContext): void {
   let notice: string | null = null;
   let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
   let stepAccordionDispose: ReturnType<typeof installStepAutoAccordion> | null = null;
-  let workspaceScrollDispose: ReturnType<typeof installWorkspaceSessionAutoExpand> | null = null;
   let workspaceGroupsDispose: ReturnType<typeof installWorkspaceGroups> | null = null;
   let directSettingsDispose: Disposer | null = null;
   let hideNewSessionDispose: Disposer | null = null;
@@ -256,22 +254,6 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
-  const syncWorkspaceSessionScroll = (): void => {
-    if (destroyed) return;
-    if (current.workspaceSessionScroll === true) {
-      document.documentElement.setAttribute(ATTR.workspaceSessionScroll, "on");
-      if (workspaceScrollDispose === null) {
-        workspaceScrollDispose = installWorkspaceSessionAutoExpand();
-      }
-    } else {
-      document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
-      if (workspaceScrollDispose !== null) {
-        workspaceScrollDispose();
-        workspaceScrollDispose = null;
-      }
-    }
-  };
-
   const syncWorkspaceGroups = (): void => {
     if (destroyed) return;
     if (current.workspaceGroups === true) {
@@ -281,8 +263,6 @@ export function apply(ctx: ClientContext): void {
           getData: () => current.workspaceGroupsData,
           setData: (next: string) => choose("workspaceGroupsData", next),
           t,
-          // Re-measure the workspace scroll rail after any grouping change.
-          onLayoutChange: () => workspaceScrollDispose?.refresh(),
         });
       } else {
         workspaceGroupsDispose.refresh();
@@ -383,7 +363,6 @@ export function apply(ctx: ClientContext): void {
     document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
     syncHoverModels();
     syncStepAutoAccordion();
-    syncWorkspaceSessionScroll();
     syncWorkspaceGroups();
     syncDirectSettings();
     syncHideNewSession();
@@ -559,10 +538,6 @@ export function apply(ctx: ClientContext): void {
         workspaceGroupsDispose();
         workspaceGroupsDispose = null;
       }
-      if (workspaceScrollDispose !== null) {
-        workspaceScrollDispose();
-        workspaceScrollDispose = null;
-      }
       if (directSettingsDispose !== null) {
         directSettingsDispose();
         directSettingsDispose = null;
@@ -582,7 +557,6 @@ export function apply(ctx: ClientContext): void {
       subagentRoutesBySession.clear();
       document.documentElement.removeAttribute(ATTR.reasoningScroll);
       document.documentElement.removeAttribute(ATTR.composerHeight);
-      document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
       document.documentElement.removeAttribute(ATTR.workspaceGroups);
       document.documentElement.removeAttribute(ATTR.hideNewSession);
       faces.clear();
