@@ -15,7 +15,7 @@ export type LeadingLevel = "compact" | "normal" | "loose";
 export type ReasoningScrollLevel = "off" | "compact" | "medium" | "tall";
 export type ComposerHeightLevel = "compact" | "medium" | "default" | "tall";
 
-/** The fifteen orthogonal settings persisted by the Host. */
+/** The seventeen orthogonal settings persisted by the Host. */
 export interface Settings {
   light: LightPreset;
   dark: DarkPreset;
@@ -29,9 +29,18 @@ export interface Settings {
   stepAutoAccordion: boolean;
   showSystemPrompt: boolean;
   workspaceSessionScroll: boolean;
+  workspaceGroups: boolean;
+  workspaceGroupsData: string;
   sidebarDirectSettings: boolean;
   hideSidebarNewSession: boolean;
   hiddenSidebarPanels: string;
+}
+
+/** One left-sidebar workspace group as persisted (JSON) in `workspaceGroupsData`. */
+export interface WorkspaceGroupDef {
+  id: string;
+  name: string;
+  workspaces: string[];
 }
 
 export type SettingsField = keyof Settings;

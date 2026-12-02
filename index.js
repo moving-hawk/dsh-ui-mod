@@ -21,7 +21,7 @@ const INK_IDS = ["soft", "medium", "deep"];
 const LEADING_IDS = ["compact", "normal", "loose"];
 const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
 const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-/** The single source of truth for the plugin's fifteen settings. */
+/** The single source of truth for the plugin's seventeen settings. */
 const FIELD_OPTIONS = Object.freeze({
     light: LIGHT_IDS,
     dark: DARK_IDS,
@@ -35,6 +35,8 @@ const FIELD_OPTIONS = Object.freeze({
     stepAutoAccordion: null,
     showSystemPrompt: null,
     workspaceSessionScroll: null,
+    workspaceGroups: null,
+    workspaceGroupsData: "string",
     sidebarDirectSettings: null,
     hideSidebarNewSession: null,
     hiddenSidebarPanels: "string",
@@ -52,6 +54,8 @@ const DEFAULTS = Object.freeze({
     stepAutoAccordion: true,
     showSystemPrompt: true,
     workspaceSessionScroll: true,
+    workspaceGroups: true,
+    workspaceGroupsData: "",
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
     hiddenSidebarPanels: "",
@@ -98,6 +102,68 @@ function normalizeHiddenSidebarPanels(raw) {
     }
     return result.join(",");
 }
+/**
+ * Normalize the JSON blob that stores left-sidebar workspace groups.
+ *
+ * Accepts only `Array<{ id: string; name: string; workspaces: string[] }>`:
+ * unknown shapes, empty input and malformed JSON all collapse to `""` (the
+ * documented default). Group ids are unique, a workspace key may belong to at
+ * most one group, and a group that ends up empty is dropped. The serialized
+ * form is stable (fixed key order) so repeated normalization is idempotent.
+ */
+function normalizeWorkspaceGroupsData(raw) {
+    if (typeof raw !== "string")
+        return "";
+    const text = raw.trim();
+    if (text === "")
+        return "";
+    let parsed;
+    try {
+        parsed = JSON.parse(text);
+    }
+    catch {
+        return "";
+    }
+    if (!Array.isArray(parsed))
+        return "";
+    const seenIds = new Set();
+    const seenWorkspaces = new Set();
+    const groups = [];
+    for (const item of parsed) {
+        if (item === null || typeof item !== "object" || Array.isArray(item))
+            continue;
+        const record = item;
+        const id = typeof record.id === "string" ? record.id.trim() : "";
+        if (id === "" || /\s/.test(id) || seenIds.has(id))
+            continue;
+        const name = typeof record.name === "string" ? record.name.trim() : "";
+        const workspaces = [];
+        if (Array.isArray(record.workspaces)) {
+            for (const entry of record.workspaces) {
+                const key = typeof entry === "string" ? entry.trim() : "";
+                if (key === "" || /\s/.test(key) || seenWorkspaces.has(key))
+                    continue;
+                seenWorkspaces.add(key);
+                workspaces.push(key);
+            }
+        }
+        if (workspaces.length === 0)
+            continue;
+        seenIds.add(id);
+        groups.push({ id, name: name === "" ? id : name, workspaces });
+    }
+    return groups.length === 0 ? "" : JSON.stringify(groups);
+}
+/**
+ * Normalize any free-form settings field owned by the Client.
+ *
+ * The schema only says "string"; each field still has its own canonical shape,
+ * so `readField` and the Client's write path share this single dispatch instead
+ * of applying the comma-list normalization to the JSON-backed field.
+ */
+function normalizeStringField(field, raw) {
+    return field === "workspaceGroupsData" ? normalizeWorkspaceGroupsData(raw) : normalizeHiddenSidebarPanels(raw);
+}
 /** Read one field from a config snapshot, falling back to its default. */
 function readField(raw, field) {
     const source = raw !== null && typeof raw === "object" ? raw[field] : undefined;
@@ -107,7 +173,7 @@ function readField(raw, field) {
         return (typeof value === "boolean" ? value : DEFAULTS[field]);
     }
     if (allowed === "string") {
-        return (typeof value === "string" ? normalizeHiddenSidebarPanels(value) : DEFAULTS[field]);
+        return (typeof value === "string" ? normalizeStringField(field, value) : DEFAULTS[field]);
     }
     return (allowed.includes(value) ? value : DEFAULTS[field]);
 }
@@ -126,6 +192,8 @@ function readSettings(raw) {
         stepAutoAccordion: readField(raw, "stepAutoAccordion"),
         showSystemPrompt: readField(raw, "showSystemPrompt"),
         workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
+        workspaceGroups: readField(raw, "workspaceGroups"),
+        workspaceGroupsData: readField(raw, "workspaceGroupsData"),
         sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
         hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
         hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),

@@ -27,6 +27,7 @@ export const ATTR = Object.freeze({
   reasoningScroll: "data-rs-reasoning-scroll",
   composerHeight: "data-rs-composer-height",
   workspaceSessionScroll: "data-rs-ws-scroll",
+  workspaceGroups: "data-rs-workspace-groups",
   hideNewSession: "data-rs-hide-new-session",
   hiddenPanel: "data-rs-hidden-panel",
 } as const);
@@ -96,6 +97,23 @@ export const SB_CLASS = Object.freeze({
   navBtnOn: "rs-sb-navBtnOn",
   body: "rs-sb-body",
   empty: "rs-sb-empty",
+} as const);
+
+/** Class names for the left-sidebar workspace group controller. */
+export const WG_CLASS = Object.freeze({
+  header: "rs-wsg-header",
+  arrow: "rs-wsg-arrow",
+  name: "rs-wsg-name",
+  count: "rs-wsg-count",
+  actions: "rs-wsg-actions",
+  iconBtn: "rs-wsg-iconBtn",
+  assign: "rs-wsg-assign",
+  popover: "rs-wsg-popover",
+  popoverHead: "rs-wsg-popoverHead",
+  item: "rs-wsg-item",
+  itemOn: "rs-wsg-itemOn",
+  primary: "rs-wsg-primary",
+  input: "rs-wsg-input",
 } as const);
 
 /** Class names for the initial System prompt disclosure row. */
@@ -400,6 +418,248 @@ export function buildSurfaceCss(): string {
       "  display: none !important;",
     ),
     rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"),
+  );
+
+  // ── Workspace groups (left sidebar) ───────────────────────────────────────
+  // Grouping is purely visual: the controller only sets `data-rs-wsg-*`
+  // markers and inline `order`, so this stylesheet owns the whole look. The
+  // tree becomes a flex column so `order` can reorder the official group
+  // sections without wrapping or reparenting a single React node.
+  const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
+  const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
+  const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
+  // Any workspace row inside the tree; the controller only mounts the button on
+  // top-level rows, so nested child workspaces simply never match.
+  const wsgRow = `${wsgTree} [data-row-key^="workspace:"]`;
+  blocks.push(
+    rule(
+      wsgTree,
+      [
+        "  display: flex;",
+        "  flex-direction: column;",
+        "  min-width: 0;",
+      ].join("\n"),
+    ),
+    rule(
+      wsgHeader,
+      [
+        "  display: flex;",
+        "  align-items: center;",
+        "  gap: 6px;",
+        "  box-sizing: border-box;",
+        "  min-height: 28px;",
+        "  padding: 0 8px 0 calc(var(--dsh-sidebar-row-padding, 8px) + var(--dsh-workspace-indent, 0px));",
+        "  border-radius: var(--dsw-radius-md);",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font-size: 12px;",
+        "  line-height: 18px;",
+        "  font-weight: 600;",
+        "  cursor: pointer;",
+        "  user-select: none;",
+        "  background: transparent;",
+        "  transition: color .15s, background-color .15s;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader}:hover`,
+      [
+        "  color: var(--dsw-alias-label-secondary);",
+        "  background: var(--dsw-alias-interactive-bg-hover);",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader}:focus-visible`,
+      [
+        "  outline: 2px solid var(--dsw-alias-state-business-primary);",
+        "  outline-offset: -2px;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader} > .${WG_CLASS.arrow}`,
+      [
+        "  flex: none;",
+        "  width: 0;",
+        "  height: 0;",
+        "  border-top: 4px solid transparent;",
+        "  border-bottom: 4px solid transparent;",
+        "  border-left: 5px solid currentColor;",
+        "  transform: rotate(90deg);",
+        "  transition: transform .15s;",
+      ].join("\n"),
+    ),
+    rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"),
+    rule(
+      `${wsgHeader} > .${WG_CLASS.name}`,
+      [
+        "  flex: 0 1 auto;",
+        "  min-width: 0;",
+        "  overflow: hidden;",
+        "  text-overflow: ellipsis;",
+        "  white-space: nowrap;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader} > .${WG_CLASS.count}`,
+      [
+        "  flex: none;",
+        "  min-width: 16px;",
+        "  padding: 0 5px;",
+        "  border-radius: 999px;",
+        "  background: var(--dsw-alias-bg-module-platform);",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font-size: 11px;",
+        "  line-height: 16px;",
+        "  text-align: center;",
+        "  font-variant-numeric: tabular-nums;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader} > .${WG_CLASS.actions}`,
+      [
+        "  display: none;",
+        "  flex: none;",
+        "  align-items: center;",
+        "  gap: 2px;",
+        "  margin-inline-start: auto;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader}:hover > .${WG_CLASS.actions},\n${wsgHeader}:focus-within > .${WG_CLASS.actions}`,
+      "  display: inline-flex;",
+    ),
+    rule(
+      `${wsgHeader} .${WG_CLASS.iconBtn}`,
+      [
+        "  appearance: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 18px;",
+        "  height: 18px;",
+        "  padding: 0;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-xs);",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font: inherit;",
+        "  font-size: 12px;",
+        "  line-height: 1;",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader} .${WG_CLASS.iconBtn}:hover`,
+      [
+        "  color: var(--dsw-alias-label-primary);",
+        "  background: var(--dsw-alias-bg-module-platform);",
+      ].join("\n"),
+    ),
+    // The assign affordance stays invisible until the workspace row is hovered
+    // or focused, matching the official row actions instead of adding chrome.
+    rule(
+      `${wsgRow} > .${WG_CLASS.assign}`,
+      [
+        "  display: none;",
+        "  flex: none;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 18px;",
+        "  height: 18px;",
+        "  padding: 0;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-xs);",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font: inherit;",
+        "  font-size: 12px;",
+        "  line-height: 1;",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgRow}:hover > .${WG_CLASS.assign},\n${wsgRow}:focus-within > .${WG_CLASS.assign}`,
+      "  display: inline-flex;",
+    ),
+    rule(
+      `${wsgRow} > .${WG_CLASS.assign}:hover`,
+      [
+        "  color: var(--dsw-alias-label-primary);",
+        "  background: var(--dsw-alias-bg-module-platform);",
+      ].join("\n"),
+    ),
+    rule(`${wsgScope} [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"),
+    rule(
+      `${wsgScope} [data-rs-wsg-popover="true"]`,
+      [
+        "  position: fixed;",
+        "  z-index: 2147483000;",
+        "  box-sizing: border-box;",
+        "  display: flex;",
+        "  flex-direction: column;",
+        "  gap: 2px;",
+        "  min-width: 200px;",
+        "  max-width: 280px;",
+        "  padding: 6px;",
+        "  border: .5px solid var(--dsw-alias-border-l2);",
+        "  border-radius: var(--dsw-radius-md);",
+        "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+        "  box-shadow: 0 8px 24px color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);",
+        "  font-family: var(--dsw-font-family);",
+        "  font-size: 12px;",
+        "  line-height: 18px;",
+        "  color: var(--dsw-alias-label-primary);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.popoverHead}`,
+      [
+        "  padding: 4px 8px;",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  font-size: 11px;",
+        "  overflow: hidden;",
+        "  text-overflow: ellipsis;",
+        "  white-space: nowrap;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.item}`,
+      [
+        "  appearance: none;",
+        "  padding: 5px 8px;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-xs);",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-primary);",
+        "  font: inherit;",
+        "  font-size: 12px;",
+        "  line-height: 18px;",
+        "  text-align: start;",
+        "  white-space: nowrap;",
+        "  overflow: hidden;",
+        "  text-overflow: ellipsis;",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(`.${WG_CLASS.item}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);"),
+    rule(`.${WG_CLASS.itemOn}`, "  color: var(--dsw-alias-state-business-primary);"),
+    rule(`.${WG_CLASS.primary}`, "  font-weight: 600;"),
+    rule(
+      `.${WG_CLASS.input}`,
+      [
+        "  box-sizing: border-box;",
+        "  width: 100%;",
+        "  padding: 4px 8px;",
+        "  border: .5px solid var(--dsw-alias-border-l2);",
+        "  border-radius: var(--dsw-radius-xs);",
+        "  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-base));",
+        "  color: var(--dsw-alias-label-primary);",
+        "  font: inherit;",
+        "  font-size: 12px;",
+        "  line-height: 18px;",
+        "  outline: none;",
+      ].join("\n"),
+    ),
+    rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"),
   );
 
   return blocks.join("\n\n");

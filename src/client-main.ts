@@ -6,12 +6,13 @@
  * The build script provides `React`, `storeModule`, `h` and `LOCALE` around this
  * file, and appends `return api;`.
  */
-import { DEFAULTS, FIELD_OPTIONS, normalizeHiddenSidebarPanels, readSettings, isDefaultSettings, changedFields } from "./schema.ts";
+import { DEFAULTS, FIELD_OPTIONS, normalizeStringField, readSettings, isDefaultSettings, changedFields } from "./schema.ts";
 import { buildTokenMap } from "./palettes.ts";
 import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
 import { installStepAutoAccordion } from "./step-accordion.ts";
 import { installWorkspaceSessionAutoExpand } from "./workspace-scroll.ts";
+import { installWorkspaceGroups } from "./workspace-groups.ts";
 import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
 import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
@@ -113,6 +114,7 @@ export function apply(ctx: ClientContext): void {
   let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
   let stepAccordionDispose: ReturnType<typeof installStepAutoAccordion> | null = null;
   let workspaceScrollDispose: ReturnType<typeof installWorkspaceSessionAutoExpand> | null = null;
+  let workspaceGroupsDispose: ReturnType<typeof installWorkspaceGroups> | null = null;
   let directSettingsDispose: Disposer | null = null;
   let hideNewSessionDispose: Disposer | null = null;
   let modelProviderLabelDispose: Disposer | null = null;
@@ -270,6 +272,30 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  const syncWorkspaceGroups = (): void => {
+    if (destroyed) return;
+    if (current.workspaceGroups === true) {
+      document.documentElement.setAttribute(ATTR.workspaceGroups, "on");
+      if (workspaceGroupsDispose === null) {
+        workspaceGroupsDispose = installWorkspaceGroups({
+          getData: () => current.workspaceGroupsData,
+          setData: (next: string) => choose("workspaceGroupsData", next),
+          t,
+          // Re-measure the workspace scroll rail after any grouping change.
+          onLayoutChange: () => workspaceScrollDispose?.refresh(),
+        });
+      } else {
+        workspaceGroupsDispose.refresh();
+      }
+    } else {
+      document.documentElement.removeAttribute(ATTR.workspaceGroups);
+      if (workspaceGroupsDispose !== null) {
+        workspaceGroupsDispose();
+        workspaceGroupsDispose = null;
+      }
+    }
+  };
+
   const syncDirectSettings = (): void => {
     if (destroyed) return;
     if (current.sidebarDirectSettings === true) {
@@ -358,6 +384,7 @@ export function apply(ctx: ClientContext): void {
     syncHoverModels();
     syncStepAutoAccordion();
     syncWorkspaceSessionScroll();
+    syncWorkspaceGroups();
     syncDirectSettings();
     syncHideNewSession();
     syncModelProviderLabel();
@@ -435,7 +462,7 @@ export function apply(ctx: ClientContext): void {
       if (!allowed.includes(value)) return;
     } else if (allowed === "string") {
       if (typeof value !== "string") return;
-      nextValue = normalizeHiddenSidebarPanels(value);
+      nextValue = normalizeStringField(field as SettingsField, value);
     } else if (typeof value !== "boolean") {
       return;
     }
@@ -528,6 +555,10 @@ export function apply(ctx: ClientContext): void {
         stepAccordionDispose();
         stepAccordionDispose = null;
       }
+      if (workspaceGroupsDispose !== null) {
+        workspaceGroupsDispose();
+        workspaceGroupsDispose = null;
+      }
       if (workspaceScrollDispose !== null) {
         workspaceScrollDispose();
         workspaceScrollDispose = null;
@@ -552,6 +583,7 @@ export function apply(ctx: ClientContext): void {
       document.documentElement.removeAttribute(ATTR.reasoningScroll);
       document.documentElement.removeAttribute(ATTR.composerHeight);
       document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
+      document.documentElement.removeAttribute(ATTR.workspaceGroups);
       document.documentElement.removeAttribute(ATTR.hideNewSession);
       faces.clear();
       subagentListeners.clear();

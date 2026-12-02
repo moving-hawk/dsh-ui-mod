@@ -767,6 +767,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     const stepAutoAccordion = useStore((state: StoreState) => state.stepAutoAccordion);
     const showSystemPrompt = useStore((state: StoreState) => state.showSystemPrompt);
     const workspaceSessionScroll = useStore((state: StoreState) => state.workspaceSessionScroll);
+    const workspaceGroups = useStore((state: StoreState) => state.workspaceGroups);
     const sidebarDirectSettings = useStore((state: StoreState) => state.sidebarDirectSettings);
     const hideSidebarNewSession = useStore((state: StoreState) => state.hideSidebarNewSession);
     const hiddenSidebarPanels = useStore((state: StoreState) => state.hiddenSidebarPanels);
@@ -939,6 +940,13 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           labelKey: "workspaceSessionScroll",
           checked: workspaceSessionScroll,
           onChange: (v: boolean) => choose("workspaceSessionScroll", v),
+          disabled,
+        }),
+        h(SwitchRow, {
+          t,
+          labelKey: "workspaceGroups",
+          checked: workspaceGroups,
+          onChange: (v: boolean) => choose("workspaceGroups", v),
           disabled,
         }),
       ),

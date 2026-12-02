@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "Native enhancement suite for the DSH web GUI: eight surfaces, six accents including a colourless neutral mode, official-token depth for input and message bubbles, adjustable reasoning/composer scroll, progressive step accordion, initial system-prompt disclosure, model-provider plus read-only subagent model display, left-sidebar cleanup, and a right-sidebar Settings tab.",
+  "description": "Native enhancement suite for the DSH web GUI: eight surfaces, six accents including a colourless neutral mode, official-token depth for input and message bubbles, adjustable reasoning/composer scroll, progressive step accordion, initial system-prompt disclosure, model-provider plus read-only subagent model display, left-sidebar cleanup, left-sidebar workspace grouping with one-click collapse, and a right-sidebar Settings tab.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

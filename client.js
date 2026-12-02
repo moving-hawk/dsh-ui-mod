@@ -1,7 +1,7 @@
 /**
  * Client half of `dsh-ui-mod` — GENERATED FILE, do not edit.
  *
- * Source: src/{schema,palettes,styles,hover-models,step-accordion,workspace-scroll,sidebar-cleanup,ui,sidebar-panels,system-prompt,client-main}.ts
+ * Source: src/{schema,palettes,styles,hover-models,step-accordion,workspace-scroll,workspace-groups,sidebar-cleanup,ui,sidebar-panels,system-prompt,client-main}.ts
  *         locale/{zh,en}.json
  * Build:  npm run build      Check: node tools/build.mjs --check
  *
@@ -141,6 +141,12 @@ window.__ModuleLoader__.load({
           "systemPrompt.copy": "复制",
           "systemPrompt.title": "系统提示词",
           "title": "UI 修改",
+          "workspaceGroups": "工作区分组",
+          "workspaceGroups.desc": "按分组把左侧栏工作目录折叠收纳，标题行可一键折叠整组；分组通过工作区行悬停出现的按钮「归入分组」维护。",
+          "workspaceGroups.off": "关",
+          "workspaceGroups.on": "开",
+          "workspaceGroupsData": "工作区分组数据",
+          "workspaceGroupsData.desc": "分组的持久化结构（JSON），由左侧栏的分组操作自动维护，无需手动编辑。",
           "workspaceSessionScroll": "工作目录会话滚轴",
           "workspaceSessionScroll.desc": "展开工作目录下全部会话，超过 8 条时在左侧显示滚轴，替代官方超过 5 条后的折叠隐藏",
           "workspaceSessionScroll.off": "关",
@@ -259,6 +265,12 @@ window.__ModuleLoader__.load({
           "systemPrompt.copy": "Copy",
           "systemPrompt.title": "System prompt",
           "title": "UI Mod",
+          "workspaceGroups": "Workspace groups",
+          "workspaceGroups.desc": "Collapse left-sidebar workspaces into named groups with a one-click group toggle; assign a workspace from the hover button on its row.",
+          "workspaceGroups.off": "Off",
+          "workspaceGroups.on": "On",
+          "workspaceGroupsData": "Workspace group data",
+          "workspaceGroupsData.desc": "Persisted group structure (JSON), maintained automatically by the sidebar group actions; no manual editing needed.",
           "workspaceSessionScroll": "Workspace session scrollbar",
           "workspaceSessionScroll.desc": "Show all sessions under each workspace and add a left-side scrollbar past eight instead of collapsing past five",
           "workspaceSessionScroll.off": "Off",
@@ -277,7 +289,7 @@ window.__ModuleLoader__.load({
     const LEADING_IDS = ["compact", "normal", "loose"];
     const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
     const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-    /** The single source of truth for the plugin's fifteen settings. */
+    /** The single source of truth for the plugin's seventeen settings. */
     const FIELD_OPTIONS = Object.freeze({
         light: LIGHT_IDS,
         dark: DARK_IDS,
@@ -291,6 +303,8 @@ window.__ModuleLoader__.load({
         stepAutoAccordion: null,
         showSystemPrompt: null,
         workspaceSessionScroll: null,
+        workspaceGroups: null,
+        workspaceGroupsData: "string",
         sidebarDirectSettings: null,
         hideSidebarNewSession: null,
         hiddenSidebarPanels: "string",
@@ -308,6 +322,8 @@ window.__ModuleLoader__.load({
         stepAutoAccordion: true,
         showSystemPrompt: true,
         workspaceSessionScroll: true,
+        workspaceGroups: true,
+        workspaceGroupsData: "",
         sidebarDirectSettings: true,
         hideSidebarNewSession: true,
         hiddenSidebarPanels: "",
@@ -354,6 +370,68 @@ window.__ModuleLoader__.load({
         }
         return result.join(",");
     }
+    /**
+     * Normalize the JSON blob that stores left-sidebar workspace groups.
+     *
+     * Accepts only `Array<{ id: string; name: string; workspaces: string[] }>`:
+     * unknown shapes, empty input and malformed JSON all collapse to `""` (the
+     * documented default). Group ids are unique, a workspace key may belong to at
+     * most one group, and a group that ends up empty is dropped. The serialized
+     * form is stable (fixed key order) so repeated normalization is idempotent.
+     */
+    function normalizeWorkspaceGroupsData(raw) {
+        if (typeof raw !== "string")
+            return "";
+        const text = raw.trim();
+        if (text === "")
+            return "";
+        let parsed;
+        try {
+            parsed = JSON.parse(text);
+        }
+        catch {
+            return "";
+        }
+        if (!Array.isArray(parsed))
+            return "";
+        const seenIds = new Set();
+        const seenWorkspaces = new Set();
+        const groups = [];
+        for (const item of parsed) {
+            if (item === null || typeof item !== "object" || Array.isArray(item))
+                continue;
+            const record = item;
+            const id = typeof record.id === "string" ? record.id.trim() : "";
+            if (id === "" || /\s/.test(id) || seenIds.has(id))
+                continue;
+            const name = typeof record.name === "string" ? record.name.trim() : "";
+            const workspaces = [];
+            if (Array.isArray(record.workspaces)) {
+                for (const entry of record.workspaces) {
+                    const key = typeof entry === "string" ? entry.trim() : "";
+                    if (key === "" || /\s/.test(key) || seenWorkspaces.has(key))
+                        continue;
+                    seenWorkspaces.add(key);
+                    workspaces.push(key);
+                }
+            }
+            if (workspaces.length === 0)
+                continue;
+            seenIds.add(id);
+            groups.push({ id, name: name === "" ? id : name, workspaces });
+        }
+        return groups.length === 0 ? "" : JSON.stringify(groups);
+    }
+    /**
+     * Normalize any free-form settings field owned by the Client.
+     *
+     * The schema only says "string"; each field still has its own canonical shape,
+     * so `readField` and the Client's write path share this single dispatch instead
+     * of applying the comma-list normalization to the JSON-backed field.
+     */
+    function normalizeStringField(field, raw) {
+        return field === "workspaceGroupsData" ? normalizeWorkspaceGroupsData(raw) : normalizeHiddenSidebarPanels(raw);
+    }
     /** Read one field from a config snapshot, falling back to its default. */
     function readField(raw, field) {
         const source = raw !== null && typeof raw === "object" ? raw[field] : undefined;
@@ -363,7 +441,7 @@ window.__ModuleLoader__.load({
             return (typeof value === "boolean" ? value : DEFAULTS[field]);
         }
         if (allowed === "string") {
-            return (typeof value === "string" ? normalizeHiddenSidebarPanels(value) : DEFAULTS[field]);
+            return (typeof value === "string" ? normalizeStringField(field, value) : DEFAULTS[field]);
         }
         return (allowed.includes(value) ? value : DEFAULTS[field]);
     }
@@ -382,6 +460,8 @@ window.__ModuleLoader__.load({
             stepAutoAccordion: readField(raw, "stepAutoAccordion"),
             showSystemPrompt: readField(raw, "showSystemPrompt"),
             workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
+            workspaceGroups: readField(raw, "workspaceGroups"),
+            workspaceGroupsData: readField(raw, "workspaceGroupsData"),
             sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
             hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
             hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
@@ -1013,6 +1093,7 @@ window.__ModuleLoader__.load({
         reasoningScroll: "data-rs-reasoning-scroll",
         composerHeight: "data-rs-composer-height",
         workspaceSessionScroll: "data-rs-ws-scroll",
+        workspaceGroups: "data-rs-workspace-groups",
         hideNewSession: "data-rs-hide-new-session",
         hiddenPanel: "data-rs-hidden-panel",
     });
@@ -1078,6 +1159,22 @@ window.__ModuleLoader__.load({
         navBtnOn: "rs-sb-navBtnOn",
         body: "rs-sb-body",
         empty: "rs-sb-empty",
+    });
+    /** Class names for the left-sidebar workspace group controller. */
+    const WG_CLASS = Object.freeze({
+        header: "rs-wsg-header",
+        arrow: "rs-wsg-arrow",
+        name: "rs-wsg-name",
+        count: "rs-wsg-count",
+        actions: "rs-wsg-actions",
+        iconBtn: "rs-wsg-iconBtn",
+        assign: "rs-wsg-assign",
+        popover: "rs-wsg-popover",
+        popoverHead: "rs-wsg-popoverHead",
+        item: "rs-wsg-item",
+        itemOn: "rs-wsg-itemOn",
+        primary: "rs-wsg-primary",
+        input: "rs-wsg-input",
     });
     /** Class names for the initial System prompt disclosure row. */
     const SP_CLASS = Object.freeze({
@@ -1239,6 +1336,169 @@ window.__ModuleLoader__.load({
         ].join("\n")));
         // ── Left-sidebar cleanup ──────────────────────────────────────────────────
         blocks.push(rule(`html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`, "  display: none !important;"), rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"));
+        // ── Workspace groups (left sidebar) ───────────────────────────────────────
+        // Grouping is purely visual: the controller only sets `data-rs-wsg-*`
+        // markers and inline `order`, so this stylesheet owns the whole look. The
+        // tree becomes a flex column so `order` can reorder the official group
+        // sections without wrapping or reparenting a single React node.
+        const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
+        const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
+        const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
+        // Any workspace row inside the tree; the controller only mounts the button on
+        // top-level rows, so nested child workspaces simply never match.
+        const wsgRow = `${wsgTree} [data-row-key^="workspace:"]`;
+        blocks.push(rule(wsgTree, [
+            "  display: flex;",
+            "  flex-direction: column;",
+            "  min-width: 0;",
+        ].join("\n")), rule(wsgHeader, [
+            "  display: flex;",
+            "  align-items: center;",
+            "  gap: 6px;",
+            "  box-sizing: border-box;",
+            "  min-height: 28px;",
+            "  padding: 0 8px 0 calc(var(--dsh-sidebar-row-padding, 8px) + var(--dsh-workspace-indent, 0px));",
+            "  border-radius: var(--dsw-radius-md);",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font-size: 12px;",
+            "  line-height: 18px;",
+            "  font-weight: 600;",
+            "  cursor: pointer;",
+            "  user-select: none;",
+            "  background: transparent;",
+            "  transition: color .15s, background-color .15s;",
+        ].join("\n")), rule(`${wsgHeader}:hover`, [
+            "  color: var(--dsw-alias-label-secondary);",
+            "  background: var(--dsw-alias-interactive-bg-hover);",
+        ].join("\n")), rule(`${wsgHeader}:focus-visible`, [
+            "  outline: 2px solid var(--dsw-alias-state-business-primary);",
+            "  outline-offset: -2px;",
+        ].join("\n")), rule(`${wsgHeader} > .${WG_CLASS.arrow}`, [
+            "  flex: none;",
+            "  width: 0;",
+            "  height: 0;",
+            "  border-top: 4px solid transparent;",
+            "  border-bottom: 4px solid transparent;",
+            "  border-left: 5px solid currentColor;",
+            "  transform: rotate(90deg);",
+            "  transition: transform .15s;",
+        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
+            "  flex: 0 1 auto;",
+            "  min-width: 0;",
+            "  overflow: hidden;",
+            "  text-overflow: ellipsis;",
+            "  white-space: nowrap;",
+        ].join("\n")), rule(`${wsgHeader} > .${WG_CLASS.count}`, [
+            "  flex: none;",
+            "  min-width: 16px;",
+            "  padding: 0 5px;",
+            "  border-radius: 999px;",
+            "  background: var(--dsw-alias-bg-module-platform);",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font-size: 11px;",
+            "  line-height: 16px;",
+            "  text-align: center;",
+            "  font-variant-numeric: tabular-nums;",
+        ].join("\n")), rule(`${wsgHeader} > .${WG_CLASS.actions}`, [
+            "  display: none;",
+            "  flex: none;",
+            "  align-items: center;",
+            "  gap: 2px;",
+            "  margin-inline-start: auto;",
+        ].join("\n")), rule(`${wsgHeader}:hover > .${WG_CLASS.actions},\n${wsgHeader}:focus-within > .${WG_CLASS.actions}`, "  display: inline-flex;"), rule(`${wsgHeader} .${WG_CLASS.iconBtn}`, [
+            "  appearance: none;",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  width: 18px;",
+            "  height: 18px;",
+            "  padding: 0;",
+            "  border: 0;",
+            "  border-radius: var(--dsw-radius-xs);",
+            "  background: transparent;",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font: inherit;",
+            "  font-size: 12px;",
+            "  line-height: 1;",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:hover`, [
+            "  color: var(--dsw-alias-label-primary);",
+            "  background: var(--dsw-alias-bg-module-platform);",
+        ].join("\n")), 
+        // The assign affordance stays invisible until the workspace row is hovered
+        // or focused, matching the official row actions instead of adding chrome.
+        rule(`${wsgRow} > .${WG_CLASS.assign}`, [
+            "  display: none;",
+            "  flex: none;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  width: 18px;",
+            "  height: 18px;",
+            "  padding: 0;",
+            "  border: 0;",
+            "  border-radius: var(--dsw-radius-xs);",
+            "  background: transparent;",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font: inherit;",
+            "  font-size: 12px;",
+            "  line-height: 1;",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`${wsgRow}:hover > .${WG_CLASS.assign},\n${wsgRow}:focus-within > .${WG_CLASS.assign}`, "  display: inline-flex;"), rule(`${wsgRow} > .${WG_CLASS.assign}:hover`, [
+            "  color: var(--dsw-alias-label-primary);",
+            "  background: var(--dsw-alias-bg-module-platform);",
+        ].join("\n")), rule(`${wsgScope} [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"), rule(`${wsgScope} [data-rs-wsg-popover="true"]`, [
+            "  position: fixed;",
+            "  z-index: 2147483000;",
+            "  box-sizing: border-box;",
+            "  display: flex;",
+            "  flex-direction: column;",
+            "  gap: 2px;",
+            "  min-width: 200px;",
+            "  max-width: 280px;",
+            "  padding: 6px;",
+            "  border: .5px solid var(--dsw-alias-border-l2);",
+            "  border-radius: var(--dsw-radius-md);",
+            "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+            "  box-shadow: 0 8px 24px color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);",
+            "  font-family: var(--dsw-font-family);",
+            "  font-size: 12px;",
+            "  line-height: 18px;",
+            "  color: var(--dsw-alias-label-primary);",
+        ].join("\n")), rule(`.${WG_CLASS.popoverHead}`, [
+            "  padding: 4px 8px;",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  font-size: 11px;",
+            "  overflow: hidden;",
+            "  text-overflow: ellipsis;",
+            "  white-space: nowrap;",
+        ].join("\n")), rule(`.${WG_CLASS.item}`, [
+            "  appearance: none;",
+            "  padding: 5px 8px;",
+            "  border: 0;",
+            "  border-radius: var(--dsw-radius-xs);",
+            "  background: transparent;",
+            "  color: var(--dsw-alias-label-primary);",
+            "  font: inherit;",
+            "  font-size: 12px;",
+            "  line-height: 18px;",
+            "  text-align: start;",
+            "  white-space: nowrap;",
+            "  overflow: hidden;",
+            "  text-overflow: ellipsis;",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`.${WG_CLASS.item}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);"), rule(`.${WG_CLASS.itemOn}`, "  color: var(--dsw-alias-state-business-primary);"), rule(`.${WG_CLASS.primary}`, "  font-weight: 600;"), rule(`.${WG_CLASS.input}`, [
+            "  box-sizing: border-box;",
+            "  width: 100%;",
+            "  padding: 4px 8px;",
+            "  border: .5px solid var(--dsw-alias-border-l2);",
+            "  border-radius: var(--dsw-radius-xs);",
+            "  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-base));",
+            "  color: var(--dsw-alias-label-primary);",
+            "  font: inherit;",
+            "  font-size: 12px;",
+            "  line-height: 18px;",
+            "  outline: none;",
+        ].join("\n")), rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"));
         return blocks.join("\n\n");
     }
     function buildUiCss() {
@@ -3588,6 +3848,985 @@ window.__ModuleLoader__.load({
         return dispose;
     }
 
+    // ── src/workspace-groups.ts ───────────────────────────────────────────
+
+    /**
+     * Left-sidebar workspace groups.
+     *
+     * The official sidebar renders every workspace as a `.groupSection` div that is
+     * a direct child of one `[role="tree"]` element (flat lists and the search tree
+     * have different shapes and are therefore left alone). This controller groups
+     * those top-level workspace sections **visually** with CSS Flex `order`:
+     *
+     *   - the tree gets `data-rs-wsg-tree="true"` (and `display: flex` in the
+     *     stylesheet), every non-empty group gets a plugin-owned header row
+     *     `[data-rs-wsg-header="<groupId>"]` at `order = i * 2`, and its workspace
+     *     sections get `data-rs-wsg-member="<groupId>"` at `order = i * 2 + 1`;
+     *   - ungrouped workspaces keep their original relative order at
+     *     `order = 10000`, without a header.
+     *
+     * Nothing is wrapped or reparented: the only inserted nodes are the controller's
+     * own header rows, one assign button per workspace row and one floating popover
+     * appended to `document.body`. `dispose()` (or switching the feature off)
+     * removes every node, every `data-rs-wsg-*` attribute and every inline
+     * `style.order`, so the official markup is byte-identical again.
+     */
+    const TREE_SELECTOR = '[role="tree"]';
+    const WORKSPACE_ROW_PREFIX = "workspace:";
+    const TREE_ATTR = "data-rs-wsg-tree";
+    const HEADER_ATTR = "data-rs-wsg-header";
+    const MEMBER_ATTR = "data-rs-wsg-member";
+    const COLLAPSED_ATTR = "data-rs-wsg-collapsed";
+    const ASSIGN_ATTR = "data-rs-wsg-assign-btn";
+    const POPOVER_ATTR = "data-rs-wsg-popover";
+    const ACTION_ATTR = "data-rs-wsg-action";
+    const PICK_ATTR = "data-rs-wsg-pick";
+    const NEW_INPUT_ATTR = "data-rs-wsg-new-input";
+    const RENAME_INPUT_ATTR = "data-rs-wsg-rename-input";
+    const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
+    /** Sorts below every group so ungrouped workspaces stay last, in tree order. */
+    const UNGROUPED_ORDER = 10000;
+    const POPOVER_WIDTH = 220;
+    const POPOVER_HEIGHT = 240;
+    const MAX_TITLE_LENGTH = 48;
+    /** Element children without depending on a live `HTMLCollection`. */
+    function childElements(el) {
+        if (el.children)
+            return Array.from(el.children);
+        return Array.from(el.childNodes ?? []).filter((node) => node.nodeType === 1);
+    }
+    function readRowKey(el) {
+        const value = el.getAttribute?.("data-row-key");
+        return typeof value === "string" ? value : null;
+    }
+    function isInside(node, ancestor) {
+        let cursor = node;
+        while (cursor) {
+            if (cursor === ancestor)
+                return true;
+            cursor = cursor.parentNode;
+        }
+        return false;
+    }
+    function createElement(tag) {
+        return document.createElement(tag);
+    }
+    function clearChildren(el) {
+        for (const child of Array.from(el.childNodes ?? []))
+            el.removeChild(child);
+    }
+    function removeNode(node) {
+        if (!node)
+            return;
+        if (typeof node.remove === "function")
+            node.remove();
+        else
+            node.parentNode?.removeChild(node);
+    }
+    function setOrder(el, order) {
+        const next = String(order);
+        if (el.style && el.style.order === next)
+            return false;
+        if (el.style)
+            el.style.order = next;
+        return true;
+    }
+    function clearOrder(el) {
+        if (!el.style)
+            return;
+        if (typeof el.style.removeProperty === "function")
+            el.style.removeProperty("order");
+        else
+            delete el.style.order;
+    }
+    /** Walk up from `node` (inclusive) and return the first element carrying `attr`. */
+    function closestAttr(node, attr) {
+        let cursor = node;
+        while (cursor) {
+            if (cursor.nodeType === 1) {
+                const el = cursor;
+                if (el.hasAttribute?.(attr))
+                    return el;
+            }
+            cursor = cursor.parentNode;
+        }
+        return null;
+    }
+    function readCollapsed() {
+        try {
+            if (typeof localStorage === "undefined")
+                return new Set();
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (typeof raw !== "string" || raw === "")
+                return new Set();
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed))
+                return new Set();
+            const ids = new Set();
+            for (const entry of parsed) {
+                if (typeof entry === "string" && entry !== "")
+                    ids.add(entry);
+            }
+            return ids;
+        }
+        catch {
+            return new Set();
+        }
+    }
+    function writeCollapsed(ids) {
+        try {
+            if (typeof localStorage === "undefined")
+                return;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(ids)));
+        }
+        catch {
+            // Storage may be unavailable (private mode, quota); grouping still works.
+        }
+    }
+    function isTextInput(target) {
+        const tag = target.tagName;
+        return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable === true;
+    }
+    function readGroups(getData) {
+        const normalized = normalizeWorkspaceGroupsData(getData());
+        if (normalized === "")
+            return [];
+        try {
+            const parsed = JSON.parse(normalized);
+            if (!Array.isArray(parsed))
+                return [];
+            const groups = [];
+            for (const item of parsed) {
+                if (item === null || typeof item !== "object")
+                    continue;
+                const record = item;
+                if (typeof record.id !== "string" || typeof record.name !== "string" || !Array.isArray(record.workspaces)) {
+                    continue;
+                }
+                const workspaces = record.workspaces.filter((key) => typeof key === "string");
+                groups.push({ id: record.id, name: record.name, workspaces });
+            }
+            return groups;
+        }
+        catch {
+            return [];
+        }
+    }
+    function serializeGroups(groups) {
+        return groups.length === 0 ? "" : JSON.stringify(groups);
+    }
+    /**
+     * Observe `[role="tree"]` containers, apply the Flex-`order` grouping, and mount
+     * the assign button, the group headers and the single floating popover.
+     */
+    function installWorkspaceGroups(options) {
+        if (typeof document === "undefined" ||
+            typeof MutationObserver === "undefined" ||
+            !document.body ||
+            typeof document.body.querySelectorAll !== "function" ||
+            typeof document.body.addEventListener !== "function") {
+            return Object.assign(() => { }, { refresh: () => { } });
+        }
+        const body = document.body;
+        let disposed = false;
+        let scheduled = false;
+        let collapsed = readCollapsed();
+        let layoutChanged = false;
+        const headersByTree = new Map();
+        const headerContentKey = new WeakMap();
+        const assignByRow = new Map();
+        const segmentEls = new Set();
+        const orderEls = new Set();
+        const treeEls = new Set();
+        let popover = null;
+        let popoverKey = null;
+        let popoverMode = "list";
+        let popoverTitle = "";
+        let popoverInput = null;
+        let renameInput = null;
+        let renamingId = null;
+        const label = (key) => {
+            const text = options.t(key);
+            return typeof text === "string" && text !== "" ? text : key;
+        };
+        // ── Data mutations ────────────────────────────────────────────────────────
+        const commitGroups = (next) => {
+            layoutChanged = true;
+            options.setData(serializeGroups(next));
+            syncAll();
+        };
+        const assignWorkspace = (groupId, workspaceKey) => {
+            const groups = readGroups(options.getData);
+            const next = [];
+            for (const group of groups) {
+                if (group.id === groupId) {
+                    if (!group.workspaces.includes(workspaceKey)) {
+                        next.push({ id: group.id, name: group.name, workspaces: [...group.workspaces, workspaceKey] });
+                    }
+                    else {
+                        next.push(group);
+                    }
+                    continue;
+                }
+                const remains = group.workspaces.filter((key) => key !== workspaceKey);
+                if (remains.length > 0)
+                    next.push({ id: group.id, name: group.name, workspaces: remains });
+            }
+            commitGroups(next);
+        };
+        const unassignWorkspace = (workspaceKey) => {
+            const groups = readGroups(options.getData);
+            const next = [];
+            for (const group of groups) {
+                const remains = group.workspaces.filter((key) => key !== workspaceKey);
+                if (remains.length === 0)
+                    continue;
+                next.push({ id: group.id, name: group.name, workspaces: remains });
+            }
+            commitGroups(next);
+        };
+        const createGroup = (name, workspaceKey) => {
+            const groups = readGroups(options.getData);
+            const base = `g${Date.now().toString(36)}`;
+            let id = base;
+            let counter = 1;
+            while (groups.some((group) => group.id === id)) {
+                id = `${base}-${counter}`;
+                counter += 1;
+            }
+            const trimmed = name.trim();
+            const next = [
+                ...groups.map((group) => ({
+                    id: group.id,
+                    name: group.name,
+                    workspaces: group.workspaces.filter((key) => key !== workspaceKey),
+                })),
+                { id, name: trimmed === "" ? label("workspaceGroups.untitled") : trimmed, workspaces: [workspaceKey] },
+            ].filter((group) => group.workspaces.length > 0);
+            commitGroups(next);
+        };
+        const renameGroup = (groupId, name) => {
+            const trimmed = name.trim();
+            if (trimmed === "")
+                return;
+            const groups = readGroups(options.getData);
+            commitGroups(groups.map((group) => (group.id === groupId ? { ...group, name: trimmed } : group)));
+        };
+        const removeGroup = (groupId) => {
+            const groups = readGroups(options.getData);
+            commitGroups(groups.filter((group) => group.id !== groupId));
+        };
+        const toggleGroup = (groupId) => {
+            const next = new Set(collapsed);
+            if (next.has(groupId))
+                next.delete(groupId);
+            else
+                next.add(groupId);
+            collapsed = next;
+            writeCollapsed(next);
+            layoutChanged = true;
+            syncAll();
+        };
+        // ── Tree discovery ────────────────────────────────────────────────────────
+        /** Find the top-level workspace row of a tree segment, skipping nested groups. */
+        const findWorkspaceRow = (segment) => {
+            const own = readRowKey(segment);
+            if (own !== null && own.startsWith(WORKSPACE_ROW_PREFIX))
+                return segment;
+            const queue = [segment];
+            while (queue.length > 0) {
+                const current = queue.shift();
+                if (!current)
+                    break;
+                for (const child of childElements(current)) {
+                    if (child.getAttribute?.("role") === "group")
+                        continue;
+                    if (child.hasAttribute?.(HEADER_ATTR))
+                        continue;
+                    const key = readRowKey(child);
+                    if (key === null) {
+                        queue.push(child);
+                        continue;
+                    }
+                    if (key.startsWith(WORKSPACE_ROW_PREFIX))
+                        return child;
+                }
+            }
+            return null;
+        };
+        const collectSegments = (tree) => {
+            const segments = [];
+            for (const child of childElements(tree)) {
+                if (child.hasAttribute?.(HEADER_ATTR))
+                    continue;
+                const el = child;
+                const row = findWorkspaceRow(el);
+                if (!row)
+                    continue;
+                const key = readRowKey(row)?.slice(WORKSPACE_ROW_PREFIX.length) ?? "";
+                if (key === "")
+                    continue;
+                segments.push({ el, key, row });
+            }
+            return segments;
+        };
+        // ── Assign buttons ────────────────────────────────────────────────────────
+        const ensureAssignButton = (row) => {
+            const existing = assignByRow.get(row);
+            if (existing && existing.parentNode === row)
+                return;
+            if (existing)
+                removeNode(existing);
+            const button = createElement("button");
+            button.setAttribute("type", "button");
+            button.setAttribute(ASSIGN_ATTR, readRowKey(row)?.slice(WORKSPACE_ROW_PREFIX.length) ?? "");
+            button.setAttribute("aria-label", label("workspaceGroups.assign"));
+            button.setAttribute("title", label("workspaceGroups.assign"));
+            button.className = WG_CLASS.assign;
+            button.textContent = "+";
+            row.appendChild(button);
+            assignByRow.set(row, button);
+            layoutChanged = true;
+        };
+        // ── Headers ───────────────────────────────────────────────────────────────
+        const renderHeader = (header, group, count, isCollapsed) => {
+            const renaming = renamingId === group.id;
+            // While renaming, keep the live input (value, selection, focus) untouched.
+            if (renaming && renameInput && renameInput.parentNode === header)
+                return renameInput;
+            const contentKey = `${group.name}|${count}|${isCollapsed ? 1 : 0}|${renaming ? 1 : 0}`;
+            if (headerContentKey.get(header) === contentKey)
+                return null;
+            headerContentKey.set(header, contentKey);
+            header.setAttribute("role", "button");
+            header.setAttribute("tabindex", "0");
+            header.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+            header.setAttribute("aria-label", group.name);
+            if (isCollapsed)
+                header.setAttribute(COLLAPSED_ATTR, "true");
+            else
+                header.removeAttribute(COLLAPSED_ATTR);
+            clearChildren(header);
+            const arrow = createElement("span");
+            arrow.className = WG_CLASS.arrow;
+            arrow.setAttribute("aria-hidden", "true");
+            header.appendChild(arrow);
+            if (renaming) {
+                const input = createElement("input");
+                input.setAttribute(RENAME_INPUT_ATTR, "true");
+                input.setAttribute("type", "text");
+                input.setAttribute("value", group.name);
+                input.value = group.name;
+                input.className = WG_CLASS.input;
+                header.appendChild(input);
+                const cancel = createElement("button");
+                cancel.setAttribute("type", "button");
+                cancel.setAttribute(ACTION_ATTR, "rename-cancel");
+                cancel.className = WG_CLASS.iconBtn;
+                cancel.setAttribute("aria-label", label("workspaceGroups.cancel"));
+                cancel.textContent = "×";
+                header.appendChild(cancel);
+                renameInput = input;
+                return input;
+            }
+            const name = createElement("span");
+            name.className = WG_CLASS.name;
+            name.textContent = group.name;
+            header.appendChild(name);
+            const badge = createElement("span");
+            badge.className = WG_CLASS.count;
+            badge.setAttribute("data-rs-wsg-count", "true");
+            badge.textContent = String(count);
+            header.appendChild(badge);
+            const actions = createElement("span");
+            actions.className = WG_CLASS.actions;
+            const rename = createElement("button");
+            rename.setAttribute("type", "button");
+            rename.setAttribute(ACTION_ATTR, "rename");
+            rename.className = WG_CLASS.iconBtn;
+            rename.setAttribute("aria-label", label("workspaceGroups.rename"));
+            rename.setAttribute("title", label("workspaceGroups.rename"));
+            rename.textContent = "✎";
+            const remove = createElement("button");
+            remove.setAttribute("type", "button");
+            remove.setAttribute(ACTION_ATTR, "delete");
+            remove.className = WG_CLASS.iconBtn;
+            remove.setAttribute("aria-label", label("workspaceGroups.delete"));
+            remove.setAttribute("title", label("workspaceGroups.delete"));
+            remove.textContent = "×";
+            actions.appendChild(rename);
+            actions.appendChild(remove);
+            header.appendChild(actions);
+            return null;
+        };
+        const ensureHeader = (tree, groupId) => {
+            let map = headersByTree.get(tree);
+            if (!map) {
+                map = new Map();
+                headersByTree.set(tree, map);
+            }
+            const existing = map.get(groupId);
+            if (existing && existing.parentNode === tree)
+                return existing;
+            if (existing)
+                removeNode(existing);
+            const header = createElement("div");
+            header.setAttribute(HEADER_ATTR, groupId);
+            header.className = WG_CLASS.header;
+            tree.appendChild(header);
+            map.set(groupId, header);
+            layoutChanged = true;
+            return header;
+        };
+        // ── Popover ───────────────────────────────────────────────────────────────
+        const closePopover = () => {
+            if (popover)
+                removeNode(popover);
+            popover = null;
+            popoverKey = null;
+            popoverMode = "list";
+            popoverInput = null;
+            popoverTitle = "";
+        };
+        const popoverItem = (text, attrs, className) => {
+            const button = createElement("button");
+            button.setAttribute("type", "button");
+            button.className = className;
+            for (const [name, value] of Object.entries(attrs))
+                button.setAttribute(name, value);
+            button.textContent = text;
+            return button;
+        };
+        const renderPopover = () => {
+            if (!popover || popoverKey === null)
+                return;
+            const workspaceKey = popoverKey;
+            clearChildren(popover);
+            popoverInput = null;
+            const head = createElement("div");
+            head.className = WG_CLASS.popoverHead;
+            head.textContent = popoverTitle === "" ? workspaceKey : popoverTitle;
+            popover.appendChild(head);
+            if (popoverMode === "create") {
+                const input = createElement("input");
+                input.setAttribute(NEW_INPUT_ATTR, "true");
+                input.setAttribute("type", "text");
+                input.setAttribute("placeholder", label("workspaceGroups.newPlaceholder"));
+                input.className = WG_CLASS.input;
+                popover.appendChild(input);
+                popoverInput = input;
+                popover.appendChild(popoverItem(label("workspaceGroups.create"), { [ACTION_ATTR]: "create" }, `${WG_CLASS.item} ${WG_CLASS.primary}`));
+                popover.appendChild(popoverItem(label("workspaceGroups.cancel"), { [ACTION_ATTR]: "cancel" }, WG_CLASS.item));
+                return;
+            }
+            const groups = readGroups(options.getData);
+            const current = groups.find((group) => group.workspaces.includes(workspaceKey));
+            for (const group of groups) {
+                const picked = current?.id === group.id;
+                popover.appendChild(popoverItem(`${picked ? "✓ " : ""}${group.name}`, { [ACTION_ATTR]: "assign", [PICK_ATTR]: group.id }, picked ? `${WG_CLASS.item} ${WG_CLASS.itemOn}` : WG_CLASS.item));
+            }
+            if (current) {
+                popover.appendChild(popoverItem(label("workspaceGroups.remove"), { [ACTION_ATTR]: "remove" }, WG_CLASS.item));
+            }
+            popover.appendChild(popoverItem(label("workspaceGroups.new"), { [ACTION_ATTR]: "new" }, WG_CLASS.item));
+        };
+        const openPopover = (workspaceKey, event) => {
+            closePopover();
+            const point = event;
+            const x = typeof point.clientX === "number" ? point.clientX : 0;
+            const y = typeof point.clientY === "number" ? point.clientY : 0;
+            popover = createElement("div");
+            popover.setAttribute(POPOVER_ATTR, "true");
+            popover.setAttribute("role", "menu");
+            popover.className = WG_CLASS.popover;
+            popover.style.position = "fixed";
+            const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
+            const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
+            const left = viewportWidth > 0 ? Math.max(4, Math.min(x, viewportWidth - POPOVER_WIDTH - 8)) : x;
+            const top = viewportHeight > 0 ? Math.max(4, Math.min(y + 18, viewportHeight - POPOVER_HEIGHT)) : y + 18;
+            popover.style.left = `${left}px`;
+            popover.style.top = `${top}px`;
+            popoverTitle = "";
+            const row = findRowByKey(workspaceKey);
+            if (row) {
+                const title = (row.textContent ?? "").trim();
+                if (title !== "")
+                    popoverTitle = title.slice(0, MAX_TITLE_LENGTH);
+            }
+            popoverKey = workspaceKey;
+            popoverMode = "list";
+            renderPopover();
+            body.appendChild(popover);
+        };
+        const findRowByKey = (workspaceKey) => {
+            const key = `${WORKSPACE_ROW_PREFIX}${workspaceKey}`;
+            for (const row of assignByRow.keys()) {
+                if (readRowKey(row) === key)
+                    return row;
+            }
+            return null;
+        };
+        const startCreateMode = () => {
+            if (!popover)
+                return;
+            popoverMode = "create";
+            renderPopover();
+            const input = popoverInput;
+            if (input && typeof input.focus === "function") {
+                input.focus();
+                input.select?.();
+            }
+        };
+        const startRename = (groupId) => {
+            renameInput = null;
+            renamingId = groupId;
+            for (const map of headersByTree.values()) {
+                const header = map.get(groupId);
+                if (!header)
+                    continue;
+                const group = readGroups(options.getData).find((item) => item.id === groupId);
+                if (!group)
+                    continue;
+                const input = renderHeader(header, group, group.workspaces.length, collapsed.has(groupId));
+                if (input && typeof input.focus === "function") {
+                    input.focus();
+                    input.select?.();
+                }
+                break;
+            }
+        };
+        const commitRename = (groupId) => {
+            const input = renameInput;
+            renamingId = null;
+            renameInput = null;
+            if (!input)
+                return;
+            const value = typeof input.value === "string" ? input.value : (input.textContent ?? "");
+            renameGroup(groupId, value);
+            syncAll();
+        };
+        const cancelRename = () => {
+            renamingId = null;
+            renameInput = null;
+            syncAll();
+        };
+        const handlePopoverAction = (target) => {
+            if (popoverKey === null)
+                return;
+            const workspaceKey = popoverKey;
+            const action = target.getAttribute(ACTION_ATTR);
+            if (action === "assign") {
+                const groupId = target.getAttribute(PICK_ATTR);
+                if (groupId)
+                    assignWorkspace(groupId, workspaceKey);
+                closePopover();
+                return;
+            }
+            if (action === "remove") {
+                unassignWorkspace(workspaceKey);
+                closePopover();
+                return;
+            }
+            if (action === "new") {
+                startCreateMode();
+                return;
+            }
+            if (action === "cancel") {
+                popoverMode = "list";
+                renderPopover();
+                return;
+            }
+            if (action === "create") {
+                const input = popoverInput;
+                const value = input && typeof input.value === "string" ? input.value : "";
+                createGroup(value, workspaceKey);
+                closePopover();
+            }
+        };
+        const handleHeaderClick = (header, target) => {
+            const groupId = header.getAttribute(HEADER_ATTR);
+            if (!groupId)
+                return;
+            const actionHolder = closestAttr(target, ACTION_ATTR);
+            const action = actionHolder?.getAttribute(ACTION_ATTR) ?? null;
+            if (action === "rename") {
+                startRename(groupId);
+                return;
+            }
+            if (action === "delete") {
+                removeGroup(groupId);
+                return;
+            }
+            if (action === "rename-cancel") {
+                cancelRename();
+                return;
+            }
+            toggleGroup(groupId);
+        };
+        // ── Event handling ────────────────────────────────────────────────────────
+        const onClick = (event) => {
+            if (disposed)
+                return;
+            const target = event.target;
+            if (!target || target.nodeType !== 1) {
+                closePopover();
+                return;
+            }
+            const element = target;
+            if (popover && isInside(element, popover)) {
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                const actionHolder = closestAttr(element, ACTION_ATTR);
+                if (actionHolder)
+                    handlePopoverAction(actionHolder);
+                return;
+            }
+            const assign = closestAttr(element, ASSIGN_ATTR);
+            if (assign) {
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                const workspaceKey = assign.getAttribute(ASSIGN_ATTR) ?? "";
+                if (workspaceKey !== "")
+                    openPopover(workspaceKey, event);
+                return;
+            }
+            const header = closestAttr(element, HEADER_ATTR);
+            if (header) {
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                closePopover();
+                handleHeaderClick(header, element);
+                return;
+            }
+            closePopover();
+        };
+        const onKeyDown = (event) => {
+            if (disposed)
+                return;
+            const key = event.key;
+            const target = event.target;
+            if (key === "Escape") {
+                if (popover) {
+                    event.preventDefault?.();
+                    event.stopPropagation?.();
+                    closePopover();
+                    return;
+                }
+                if (renamingId !== null) {
+                    event.preventDefault?.();
+                    event.stopPropagation?.();
+                    cancelRename();
+                }
+                return;
+            }
+            if (!target || target.nodeType !== 1)
+                return;
+            if (key === "Enter") {
+                if (popover && popoverMode === "create") {
+                    event.preventDefault?.();
+                    event.stopPropagation?.();
+                    const input = popoverInput;
+                    const value = input && typeof input.value === "string" ? input.value : "";
+                    if (popoverKey !== null)
+                        createGroup(value, popoverKey);
+                    closePopover();
+                    return;
+                }
+                if (renamingId !== null && renameInput && isInside(target, renameInput)) {
+                    event.preventDefault?.();
+                    event.stopPropagation?.();
+                    commitRename(renamingId);
+                    return;
+                }
+            }
+            const element = target;
+            if (isTextInput(element) || renamingId !== null)
+                return;
+            if (key !== "Enter" && key !== " ")
+                return;
+            const header = closestAttr(element, HEADER_ATTR);
+            if (!header || closestAttr(element, ACTION_ATTR))
+                return;
+            event.preventDefault?.();
+            event.stopPropagation?.();
+            const groupId = header.getAttribute(HEADER_ATTR);
+            if (groupId)
+                toggleGroup(groupId);
+        };
+        const onRenameBlur = () => {
+            if (renamingId === null)
+                return;
+            // Commit on blur so a click elsewhere never leaves the header half-edited.
+            commitRename(renamingId);
+        };
+        const attachRenameBlur = (input) => {
+            if (!input)
+                return;
+            input.addEventListener("blur", onRenameBlur);
+        };
+        // ── Applying the grouping ─────────────────────────────────────────────────
+        const applyTree = (tree, segments, groups) => {
+            treeEls.add(tree);
+            if (tree.getAttribute(TREE_ATTR) !== "true") {
+                tree.setAttribute(TREE_ATTR, "true");
+                layoutChanged = true;
+            }
+            const segmentByKey = new Map();
+            for (const segment of segments) {
+                if (!segmentByKey.has(segment.key))
+                    segmentByKey.set(segment.key, segment);
+            }
+            const claimed = new Set();
+            const active = [];
+            for (const group of groups) {
+                const members = [];
+                for (const key of group.workspaces) {
+                    const segment = segmentByKey.get(key);
+                    if (!segment || claimed.has(segment))
+                        continue;
+                    claimed.add(segment);
+                    members.push(segment);
+                }
+                if (members.length > 0)
+                    active.push({ group, members });
+            }
+            const liveGroupIds = new Set();
+            for (let index = 0; index < active.length; index += 1) {
+                const entry = active[index];
+                if (!entry)
+                    continue;
+                const { group, members } = entry;
+                liveGroupIds.add(group.id);
+                const isCollapsed = collapsed.has(group.id);
+                const header = ensureHeader(tree, group.id);
+                if (setOrder(header, index * 2))
+                    layoutChanged = true;
+                for (const member of members) {
+                    segmentEls.add(member.el);
+                    if (member.el.getAttribute(MEMBER_ATTR) !== group.id) {
+                        member.el.setAttribute(MEMBER_ATTR, group.id);
+                        layoutChanged = true;
+                    }
+                    if (isCollapsed) {
+                        if (member.el.getAttribute(COLLAPSED_ATTR) !== "true") {
+                            member.el.setAttribute(COLLAPSED_ATTR, "true");
+                            layoutChanged = true;
+                        }
+                    }
+                    else if (member.el.hasAttribute(COLLAPSED_ATTR)) {
+                        member.el.removeAttribute(COLLAPSED_ATTR);
+                        layoutChanged = true;
+                    }
+                    if (setOrder(member.el, index * 2 + 1))
+                        layoutChanged = true;
+                    orderEls.add(member.el);
+                    ensureAssignButton(member.row);
+                }
+                const input = renderHeader(header, group, members.length, isCollapsed);
+                attachRenameBlur(input);
+            }
+            const map = headersByTree.get(tree);
+            if (map) {
+                for (const [groupId, header] of Array.from(map.entries())) {
+                    if (liveGroupIds.has(groupId))
+                        continue;
+                    removeNode(header);
+                    headerContentKey.delete(header);
+                    map.delete(groupId);
+                    layoutChanged = true;
+                }
+            }
+            for (const segment of segments) {
+                if (!claimed.has(segment)) {
+                    segmentEls.add(segment.el);
+                    if (segment.el.hasAttribute(MEMBER_ATTR)) {
+                        segment.el.removeAttribute(MEMBER_ATTR);
+                        layoutChanged = true;
+                    }
+                    if (segment.el.hasAttribute(COLLAPSED_ATTR)) {
+                        segment.el.removeAttribute(COLLAPSED_ATTR);
+                        layoutChanged = true;
+                    }
+                    // Ungrouped sections keep their original relative order, below every group.
+                    if (setOrder(segment.el, UNGROUPED_ORDER))
+                        layoutChanged = true;
+                    orderEls.add(segment.el);
+                    ensureAssignButton(segment.row);
+                }
+            }
+            for (const child of childElements(tree)) {
+                if (child.hasAttribute?.(HEADER_ATTR))
+                    continue;
+                if (segments.some((segment) => segment.el === child))
+                    continue;
+                // Non-segment children (empty state, drop indicators) stay at the bottom.
+                if (setOrder(child, UNGROUPED_ORDER))
+                    layoutChanged = true;
+                orderEls.add(child);
+            }
+        };
+        const syncAll = () => {
+            if (disposed)
+                return;
+            layoutChanged = false;
+            const trees = typeof document.querySelectorAll === "function"
+                ? Array.from(document.querySelectorAll(TREE_SELECTOR))
+                : [];
+            const groups = readGroups(options.getData);
+            const liveTrees = new Set();
+            for (const tree of trees) {
+                if (!tree || tree.nodeType !== 1)
+                    continue;
+                const segments = collectSegments(tree);
+                if (segments.length === 0) {
+                    teardownTree(tree);
+                    continue;
+                }
+                liveTrees.add(tree);
+                applyTree(tree, segments, groups);
+            }
+            for (const tree of Array.from(headersByTree.keys())) {
+                if (!liveTrees.has(tree))
+                    teardownTree(tree);
+            }
+            for (const tree of Array.from(treeEls)) {
+                if (!liveTrees.has(tree))
+                    teardownTree(tree);
+            }
+            // Drop buttons whose workspace row is gone (React re-rendered or was removed).
+            for (const [row, button] of Array.from(assignByRow.entries())) {
+                let reachable = false;
+                for (const tree of liveTrees) {
+                    if (isInside(row, tree)) {
+                        reachable = true;
+                        break;
+                    }
+                }
+                if (reachable)
+                    continue;
+                removeNode(button);
+                assignByRow.delete(row);
+            }
+            if (popoverKey !== null && !findRowByKey(popoverKey))
+                closePopover();
+            if (layoutChanged)
+                options.onLayoutChange?.();
+        };
+        const teardownTree = (tree) => {
+            const map = headersByTree.get(tree);
+            if (map) {
+                for (const header of map.values()) {
+                    removeNode(header);
+                    headerContentKey.delete(header);
+                }
+                headersByTree.delete(tree);
+            }
+            for (const [row, button] of Array.from(assignByRow.entries())) {
+                if (!isInside(row, tree))
+                    continue;
+                removeNode(button);
+                assignByRow.delete(row);
+            }
+            for (const el of Array.from(segmentEls)) {
+                if (!isInside(el, tree))
+                    continue;
+                el.removeAttribute?.(MEMBER_ATTR);
+                el.removeAttribute?.(COLLAPSED_ATTR);
+                segmentEls.delete(el);
+            }
+            for (const el of Array.from(orderEls)) {
+                if (!isInside(el, tree))
+                    continue;
+                clearOrder(el);
+                orderEls.delete(el);
+            }
+            tree.removeAttribute?.(TREE_ATTR);
+            treeEls.delete(tree);
+        };
+        const scheduleSync = () => {
+            if (disposed || scheduled)
+                return;
+            scheduled = true;
+            queueMicrotask(() => {
+                scheduled = false;
+                if (!disposed)
+                    syncAll();
+            });
+        };
+        const isOwnNode = (node) => {
+            if (node.nodeType !== 1)
+                return false;
+            const el = node;
+            return (el.hasAttribute?.(HEADER_ATTR) ||
+                el.hasAttribute?.(POPOVER_ATTR) ||
+                el.hasAttribute?.(ASSIGN_ATTR) ||
+                el.hasAttribute?.(TREE_ATTR));
+        };
+        const onMutations = (records) => {
+            if (disposed)
+                return;
+            if (!Array.isArray(records) || records.length === 0) {
+                scheduleSync();
+                return;
+            }
+            for (const record of records) {
+                if (record.type !== "childList") {
+                    scheduleSync();
+                    return;
+                }
+                const changed = [...Array.from(record.addedNodes ?? []), ...Array.from(record.removedNodes ?? [])];
+                if (changed.length === 0 || changed.some((node) => !isOwnNode(node))) {
+                    scheduleSync();
+                    return;
+                }
+            }
+        };
+        // ── Wiring ────────────────────────────────────────────────────────────────
+        body.addEventListener("click", onClick, true);
+        body.addEventListener("keydown", onKeyDown, true);
+        const observer = new MutationObserver(onMutations);
+        observer.observe(body, { childList: true, subtree: true });
+        syncAll();
+        const dispose = Object.assign(() => {
+            if (disposed)
+                return;
+            disposed = true;
+            scheduled = false;
+            observer.disconnect();
+            body.removeEventListener?.("click", onClick, true);
+            body.removeEventListener?.("keydown", onKeyDown, true);
+            closePopover();
+            for (const map of headersByTree.values()) {
+                for (const header of map.values())
+                    removeNode(header);
+            }
+            headersByTree.clear();
+            for (const button of assignByRow.values())
+                removeNode(button);
+            assignByRow.clear();
+            for (const el of segmentEls) {
+                el.removeAttribute?.(MEMBER_ATTR);
+                el.removeAttribute?.(COLLAPSED_ATTR);
+            }
+            segmentEls.clear();
+            for (const el of orderEls)
+                clearOrder(el);
+            orderEls.clear();
+            for (const tree of treeEls)
+                tree.removeAttribute?.(TREE_ATTR);
+            treeEls.clear();
+            renameInput = null;
+            renamingId = null;
+            popoverInput = null;
+        }, {
+            refresh: () => {
+                if (!disposed)
+                    syncAll();
+            },
+        });
+        return dispose;
+    }
+
     // ── src/sidebar-cleanup.ts ────────────────────────────────────────────
 
     /**
@@ -4232,6 +5471,7 @@ window.__ModuleLoader__.load({
             const stepAutoAccordion = useStore((state) => state.stepAutoAccordion);
             const showSystemPrompt = useStore((state) => state.showSystemPrompt);
             const workspaceSessionScroll = useStore((state) => state.workspaceSessionScroll);
+            const workspaceGroups = useStore((state) => state.workspaceGroups);
             const sidebarDirectSettings = useStore((state) => state.sidebarDirectSettings);
             const hideSidebarNewSession = useStore((state) => state.hideSidebarNewSession);
             const hiddenSidebarPanels = useStore((state) => state.hiddenSidebarPanels);
@@ -4357,6 +5597,12 @@ window.__ModuleLoader__.load({
                 labelKey: "workspaceSessionScroll",
                 checked: workspaceSessionScroll,
                 onChange: (v) => choose("workspaceSessionScroll", v),
+                disabled,
+            }), h(SwitchRow, {
+                t,
+                labelKey: "workspaceGroups",
+                checked: workspaceGroups,
+                onChange: (v) => choose("workspaceGroups", v),
                 disabled,
             })));
         }
@@ -4940,6 +6186,7 @@ window.__ModuleLoader__.load({
         let hoverDispose = null;
         let stepAccordionDispose = null;
         let workspaceScrollDispose = null;
+        let workspaceGroupsDispose = null;
         let directSettingsDispose = null;
         let hideNewSessionDispose = null;
         let modelProviderLabelDispose = null;
@@ -5098,6 +6345,32 @@ window.__ModuleLoader__.load({
                 }
             }
         };
+        const syncWorkspaceGroups = () => {
+            if (destroyed)
+                return;
+            if (current.workspaceGroups === true) {
+                document.documentElement.setAttribute(ATTR.workspaceGroups, "on");
+                if (workspaceGroupsDispose === null) {
+                    workspaceGroupsDispose = installWorkspaceGroups({
+                        getData: () => current.workspaceGroupsData,
+                        setData: (next) => choose("workspaceGroupsData", next),
+                        t,
+                        // Re-measure the workspace scroll rail after any grouping change.
+                        onLayoutChange: () => workspaceScrollDispose?.refresh(),
+                    });
+                }
+                else {
+                    workspaceGroupsDispose.refresh();
+                }
+            }
+            else {
+                document.documentElement.removeAttribute(ATTR.workspaceGroups);
+                if (workspaceGroupsDispose !== null) {
+                    workspaceGroupsDispose();
+                    workspaceGroupsDispose = null;
+                }
+            }
+        };
         const syncDirectSettings = () => {
             if (destroyed)
                 return;
@@ -5177,6 +6450,7 @@ window.__ModuleLoader__.load({
             syncHoverModels();
             syncStepAutoAccordion();
             syncWorkspaceSessionScroll();
+            syncWorkspaceGroups();
             syncDirectSettings();
             syncHideNewSession();
             syncModelProviderLabel();
@@ -5261,7 +6535,7 @@ window.__ModuleLoader__.load({
             else if (allowed === "string") {
                 if (typeof value !== "string")
                     return;
-                nextValue = normalizeHiddenSidebarPanels(value);
+                nextValue = normalizeStringField(field, value);
             }
             else if (typeof value !== "boolean") {
                 return;
@@ -5346,6 +6620,10 @@ window.__ModuleLoader__.load({
                 stepAccordionDispose();
                 stepAccordionDispose = null;
             }
+            if (workspaceGroupsDispose !== null) {
+                workspaceGroupsDispose();
+                workspaceGroupsDispose = null;
+            }
             if (workspaceScrollDispose !== null) {
                 workspaceScrollDispose();
                 workspaceScrollDispose = null;
@@ -5370,6 +6648,7 @@ window.__ModuleLoader__.load({
             document.documentElement.removeAttribute(ATTR.reasoningScroll);
             document.documentElement.removeAttribute(ATTR.composerHeight);
             document.documentElement.removeAttribute(ATTR.workspaceSessionScroll);
+            document.documentElement.removeAttribute(ATTR.workspaceGroups);
             document.documentElement.removeAttribute(ATTR.hideNewSession);
             faces.clear();
             subagentListeners.clear();

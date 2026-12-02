@@ -1,5 +1,5 @@
 /**
- * The single source of truth for the plugin's fifteen settings.
+ * The single source of truth for the plugin's seventeen settings.
  *
  * `src/host.ts` builds the Host schema from `createConfig`; `tools/build.mjs`
  * inlines it into `client.js`; the tests compare schema, bundle patch and both
@@ -19,6 +19,7 @@ import type {
   SchemasteryLike,
   Settings,
   SettingsField,
+  WorkspaceGroupDef,
 } from "./types.ts";
 
 export const LIGHT_IDS: readonly LightPreset[] = ["mist", "paper", "sage", "stock"];
@@ -30,7 +31,7 @@ export const LEADING_IDS: readonly LeadingLevel[] = ["compact", "normal", "loose
 export const REASONING_SCROLL_IDS: readonly ReasoningScrollLevel[] = ["off", "compact", "medium", "tall"];
 export const COMPOSER_HEIGHT_IDS: readonly ComposerHeightLevel[] = ["compact", "medium", "default", "tall"];
 
-/** The single source of truth for the plugin's fifteen settings. */
+/** The single source of truth for the plugin's seventeen settings. */
 export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   light: LIGHT_IDS,
   dark: DARK_IDS,
@@ -44,6 +45,8 @@ export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   stepAutoAccordion: null,
   showSystemPrompt: null,
   workspaceSessionScroll: null,
+  workspaceGroups: null,
+  workspaceGroupsData: "string",
   sidebarDirectSettings: null,
   hideSidebarNewSession: null,
   hiddenSidebarPanels: "string",
@@ -62,6 +65,8 @@ export const DEFAULTS: Settings = Object.freeze({
   stepAutoAccordion: true,
   showSystemPrompt: true,
   workspaceSessionScroll: true,
+  workspaceGroups: true,
+  workspaceGroupsData: "",
   sidebarDirectSettings: true,
   hideSidebarNewSession: true,
   hiddenSidebarPanels: "",
@@ -108,6 +113,64 @@ export function normalizeHiddenSidebarPanels(raw: unknown): string {
   return result.join(",");
 }
 
+/**
+ * Normalize the JSON blob that stores left-sidebar workspace groups.
+ *
+ * Accepts only `Array<{ id: string; name: string; workspaces: string[] }>`:
+ * unknown shapes, empty input and malformed JSON all collapse to `""` (the
+ * documented default). Group ids are unique, a workspace key may belong to at
+ * most one group, and a group that ends up empty is dropped. The serialized
+ * form is stable (fixed key order) so repeated normalization is idempotent.
+ */
+export function normalizeWorkspaceGroupsData(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const text = raw.trim();
+  if (text === "") return "";
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return "";
+  }
+  if (!Array.isArray(parsed)) return "";
+
+  const seenIds = new Set<string>();
+  const seenWorkspaces = new Set<string>();
+  const groups: WorkspaceGroupDef[] = [];
+  for (const item of parsed) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id.trim() : "";
+    if (id === "" || /\s/.test(id) || seenIds.has(id)) continue;
+    const name = typeof record.name === "string" ? record.name.trim() : "";
+    const workspaces: string[] = [];
+    if (Array.isArray(record.workspaces)) {
+      for (const entry of record.workspaces) {
+        const key = typeof entry === "string" ? entry.trim() : "";
+        if (key === "" || /\s/.test(key) || seenWorkspaces.has(key)) continue;
+        seenWorkspaces.add(key);
+        workspaces.push(key);
+      }
+    }
+    if (workspaces.length === 0) continue;
+    seenIds.add(id);
+    groups.push({ id, name: name === "" ? id : name, workspaces });
+  }
+  return groups.length === 0 ? "" : JSON.stringify(groups);
+}
+
+/**
+ * Normalize any free-form settings field owned by the Client.
+ *
+ * The schema only says "string"; each field still has its own canonical shape,
+ * so `readField` and the Client's write path share this single dispatch instead
+ * of applying the comma-list normalization to the JSON-backed field.
+ */
+export function normalizeStringField(field: SettingsField, raw: unknown): string {
+  return field === "workspaceGroupsData" ? normalizeWorkspaceGroupsData(raw) : normalizeHiddenSidebarPanels(raw);
+}
+
 /** Read one field from a config snapshot, falling back to its default. */
 export function readField<K extends SettingsField>(raw: unknown, field: K): Settings[K] {
   const source = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>)[field] : undefined;
@@ -117,7 +180,7 @@ export function readField<K extends SettingsField>(raw: unknown, field: K): Sett
     return (typeof value === "boolean" ? value : DEFAULTS[field]) as Settings[K];
   }
   if (allowed === "string") {
-    return (typeof value === "string" ? normalizeHiddenSidebarPanels(value) : DEFAULTS[field]) as Settings[K];
+    return (typeof value === "string" ? normalizeStringField(field, value) : DEFAULTS[field]) as Settings[K];
   }
   return (allowed.includes(value as Settings[K]) ? value : DEFAULTS[field]) as Settings[K];
 }
@@ -137,6 +200,8 @@ export function readSettings(raw: unknown): Settings {
     stepAutoAccordion: readField(raw, "stepAutoAccordion"),
     showSystemPrompt: readField(raw, "showSystemPrompt"),
     workspaceSessionScroll: readField(raw, "workspaceSessionScroll"),
+    workspaceGroups: readField(raw, "workspaceGroups"),
+    workspaceGroupsData: readField(raw, "workspaceGroupsData"),
     sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
     hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
     hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),

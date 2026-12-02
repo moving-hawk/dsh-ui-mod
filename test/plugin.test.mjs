@@ -18,6 +18,7 @@ import {
   installHoverCardDom,
   installSidebarNavDom,
   installStepAccordionDom,
+  installWorkspaceGroupsDom,
   installWorkspaceOverflowDom,
   loadClient,
   materialize,
@@ -26,6 +27,7 @@ import {
 import { installSubagentHoverModels } from "../src/hover-models.ts";
 import { installStepAutoAccordion } from "../src/step-accordion.ts";
 import { installWorkspaceSessionAutoExpand } from "../src/workspace-scroll.ts";
+import { installWorkspaceGroups } from "../src/workspace-groups.ts";
 import {
   installSidebarPanelHider,
   parseHiddenSidebarPanels,
@@ -49,6 +51,7 @@ import {
   FIELD_OPTIONS,
   INK_IDS,
   LIGHT_IDS,
+  normalizeWorkspaceGroupsData,
   readSettings,
 } from "../src/schema.ts";
 import { buildClient, buildIndex } from "../tools/build.mjs";
@@ -133,10 +136,13 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has fifteen fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 15);
+test("fine-tune page has seventeen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 17);
   const { html } = renderSlot(boot(), "settings.section");
-  for (const field of FIELD_NAMES) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
+  // `workspaceGroupsData` is controller-owned state, not a settings row.
+  const rendered = FIELD_NAMES.filter((field) => field !== "workspaceGroupsData");
+  assert.equal(rendered.length, 16);
+  for (const field of rendered) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
   const reading = html.indexOf(">group.reading<");
   const enhancement = html.indexOf(">group.enhancement<");
@@ -363,7 +369,11 @@ test("locale files are complete, consistent and free of removed options", () => 
       if (allowed === null) {
         assert.ok(`${field}.on` in locale && `${field}.off` in locale);
       } else if (allowed === "string") {
-        assert.ok(`${field}.hidden` in locale, `missing ${field}.hidden`);
+        // Only the panel list renders a per-item "hidden" badge; the group data
+        // field is internal state, so a description is all it needs.
+        if (field === "hiddenSidebarPanels") {
+          assert.ok(`${field}.hidden` in locale, `missing ${field}.hidden`);
+        }
       } else {
         for (const option of allowed) assert.ok(`${field}.${option}` in locale, `missing ${field}.${option}`);
       }
@@ -3085,4 +3095,382 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
     emptyProviderTrigger.html,
     '<span class="rs-model-label"><span class="rs-model-name">Local Model</span></span>',
   );
+});
+
+// ── Left-sidebar workspace groups ────────────────────────────────────────────
+const GROUP_STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
+
+function groupsJson(groups) {
+  return groups.length === 0 ? "" : JSON.stringify(groups);
+}
+
+function mountWorkspaceGroups(data, spec = {}) {
+  const dom = installWorkspaceGroupsDom(spec);
+  let current = data;
+  const writes = [];
+  let layoutCalls = 0;
+  let handle = null;
+  handle = installWorkspaceGroups({
+    getData: () => current,
+    setData: (next) => {
+      writes.push(next);
+      current = next;
+      handle.refresh();
+    },
+    t: translate,
+    onLayoutChange: () => {
+      layoutCalls += 1;
+    },
+  });
+  return {
+    dom,
+    writes,
+    handle,
+    getData: () => current,
+    setData: (next) => {
+      current = next;
+      handle.refresh();
+    },
+    layoutCalls: () => layoutCalls,
+  };
+}
+
+function childWithAttr(el, attr) {
+  return (el.children ?? []).find((child) => child.hasAttribute?.(attr)) ?? null;
+}
+
+function headersOf(dom) {
+  return dom.tree.children.filter((child) => child.hasAttribute?.("data-rs-wsg-header"));
+}
+
+function headerOf(dom, groupId) {
+  return headersOf(dom).find((header) => header.getAttribute("data-rs-wsg-header") === groupId) ?? null;
+}
+
+function assignButtonOf(row) {
+  return childWithAttr(row, "data-rs-wsg-assign-btn");
+}
+
+function popoverOf(dom) {
+  return dom.body.children.find((child) => child.hasAttribute?.("data-rs-wsg-popover")) ?? null;
+}
+
+function popoverItem(popover, attr, value) {
+  return (popover?.children ?? []).find((child) => child.getAttribute?.(attr) === value) ?? null;
+}
+
+test("workspaceGroupsData normalizes structure, ids and cross-group duplicates", () => {
+  assert.equal(normalizeWorkspaceGroupsData(undefined), "");
+  assert.equal(normalizeWorkspaceGroupsData(42), "");
+  assert.equal(normalizeWorkspaceGroupsData(""), "");
+  assert.equal(normalizeWorkspaceGroupsData("   "), "");
+  assert.equal(normalizeWorkspaceGroupsData("not json"), "");
+  assert.equal(normalizeWorkspaceGroupsData("{}"), "");
+  assert.equal(normalizeWorkspaceGroupsData("[]"), "");
+  assert.equal(normalizeWorkspaceGroupsData('[{"id":"g1","name":"x"}]'), "");
+  assert.equal(normalizeWorkspaceGroupsData('[{"id":" ","name":"x","workspaces":["w"]}]'), "");
+  assert.equal(normalizeWorkspaceGroupsData('[{"id":"g1","name":"x","workspaces":[]}]'), "");
+
+  const normalized = normalizeWorkspaceGroupsData(
+    JSON.stringify([
+      { id: "g2", name: " 乙 ", workspaces: ["w-3", "w-3", " w-1 ", "", 3] },
+      { id: "g2", name: "duplicate id", workspaces: ["w-9"] },
+      { id: "g1", name: "", workspaces: ["w-1", "w-2"] },
+      { id: "g3", workspaces: [] },
+      null,
+      "bad",
+    ]),
+  );
+  assert.deepEqual(JSON.parse(normalized), [
+    { id: "g2", name: "乙", workspaces: ["w-3", "w-1"] },
+    { id: "g1", name: "g1", workspaces: ["w-2"] },
+  ]);
+  // Normalization is idempotent, so a second write never drifts.
+  assert.equal(normalizeWorkspaceGroupsData(normalized), normalized);
+});
+
+test("workspaceGroups settings default, validate and normalize through readSettings", () => {
+  const settings = readSettings({});
+  assert.equal(settings.workspaceGroups, true);
+  assert.equal(settings.workspaceGroupsData, "");
+  assert.equal(readSettings({ workspaceGroups: false }).workspaceGroups, false);
+  assert.equal(readSettings({ workspaceGroups: "yes" }).workspaceGroups, true);
+  assert.deepEqual(
+    JSON.parse(readSettings({ workspaceGroupsData: '[{"id":"g1","name":"A","workspaces":["ws-1"]}]' }).workspaceGroupsData),
+    [{ id: "g1", name: "A", workspaces: ["ws-1"] }],
+  );
+  assert.equal(readSettings({ workspaceGroupsData: "[]" }).workspaceGroupsData, "");
+  assert.equal(readSettings({ workspaceGroupsData: 7 }).workspaceGroupsData, "");
+  assert.equal(FIELD_OPTIONS.workspaceGroups, null);
+  assert.equal(FIELD_OPTIONS.workspaceGroupsData, "string");
+  assert.equal(FIELD_NAMES.length, 17);
+});
+
+test("workspace groups order the tree sections, insert headers and skip nested groups", () => {
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "g1", name: "甲组", workspaces: ["ws-2"] },
+      { id: "g2", name: "乙组", workspaces: ["ws-1"] },
+      { id: "empty", name: "空组", workspaces: ["missing"] },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2", nested: "child-1" }, { key: "ws-3" }] },
+  );
+  const { dom } = mount;
+  const [ws1, ws2, ws3] = dom.sections;
+  assert.equal(dom.tree.getAttribute("data-rs-wsg-tree"), "true");
+
+  const headers = headersOf(dom);
+  assert.equal(headers.length, 2, "only non-empty groups get a header");
+  assert.equal(headerOf(dom, "g1").style.order, "0");
+  assert.equal(headerOf(dom, "g2").style.order, "2");
+
+  assert.equal(ws2.getAttribute("data-rs-wsg-member"), "g1");
+  assert.equal(ws2.style.order, "1");
+  assert.equal(ws1.getAttribute("data-rs-wsg-member"), "g2");
+  assert.equal(ws1.style.order, "3");
+  assert.equal(ws3.hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(ws3.style.order, "10000", "ungrouped workspaces stay last");
+
+  const g1Header = headerOf(dom, "g1");
+  assert.equal(g1Header.getAttribute("role"), "button");
+  assert.equal(g1Header.getAttribute("tabindex"), "0");
+  assert.equal(g1Header.getAttribute("aria-expanded"), "true");
+  assert.equal(childWithAttr(g1Header, "data-rs-wsg-count").textContent, "1");
+  assert.equal(g1Header.children[1].textContent, "甲组");
+
+  // Only top-level workspace rows get the assign affordance.
+  for (const row of dom.rows) assert.ok(assignButtonOf(row), "missing assign button");
+  for (const nested of dom.nestedRows) {
+    assert.equal(assignButtonOf(nested), null);
+    assert.equal(nested.hasAttribute("data-rs-wsg-member"), false);
+    assert.equal(nested.style.order, undefined);
+  }
+
+  // Flat list and search tree are untouched.
+  assert.equal(dom.flatList.hasAttribute("data-rs-wsg-tree"), false);
+  assert.equal(dom.searchTree.hasAttribute("data-rs-wsg-tree"), false);
+  assert.equal(dom.searchTree.children[0].hasAttribute("data-rs-wsg-member"), false);
+
+  // Ungrouped sections and empty-state children never receive a header.
+  assert.equal(childWithAttr(dom.tree, "data-rs-wsg-header") !== null, true);
+  mount.handle();
+});
+
+test("workspace group collapse hides members, persists and survives a reinstall", async () => {
+  const data = groupsJson([
+    { id: "g1", name: "甲组", workspaces: ["ws-1"] },
+    { id: "g2", name: "乙组", workspaces: ["ws-2"] },
+  ]);
+  const mount = mountWorkspaceGroups(data, { workspaces: [{ key: "ws-1" }, { key: "ws-2" }] });
+  const { dom } = mount;
+  const [ws1, ws2] = dom.sections;
+
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "false");
+  assert.equal(ws1.getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.equal(ws2.hasAttribute("data-rs-wsg-collapsed"), false);
+  assert.deepEqual(JSON.parse(dom.storage.get(GROUP_STORAGE_KEY)), ["g1"]);
+
+  // Second activation expands again and clears storage.
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true");
+  assert.equal(ws1.hasAttribute("data-rs-wsg-collapsed"), false);
+  assert.deepEqual(JSON.parse(dom.storage.get(GROUP_STORAGE_KEY)), []);
+
+  // Keyboard activation works on the focused header.
+  headerOf(dom, "g2").dispatchEvent({ type: "keydown", key: "Enter" });
+  await tick();
+  assert.equal(ws2.getAttribute("data-rs-wsg-collapsed"), "true");
+
+  // A reinstall reads the persisted collapse state during its first sync.
+  const seeded = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }, { key: "ws-2" }] });
+  seeded.storage.set(GROUP_STORAGE_KEY, JSON.stringify(["g2"]));
+  let current = data;
+  let handle = null;
+  handle = installWorkspaceGroups({
+    getData: () => current,
+    setData: (next) => {
+      current = next;
+      handle.refresh();
+    },
+    t: translate,
+  });
+  assert.equal(headerOf(seeded, "g2").getAttribute("aria-expanded"), "false");
+  assert.equal(seeded.sections[1].getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-collapsed"), false);
+  handle();
+  mount.handle();
+});
+
+test("workspace groups assign, move out, create, rename and delete through one popover", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]));
+  const { dom } = mount;
+  const [, ws2Row, ws3Row] = dom.rows;
+
+  // Assign ws-2 into g1.
+  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
+  const popover = popoverOf(dom);
+  assert.ok(popover, "assign button opens one floating popover on document.body");
+  assert.equal(popover.getAttribute("role"), "menu");
+  assert.ok(popover.style.left !== "" && popover.style.top !== "");
+  popoverItem(popover, "data-rs-wsg-pick", "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData()), [{ id: "g1", name: "甲组", workspaces: ["ws-1", "ws-2"] }]);
+  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-member"), "g1");
+  assert.equal(popoverOf(dom), null, "popover closes after a choice");
+
+  // Move ws-2 back out.
+  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
+  popoverItem(popoverOf(dom), "data-rs-wsg-action", "remove").dispatchEvent({ type: "click" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData()), [{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
+  assert.equal(dom.sections[1].hasAttribute("data-rs-wsg-member"), false);
+
+  // Create a new group inline and move ws-3 into it.
+  assignButtonOf(ws3Row).dispatchEvent({ type: "click" });
+  popoverItem(popoverOf(dom), "data-rs-wsg-action", "new").dispatchEvent({ type: "click" });
+  const createPopover = popoverOf(dom);
+  const newInput = childWithAttr(createPopover, "data-rs-wsg-new-input");
+  assert.ok(newInput, "create mode offers an inline name input");
+  newInput.value = "新组";
+  popoverItem(createPopover, "data-rs-wsg-action", "create").dispatchEvent({ type: "click" });
+  await tick();
+  const created = JSON.parse(mount.getData());
+  assert.equal(created.length, 2);
+  const newGroup = created.find((group) => group.name === "新组");
+  assert.ok(newGroup);
+  assert.deepEqual(newGroup.workspaces, ["ws-3"]);
+  assert.equal(dom.sections[2].getAttribute("data-rs-wsg-member"), newGroup.id);
+
+  // Rename g1 from the header actions.
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  const expandedAgain = headerOf(dom, "g1").getAttribute("aria-expanded");
+  assert.equal(expandedAgain, "false");
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  headerOf(dom, "g1").querySelector('[data-rs-wsg-action="rename"]').dispatchEvent({ type: "click" });
+  const renameInput = childWithAttr(headerOf(dom, "g1"), "data-rs-wsg-rename-input");
+  assert.ok(renameInput, "rename shows an inline input in the header");
+  renameInput.value = "重命名";
+  renameInput.dispatchEvent({ type: "keydown", key: "Enter" });
+  await tick();
+  assert.equal(JSON.parse(mount.getData())[0].name, "重命名");
+
+  // Delete the group: its workspace returns to the ungrouped tail.
+  headerOf(dom, "g1").querySelector('[data-rs-wsg-action="delete"]').dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(JSON.parse(mount.getData()).length, 1);
+  assert.equal(headerOf(dom, "g1"), null);
+  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(dom.sections[0].style.order, "10000");
+  mount.handle();
+});
+
+test("workspace groups close the popover on outside click and Escape", async () => {
+  const mount = mountWorkspaceGroups("");
+  const { dom } = mount;
+  const [, ws2Row] = dom.rows;
+
+  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
+  assert.ok(popoverOf(dom));
+  dom.body.dispatchEvent({ type: "click" });
+  assert.equal(popoverOf(dom), null, "outside click closes the popover");
+
+  assignButtonOf(ws2Row).dispatchEvent({ type: "click" });
+  assert.ok(popoverOf(dom));
+  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(popoverOf(dom), null, "Escape closes the popover");
+  mount.handle();
+});
+
+test("workspace groups coexist with the workspace session rail and refresh layout", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1", sessions: 9 }, { key: "ws-2" }] });
+  const scroll = installWorkspaceSessionAutoExpand();
+  let current = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
+  let layoutCalls = 0;
+  let handle = null;
+  handle = installWorkspaceGroups({
+    getData: () => current,
+    setData: (next) => {
+      current = next;
+      handle.refresh();
+    },
+    t: translate,
+    onLayoutChange: () => {
+      layoutCalls += 1;
+      scroll.refresh();
+    },
+  });
+
+  const section = dom.sections[0];
+  assert.ok(section.querySelector('[data-rs-ws-rail="true"]'), "scroll rail still mounts");
+  assert.equal(section.getAttribute("data-rs-ws-group"), "scrollable");
+  const callsBefore = layoutCalls;
+
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(section.getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.ok(section.querySelector('[data-rs-ws-rail="true"]'), "rail survives the group collapse");
+  assert.ok(layoutCalls > callsBefore, "grouping changes trigger onLayoutChange");
+
+  handle();
+  scroll();
+});
+
+test("workspace groups dispose removes every node, attribute and inline order", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]), {
+    workspaces: [{ key: "ws-1", nested: "child-1" }, { key: "ws-2" }],
+  });
+  const { dom } = mount;
+  assignButtonOf(dom.rows[1]).dispatchEvent({ type: "click" });
+  assert.ok(popoverOf(dom));
+  const header = headerOf(dom, "g1");
+  assert.ok(header);
+
+  mount.handle();
+
+  assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
+  assert.equal(popoverOf(dom), null);
+  assert.equal(headerOf(dom, "g1"), null);
+  for (const row of dom.rows) assert.equal(assignButtonOf(row), null);
+  for (const section of dom.sections) {
+    assert.equal(section.hasAttribute("data-rs-wsg-member"), false);
+    assert.equal(section.hasAttribute("data-rs-wsg-collapsed"), false);
+    assert.deepEqual(Object.keys(section.style), []);
+  }
+  for (const nested of dom.nestedRows) assert.deepEqual(Object.keys(nested.style), []);
+
+  // A stale header reference no longer reacts after teardown.
+  header.dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(popoverOf(dom), null);
+});
+
+test("workspaceGroups hot-toggles data-rs-workspace-groups and the controller", async () => {
+  const runtime = createRuntime();
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }, { key: "ws-2" }] });
+  client.apply(runtime.ctx);
+
+  assert.equal(dom.documentElement.getAttribute("data-rs-workspace-groups"), "on");
+  assert.equal(dom.tree.getAttribute("data-rs-wsg-tree"), "true");
+
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("workspaceGroups", false);
+  await tick();
+  assert.equal(runtime.settings.workspaceGroups, false);
+  assert.equal(dom.documentElement.hasAttribute("data-rs-workspace-groups"), false);
+  assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
+  assert.equal(headersOf(dom).length, 0);
+
+  face.choose("workspaceGroups", true);
+  await tick();
+  assert.equal(dom.documentElement.getAttribute("data-rs-workspace-groups"), "on");
+  assert.equal(dom.tree.getAttribute("data-rs-wsg-tree"), "true");
+
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.equal(dom.documentElement.hasAttribute("data-rs-workspace-groups"), false);
+  assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
 });

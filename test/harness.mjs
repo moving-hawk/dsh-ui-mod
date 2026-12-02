@@ -189,6 +189,8 @@ export function createRuntime(overrides = {}, options = {}) {
     stepAutoAccordion: true,
     showSystemPrompt: true,
     workspaceSessionScroll: true,
+    workspaceGroups: true,
+    workspaceGroupsData: "",
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
     hiddenSidebarPanels: "",
@@ -1057,6 +1059,318 @@ export function installWorkspaceOverflowDom(initialButtons = []) {
     notify: (records = []) => {
       for (const observer of observers) if (!observer.disconnected) observer.callback(records);
     },
+  };
+}
+
+/**
+ * Minimal DOM fixture for `installWorkspaceGroups()`.
+ *
+ * Models the official sidebar: one `[role="tree"]` whose direct children are
+ * `.groupSection` divs (each holding a HoverCard-wrapped workspace row, its
+ * sessions and an optional nested `role="group"` with a child workspace), plus
+ * a flat list and a search tree that the controller must ignore. The fake body
+ * dispatches events up the parent chain and a stub `MutationObserver` is driven
+ * via `notify()`, mirroring `installWorkspaceOverflowDom()`.
+ */
+export function installWorkspaceGroupsDom(spec = {}) {
+  const observers = [];
+  const docListeners = new Map();
+  let activeElement = null;
+
+  function matchesSelector(node, selector) {
+    if (node.nodeType !== 1) return false;
+    for (const part of String(selector).split(",")) {
+      if (matchesSingle(node, part.trim())) return true;
+    }
+    return false;
+  }
+
+  function matchesSingle(node, selector) {
+    if (selector === "") return false;
+    let rest = selector;
+    const tag = /^[a-zA-Z][a-zA-Z0-9-]*/.exec(rest);
+    if (tag) {
+      if (node.tagName !== tag[0].toUpperCase()) return false;
+      rest = rest.slice(tag[0].length);
+    }
+    const attrRe = /\[([a-zA-Z0-9-]+)(?:([\^$*]?)=("[^"]*"|'[^']*'|[^\]\s]+))?\]/g;
+    let consumed = 0;
+    let match;
+    while ((match = attrRe.exec(rest)) !== null) {
+      consumed += match[0].length;
+      const name = match[1];
+      const operator = match[2];
+      const rawValue = match[3] ?? "";
+      const expected = /^["']/.test(rawValue) ? rawValue.slice(1, -1) : rawValue;
+      const actual = node.getAttribute(name);
+      if (actual === null || actual === undefined) return false;
+      if (operator === undefined) continue;
+      if (operator === "^" && !actual.startsWith(expected)) return false;
+      if (operator === "$" && !actual.endsWith(expected)) return false;
+      if (operator === "*" && !actual.includes(expected)) return false;
+      if (operator === "" && actual !== expected) return false;
+    }
+    return consumed === rest.length;
+  }
+
+  function createElement(tag) {
+    const listeners = new Map();
+    let ownText = "";
+    const el = {
+      nodeType: 1,
+      tagName: String(tag).toUpperCase(),
+      childNodes: [],
+      parentNode: null,
+      attributes: {},
+      dataset: {},
+      style: {},
+      className: "",
+      value: "",
+      isContentEditable: false,
+    };
+    Object.defineProperty(el, "children", {
+      get: () => el.childNodes.filter((node) => node.nodeType === 1),
+    });
+    Object.defineProperty(el, "parentElement", {
+      get: () => (el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null),
+    });
+    Object.defineProperty(el, "textContent", {
+      get: () => ownText + el.childNodes.map((node) => node.textContent ?? "").join(""),
+      set: (value) => {
+        for (const child of [...el.childNodes]) el.removeChild(child);
+        ownText = value === null || value === undefined ? "" : String(value);
+      },
+    });
+    el.appendChild = (node) => {
+      if (node.parentNode) node.parentNode.removeChild(node);
+      node.parentNode = el;
+      el.childNodes.push(node);
+      return node;
+    };
+    el.removeChild = (node) => {
+      const index = el.childNodes.indexOf(node);
+      if (index >= 0) el.childNodes.splice(index, 1);
+      node.parentNode = null;
+      return node;
+    };
+    el.remove = () => {
+      el.parentNode?.removeChild(el);
+    };
+    el.setAttribute = (name, value) => {
+      el.attributes[name] = String(value);
+    };
+    el.getAttribute = (name) => (name in el.attributes ? el.attributes[name] : null);
+    el.hasAttribute = (name) => name in el.attributes;
+    el.removeAttribute = (name) => {
+      delete el.attributes[name];
+    };
+    el.focus = () => {
+      activeElement = el;
+    };
+    el.select = () => {};
+    el.click = () => el.dispatchEvent({ type: "click" });
+    el.addEventListener = (type, fn) => {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    };
+    el.removeEventListener = (type, fn) => {
+      listeners.get(type)?.delete(fn);
+    };
+    el.dispatchEvent = (rawEvent) => {
+      const event = {
+        defaultPrevented: false,
+        propagationStopped: false,
+        target: el,
+        ...rawEvent,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+        stopPropagation() {
+          this.propagationStopped = true;
+        },
+      };
+      let cursor = el;
+      while (cursor) {
+        const set = cursor._listeners?.get(event.type);
+        if (set) {
+          for (const fn of Array.from(set)) fn(event);
+        }
+        if (event.propagationStopped) break;
+        cursor = cursor.parentNode;
+      }
+      return event;
+    };
+    el._listeners = listeners;
+    el.getBoundingClientRect = () => ({ top: 0, left: 0, width: 100, height: 20 });
+    el.querySelectorAll = (selector) => {
+      const found = [];
+      const walk = (node) => {
+        for (const child of node.childNodes) {
+          if (child.nodeType !== 1) continue;
+          if (matchesSelector(child, selector)) found.push(child);
+          walk(child);
+        }
+      };
+      walk(el);
+      return found;
+    };
+    el.querySelector = (selector) => el.querySelectorAll(selector)[0] ?? null;
+    return el;
+  }
+
+  const body = createElement("body");
+  const documentElement = createElement("html");
+  const head = createElement("head");
+  documentElement.appendChild(body);
+
+  const workspaceSpecs =
+    spec.workspaces ??
+    [
+      { key: "ws-1", sessions: 1 },
+      { key: "ws-2", sessions: 1 },
+      { key: "ws-3", sessions: 1 },
+    ];
+
+  const tree = createElement("div");
+  tree.setAttribute("role", "tree");
+  body.appendChild(tree);
+
+  const flatList = createElement("div");
+  flatList.className = "flatList";
+  body.appendChild(flatList);
+
+  const searchTree = createElement("div");
+  searchTree.setAttribute("role", "tree");
+  const searchRow = createElement("button");
+  searchRow.setAttribute("data-row-key", "session:search-1");
+  searchRow.setAttribute("role", "treeitem");
+  searchTree.appendChild(searchRow);
+  body.appendChild(searchTree);
+
+  const sections = [];
+  const rows = [];
+  const nestedRows = [];
+
+  const addWorkspace = (workspaceSpec, parent = tree) => {
+    const config = typeof workspaceSpec === "string" ? { key: workspaceSpec } : workspaceSpec;
+    const section = createElement("div");
+    section.className = "groupSection";
+
+    const hover = createElement("span");
+    hover.className = "hoverCard";
+    const row = createElement("div");
+    row.setAttribute("data-row-key", `workspace:${config.key}`);
+    row.setAttribute("role", "treeitem");
+    row.textContent = `Workspace ${config.key}`;
+    hover.appendChild(row);
+    section.appendChild(hover);
+
+    const sessionCount = typeof config.sessions === "number" ? config.sessions : 1;
+    for (let index = 0; index < sessionCount; index += 1) {
+      const session = createElement("div");
+      session.setAttribute("data-row-key", `session:${config.key}-${index + 1}`);
+      session.setAttribute("role", "treeitem");
+      section.appendChild(session);
+    }
+
+    if (typeof config.nested === "string") {
+      const nestedGroup = createElement("div");
+      nestedGroup.setAttribute("role", "group");
+      const nestedRow = createElement("div");
+      nestedRow.setAttribute("data-row-key", `workspace:${config.nested}`);
+      nestedRow.setAttribute("role", "treeitem");
+      nestedGroup.appendChild(nestedRow);
+      section.appendChild(nestedGroup);
+      nestedRows.push(nestedRow);
+    }
+
+    parent.appendChild(section);
+    sections.push(section);
+    rows.push(row);
+    return section;
+  };
+
+  for (const workspaceSpec of workspaceSpecs) addWorkspace(workspaceSpec);
+
+  if (spec.flat !== false) {
+    const flatRow = createElement("div");
+    flatRow.setAttribute("data-row-key", "workspace:flat-1");
+    flatRow.setAttribute("role", "treeitem");
+    flatList.appendChild(flatRow);
+  }
+
+  const storage = new Map();
+  const localStorageStub = {
+    getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+    setItem: (key, value) => {
+      storage.set(key, String(value));
+    },
+    removeItem: (key) => {
+      storage.delete(key);
+    },
+    clear: () => storage.clear(),
+  };
+  if (spec.storage !== false) globalThis.localStorage = localStorageStub;
+
+  globalThis.document = {
+    documentElement,
+    body,
+    head,
+    createElement,
+    get activeElement() {
+      return activeElement;
+    },
+    querySelectorAll: (selector) => body.querySelectorAll(selector),
+    querySelector: (selector) => body.querySelector(selector),
+    addEventListener: (type, fn) => {
+      let set = docListeners.get(type);
+      if (!set) {
+        set = new Set();
+        docListeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener: (type, fn) => {
+      docListeners.get(type)?.delete(fn);
+    },
+  };
+  globalThis.MutationObserver = class MutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.disconnected = false;
+      this.observed = null;
+      observers.push(this);
+    }
+    observe(target, options) {
+      this.observed = { target, options };
+    }
+    disconnect() {
+      this.disconnected = true;
+    }
+  };
+
+  return {
+    body,
+    documentElement,
+    tree,
+    flatList,
+    searchTree,
+    sections,
+    rows,
+    nestedRows,
+    createElement,
+    addWorkspace,
+    localStorage: localStorageStub,
+    storage,
+    observers,
+    notify: (records = []) => {
+      for (const observer of observers) if (!observer.disconnected) observer.callback(records);
+    },
+    tick: () => new Promise((resolve) => setTimeout(resolve, 0)),
   };
 }
 

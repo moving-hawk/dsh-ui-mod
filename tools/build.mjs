@@ -26,6 +26,7 @@ const CLIENT_MODULES = [
   "hover-models.ts",
   "step-accordion.ts",
   "workspace-scroll.ts",
+  "workspace-groups.ts",
   "sidebar-cleanup.ts",
   "ui.ts",
   "sidebar-panels.ts",

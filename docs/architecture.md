@@ -4,12 +4,12 @@
 
 ## 源码模块职责
 
-`src/` 共 13 个 `.ts` 文件，其中 11 个进入 Client 产物，`types.ts` 与 `host.ts` 只参与编译。
+`src/` 共 14 个 `.ts` 文件，其中 12 个进入 Client 产物，`types.ts` 与 `host.ts` 只参与编译。
 
 | 文件 | 职责 |
 | :--- | :--- |
 | [`types.ts`](../src/types.ts) | 全部共享类型：`Settings`、`TokenMap`、槽位与服务接口、`UiConversationService`、`UiComponents`。运行时无值 |
-| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`createConfig`（15 字段全部 `.default().volatile()`） |
+| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（17 字段全部 `.default().volatile()`） |
 | [`palettes.ts`](../src/palettes.ts) | 颜色表与 token：8 表面、6 强调、墨色五级、chrome/结构线、气泡、Shiki 语法色；`buildTokenMap()` 合成 `{light,dark}` 映射 |
 | [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
 | [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`SubagentModelBadge`、`SubagentModelBridge`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
@@ -17,6 +17,7 @@
 | [`sidebar-cleanup.ts`](../src/sidebar-cleanup.ts) | `sidebar.panellist` 条目发现、`hiddenSidebarPanels` 解析与切换、非破坏式 DOM 隐藏 |
 | [`step-accordion.ts`](../src/step-accordion.ts) | 渐进式步骤手风琴控制器 |
 | [`workspace-scroll.ts`](../src/workspace-scroll.ts) | 工作目录会话自动展开 + 左沟槽滚动条轨道 |
+| [`workspace-groups.ts`](../src/workspace-groups.ts) | 左侧栏工作区分组控制器：Flex `order` 视觉分组、标题行折叠/重命名/删除、行内「归入分组」浮动菜单、`localStorage` 折叠记忆与无损清理 |
 | [`system-prompt.ts`](../src/system-prompt.ts) | 会话开头系统提示词：两个 `uiConversation` 节点定义 + 折叠展示组件 + 槽位挂载 |
 | [`hover-models.ts`](../src/hover-models.ts) | 唯一的通用 DOM 增强：官方子代理 HoverCard 内追加只读模型行 |
 | [`client-main.ts`](../src/client-main.ts) | Client 入口：注入声明、样式表、字典、store、设置写入/回滚、槽位注册与 teardown；导出 `api = { inject, apply, dictionaries }` |
@@ -29,7 +30,7 @@
 没有 bundler，也没有运行期构建步骤。[`tools/build.mjs`](../tools/build.mjs) 用 `ts.transpileModule` 只做类型擦除（不做类型检查，类型检查由 `npm run typecheck` 负责），再剥掉顶层 `import` 与 `export`，最后拼成单模块作用域：
 
 - **`index.js`（Host）**：`src/schema.ts` + `src/host.ts` 拼接，唯一运行期依赖是 `@deepseek-ai/schemastery`。安装插件不需要 TypeScript。
-- **`client.js`（Client）**：按固定顺序拼接 `schema → palettes → styles → hover-models → step-accordion → workspace-scroll → sidebar-cleanup → ui → sidebar-panels → system-prompt → client-main`，并把 `locale/zh.json`、`locale/en.json` 原样内联为 `LOCALE` 常量。产物是一个 `window.__ModuleLoader__.load({ id: "dsh-ui-mod", factory(require) { … return api; } })` 工厂，`require` 只取 `react` 与 `@deepseek-ai/dsh-client-store`。
+- **`client.js`（Client）**：按固定顺序拼接 `schema → palettes → styles → hover-models → step-accordion → workspace-scroll → workspace-groups → sidebar-cleanup → ui → sidebar-panels → system-prompt → client-main`，并把 `locale/zh.json`、`locale/en.json` 原样内联为 `LOCALE` 常量。产物是一个 `window.__ModuleLoader__.load({ id: "dsh-ui-mod", factory(require) { … return api; } })` 工厂，`require` 只取 `react` 与 `@deepseek-ai/dsh-client-store`。
 - **自检**：两个产物都会先经 `new Function()` 解析校验，再与磁盘内容比对。`node tools/build.mjs --check` 在产物过期时以非零状态退出，并打印期望与实际字节数。
 
 因此规则很明确：改 `src/` 或 `locale/` 之后必须 `npm run build`，否则 `npm run check` 与 `npm test` 都会失败（测试会逐字比对 `buildClient()` / `buildIndex()` 的输出）。
@@ -60,7 +61,7 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 | 槽位 | 作用域 | 注册内容 | 条件 |
 | :--- | :--- | :--- | :--- |
 | `settings.general.item` | root | `QuickRow`（浅/深/强调三组快捷选择），`id: "dsh-ui-mod"`，`order 10.8` | 始终 |
-| `settings.section` | root | `FineTuneSection`（完整 15 项 + 预览 + 恢复默认），`order 17` | 始终 |
+| `settings.section` | root | `FineTuneSection`（16 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
 | `settings.launcher` | root | `DirectSettingsLauncher`，`priority -10` | `sidebarDirectSettings` |
 | `sidebar.session.action` | root | `HideNewSessionAction`，`id: "dsh-ui-mod"`，`priority -10` | `hideSidebarNewSession` |
 | `conversation.input.right` | session | `SubagentModelBadge`（原位只读 `provider/model` + effort），`order 100` | 始终 |
@@ -124,6 +125,15 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 - **FLIP 兼容**：纵向位置一律用直接子元素的布局属性 `offsetTop` 计算，再减去 `matrix/matrix3d` 的 translateY；`offsetTop` 不受 CSS transform 影响，因此 AnimatedRows 的 FLIP `translateY` 不会让轨道漂移。
 - 滚轮与拖拽由轨道直接处理，`0..44px` 带只做转发与唤醒，不新增可点击元素；`overflow-y` 交给轨道而不是标题容器。
 
+### `workspace-groups`
+
+- **只认语义结构**：作用对象是「直接子节点里含 `[data-row-key^="workspace:"]` 的 `[role="tree"]`」。平铺列表与搜索树同样是 `role="tree"`，但其直接子节点只有会话行，因此被自动排除；嵌套子工作区位于段内的 `div[role="group"]`，查找顶层工作区行时显式跳过，不会被重排或加按钮。
+- **视觉分组而非结构改动**：树元素标 `data-rs-wsg-tree="true"` 并在插件样式表里改为 `display: flex; flex-direction: column`；对第 `i` 个非空分组，插入插件自建的标题行 `[data-rs-wsg-header="<groupId>"]`（`order = i * 2`），组内工作区段标 `data-rs-wsg-member="<groupId>"`（`order = i * 2 + 1`），未分组工作区与其它非段落子节点保持 `order = 10000` 置底。DOM 顺序与 React 的 children 从不改动，只改 `order` 与属性。
+- **一键折叠**：折叠状态存 `localStorage["dsh-ui-mod:workspace-groups-collapsed:v1"]`（分组 id 数组，读写均 `try/catch` 且存储不可用时静默降级）。折叠时组内段标 `data-rs-wsg-collapsed="true"`（`display: none !important`），标题行 `aria-expanded="false"` 并把箭头转为向右；标题行始终显示组内工作区数量徽标。
+- **左侧栏轻量交互**：每个顶层工作区行末尾挂载插件自建按钮 `[data-rs-wsg-assign-btn]`（默认 `display: none`，行 `:hover` / `:focus-within` 时显现），`document.body` 上只存在一个浮动菜单 `[data-rs-wsg-popover]`，支持切换归属、移出分组、内联新建分组；标题行支持点击（或聚焦后 `Enter` / `Space`）折叠、悬停出现重命名与删除（删除只解散分组，不删工作区）。所有事件都由 `body` 上的一个捕获阶段 `click` / `keydown` 监听统一分发，命中插件节点时 `stopPropagation()`，因此不会触发行自身的展开/折叠，也不会抢走输入框焦点；`Esc` 与点击外部关闭菜单，重命名输入框失焦即提交。
+- **联动与无损清理**：分组、折叠或重排后调用 `onLayoutChange`（`client-main.ts` 中联动 `workspaceScroll.refresh()`）；`dispose()` 或关闭开关时移除全部标题行、按钮、菜单与 `data-rs-wsg-*` 属性，并清空所有内联 `style.order`，官方 DOM 复原如初。
+- **离线测试边界**：单元测试用 `installWorkspaceGroupsDom()` 的假 DOM 校验排序、属性、折叠持久化和交互分支；真实布局（Flex `order` 是否真的改变绘制位置、`:hover` 显现、浮动菜单位置）以隔离 headless Firefox 静态页实测，尚未在真实 DSH 会话中与官方 `AnimatedRows` 的 FLIP 动画、拖拽排序联合验证。
+
 ### `system-prompt`
 
 - DSH 的 `isVisibleChatNode` 有意隐藏非分节的 `system-prompt` 节点，因此插件注册两个 `target: "chat"` 的定义（`rs-system-prompt-msg`、`rs-system-prompt-req`），把**初始**系统提示投影为 `kind: "rs-system-prompt"`、`groupTree: "turn"`，`anchorSeq` 取 Turn 1 首个用户消息的 `seq - 0.5`。
@@ -140,11 +150,11 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **83** 项、0 失败，覆盖：
+当前测试套件共 **92** 项、0 失败，覆盖：
 
-- 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、15 项 schema / patch / locale 一致性、版本与 `files` 元数据。
+- 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、17 项 schema / patch / locale 一致性、版本与 `files` 元数据。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
-- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区滚动、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换。
+- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区滚动、工作区分组的排序/折叠/归组与清理、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。
 
 ### 常见排错
@@ -157,4 +167,6 @@ npm run verify      # 以上四步串联：typecheck → lint → check → test
 | 测试报滚动条断言失败 | 样式里出现了原生 `scrollbar-width` / `scrollbar-color`，改回 `--dsh-scrollbar-*` |
 | 设置改了但界面不动 | 字段没用 `.volatile()`，或 Client 侧未走 `readSettings()` 重新发布 |
 | 系统提示词不出现 | 宿主未提供 `uiConversation`，或该轮拿不到初始提示 |
+| 分组标题行不出现 | 左侧栏使用了平铺列表/搜索视图（无顶层工作区段），或 `workspaceGroups` 关闭 |
+| 折叠状态没记住 | 浏览器禁用了 `localStorage`；折叠状态存在本地而非配置里 |
 | 子代理模型不显示 | 会话不是子代理、路由不完整，或 `subagentModel` 关闭 |

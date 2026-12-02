@@ -19,6 +19,8 @@
         stepAutoAccordion: true
         showSystemPrompt: true
         workspaceSessionScroll: true
+        workspaceGroups: true
+        workspaceGroupsData: ''
         sidebarDirectSettings: true
         hideSidebarNewSession: true
         hiddenSidebarPanels: ''
