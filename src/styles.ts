@@ -301,7 +301,7 @@ export function buildSurfaceCss(): string {
   const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
   const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
   const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
-  const wsgRail = `${wsgTree} > [data-rs-wsg-color]`;
+  const wsgRail = `${wsgTree} > [data-rs-wsg-rail]`;
   /** Any workspace row inside the tree, relative to the selected section. */
   const wsgRowDesc = `[data-row-key^="workspace:"]`;
 
@@ -319,29 +319,29 @@ export function buildSurfaceCss(): string {
   blocks.push(
     rule(
       wsgTree,
-      ["  display: flex;", "  flex-direction: column;", "  min-width: 0;"].join("\n"),
+      [
+        "  display: flex;",
+        "  flex-direction: column;",
+        "  min-width: 0;",
+        // The rail elements are absolutely positioned children of the tree, so
+        // the tree is their offsetParent.
+        "  position: relative;",
+      ].join("\n"),
     ),
-    // Continuous rail: each segment owns its slice and the ±1px overlap hides
-    // the rounded caps between neighbours, so only the group's two ends show a
-    // rounded tip.
-    // The official sheet adds a 4px top margin between sibling sections; the
-    // rail has to run through, so grouped sections opt out of it.
+    // One continuous rail per group: the controller owns a single absolutely
+    // positioned pill per visible group and animates `top`/`height`, so the
+    // colour never stretches out of step with the official row animations.
     rule(
       wsgRail,
-      "  position: relative;\n  margin-top: 0;",
-    ),
-    rule(
-      `${wsgRail}::before`,
       [
-        "  content: \"\";",
         "  position: absolute;",
-        "  z-index: 1;",
-        "  inset-block: -1px;",
-        "  inset-inline-start: 0;",
+        "  left: 2px;",
         "  width: 2.5px;",
-        "  border-radius: 2px;",
+        "  border-radius: 999px;",
         "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
         "  pointer-events: none;",
+        "  z-index: 1;",
+        "  transition: top 180ms cubic-bezier(0.2, 0, 0, 1), height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms ease;",
       ].join("\n"),
     ),
     rule(
@@ -355,7 +355,7 @@ export function buildSurfaceCss(): string {
         "  min-height: 28px;",
         "  margin: 6px 0 0;",
         "  padding: 0 6px 0 8px;",
-        "  border-radius: var(--dsw-radius-md);",
+        "  border-radius: 6px;",
         "  color: var(--dsw-alias-label-tertiary);",
         "  font-size: 12px;",
         "  line-height: 18px;",
@@ -474,16 +474,19 @@ export function buildSurfaceCss(): string {
         "  border-radius: var(--dsw-radius-sm);",
       ].join("\n"),
     ),
-    // Group end: breathing room plus a hairline, so groups read as blocks.
+    // Group end: breathing room only. A hairline here would fight the rounded
+    // rail and the header's rounded corners.
     rule(
       `${wsgTree} > [data-rs-wsg-end="true"]`,
-      [
-        "  margin-bottom: 8px;",
-        "  padding-bottom: 4px;",
-        "  border-bottom: .5px solid var(--dsh-rs-divider, var(--dsw-alias-border-l2));",
-      ].join("\n"),
+      "  margin-bottom: 6px;",
     ),
     // Drop markers follow the official `workspaceDropBefore/After` line style.
+    // Markers are painted on the header (before a group) or on a member row
+    // (after a group), so the marker element must be a containing block.
+    rule(
+      `${wsgTree} > [data-rs-wsg-drop]`,
+      "  position: relative;",
+    ),
     rule(
       `${wsgTree} > [data-rs-wsg-drop="before"]::after,\n${wsgTree} > [data-rs-wsg-drop="after"]::after`,
       [

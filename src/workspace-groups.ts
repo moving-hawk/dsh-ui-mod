@@ -25,7 +25,15 @@
  *   - `Shift`/`Ctrl`/`Meta` click a workspace row: toggle its selection;
  *     right click then assigns the selection to a group;
  *   - drag a workspace onto a header (into the group) or onto another workspace
- *     (before/after it), following the official `workspaceGroupHalf` rule.
+ *     (before/after it), following the official `workspaceGroupHalf` rule;
+ *   - drag a group header onto another group's upper/lower half to move the
+ *     whole group before/after it.
+ *
+ * The colour rail is one absolutely positioned pill per visible group
+ * (`[data-rs-wsg-rail="<groupId>"]`) measured from the header and the last
+ * visible member and animated through CSS transitions, so it grows and shrinks
+ * with the official row animation instead of being spliced out of per-section
+ * pseudo elements.
  *
  * `dispose()` (or switching the feature off) removes every node, every
  * `data-rs-wsg-*` attribute and every inline `style.order`, so the official
@@ -57,6 +65,7 @@ const COLLAPSED_ATTR = "data-rs-wsg-collapsed";
 const SELECTED_ATTR = "data-rs-wsg-selected";
 const COLOR_ATTR = "data-rs-wsg-color";
 const END_ATTR = "data-rs-wsg-end";
+const RAIL_ATTR = "data-rs-wsg-rail";
 const DROP_ATTR = "data-rs-wsg-drop";
 const MENU_ATTR = "data-rs-wsg-menu";
 const CARD_ATTR = "data-rs-wsg-card";
@@ -65,10 +74,8 @@ const PICK_ATTR = "data-rs-wsg-pick";
 const DOT_ATTR = "data-rs-wsg-dot";
 const NAME_INPUT_ATTR = "data-rs-wsg-name-input";
 const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
-/** Gap between two groups in the Flex order space; also the member stride. */
+/** One flex-order step per rendered block; members sit inside one block. */
 const GROUP_ORDER_STRIDE = 1000;
-/** Sorts below every group so ungrouped workspaces stay last, in tree order. */
-const UNGROUPED_BASE = 100000;
 const DEFAULT_COLOR: AccentId = "blue";
 const MENU_WIDTH = 216;
 const MENU_HEIGHT = 232;
@@ -83,9 +90,18 @@ interface TreeSegment {
   key: string;
   /** The `[data-row-key^="workspace:"]` row inside the segment. */
   row: HTMLElement;
+  /** Original tree position; the slot space every group is anchored in. */
+  index: number;
 }
 
 type DropKind = "into" | "before" | "after";
+
+/** Where one rail hangs: its header, its visible members and collapse state. */
+interface RailSource {
+  header: HTMLElement;
+  members: HTMLElement[];
+  collapsed: boolean;
+}
 
 /** Element children without depending on a live `HTMLCollection`. */
 function childElements(el: Element): Element[] {
@@ -203,6 +219,11 @@ function accentOf(value: unknown): AccentId {
     : DEFAULT_COLOR;
 }
 
+/** Read a layout metric defensively; unknown sources count as zero. */
+function num(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
 function readGroups(getData: () => string): WorkspaceGroupDef[] {
   const normalized = normalizeWorkspaceGroupsData(getData());
   if (normalized === "") return [];
@@ -217,7 +238,14 @@ function readGroups(getData: () => string): WorkspaceGroupDef[] {
         continue;
       }
       const workspaces = record.workspaces.filter((key): key is string => typeof key === "string");
-      groups.push({ id: record.id, name: record.name, color: accentOf(record.color), workspaces });
+      const group: WorkspaceGroupDef = {
+        id: record.id,
+        name: record.name,
+        color: accentOf(record.color),
+        workspaces,
+      };
+      if (typeof record.slot === "number") group.slot = record.slot;
+      groups.push(group);
     }
     return groups;
   } catch {
@@ -229,12 +257,16 @@ function readGroups(getData: () => string): WorkspaceGroupDef[] {
 function serializeGroups(groups: readonly WorkspaceGroupDef[]): string {
   if (groups.length === 0) return "";
   return JSON.stringify(
-    groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      color: group.color ?? DEFAULT_COLOR,
-      workspaces: group.workspaces,
-    })),
+    groups.map((group) => {
+      const record: Record<string, unknown> = {
+        id: group.id,
+        name: group.name,
+        color: group.color ?? DEFAULT_COLOR,
+        workspaces: group.workspaces,
+      };
+      if (group.slot !== undefined) record.slot = group.slot;
+      return record;
+    }),
   );
 }
 
@@ -279,6 +311,8 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let layoutChanged = false;
 
   const headersByTree = new Map<HTMLElement, Map<string, HTMLElement>>();
+  const railsByTree = new Map<HTMLElement, Map<string, HTMLElement>>();
+  const railSources = new Map<HTMLElement, RailSource>();
   const headerContentKey = new WeakMap<HTMLElement, string>();
   const segmentByRow = new Map<HTMLElement, TreeSegment>();
   const segmentByEl = new Map<HTMLElement, TreeSegment>();
@@ -296,10 +330,20 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let cardInput: HTMLInputElement | null = null;
 
   let lastAnchor: { x: number; y: number } = { x: EDGE_MARGIN, y: EDGE_MARGIN };
+  /** Pending `requestAnimationFrame` handle for rail measuring. */
+  let railFrame: number | null = null;
 
   let dragKey: string | null = null;
+  let dragGroupId: string | null = null;
   let dropEl: HTMLElement | null = null;
   let dropKind: DropKind | null = null;
+  /** Target group of a group drag; `null` for a workspace drag. */
+  let dropGroupId: string | null = null;
+  /** Original tree index of the ungrouped row a group drag targets. */
+  let dropSlot: number | null = null;
+
+  /** Slot each visible group is currently rendered at; drives group drags. */
+  const resolvedSlots = new Map<string, number>();
 
   const label = (key: string): string => {
     const text = options.t(key);
@@ -325,6 +369,19 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       next.push({ ...group, workspaces: remains });
     }
     return next;
+  };
+
+  /** Tree slot of the first live workspace among `keys`; `0` when none is live. */
+  const slotForKeys = (keys: readonly string[]): number => {
+    for (const key of keys) {
+      let best: number | null = null;
+      for (const segment of segmentByEl.values()) {
+        if (segment.key !== key) continue;
+        if (best === null || segment.index < best) best = segment.index;
+      }
+      if (best !== null) return best;
+    }
+    return 0;
   };
 
   const assignKeysToGroup = (groupId: string, keys: readonly string[]): void => {
@@ -372,7 +429,13 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const trimmed = name.trim();
     const next: WorkspaceGroupDef[] = [
       ...groups,
-      { id, name: trimmed === "" ? label("workspaceGroups.untitled") : trimmed, color, workspaces: [...keys] },
+      {
+        id,
+        name: trimmed === "" ? label("workspaceGroups.untitled") : trimmed,
+        color,
+        slot: slotForKeys(keys),
+        workspaces: [...keys],
+      },
     ];
     commitGroups(next);
   };
@@ -431,6 +494,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       for (const child of childElements(current)) {
         if (child.getAttribute?.("role") === "group") continue;
         if (child.hasAttribute?.(HEADER_ATTR)) continue;
+        if (child.hasAttribute?.(RAIL_ATTR)) continue;
         const key = readRowKey(child);
         if (key === null) {
           queue.push(child);
@@ -446,12 +510,13 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const segments: TreeSegment[] = [];
     for (const child of childElements(tree)) {
       if (child.hasAttribute?.(HEADER_ATTR)) continue;
+      if (child.hasAttribute?.(RAIL_ATTR)) continue;
       const el = child as HTMLElement;
       const row = findWorkspaceRow(el);
       if (!row) continue;
       const key = readRowKey(row)?.slice(WORKSPACE_ROW_PREFIX.length) ?? "";
       if (key === "") continue;
-      segments.push({ el, key, row });
+      segments.push({ el, key, row, index: segments.length });
     }
     return segments;
   };
@@ -470,6 +535,8 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     setAttr(header, "aria-expanded", isCollapsed ? "false" : "true");
     setAttr(header, "aria-label", group.name);
     setAttr(header, COLOR_ATTR, color);
+    // The header is the drag handle for the whole group.
+    setAttr(header, "draggable", "true");
     if (isCollapsed) setAttr(header, COLLAPSED_ATTR, "true");
     else removeAttr(header, COLLAPSED_ATTR);
     if (headerContentKey.get(header) === contentKey) return;
@@ -523,6 +590,105 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     map.set(groupId, header);
     layoutChanged = true;
     return header;
+  };
+
+  // ── Colour rails ──────────────────────────────────────────────────────────
+  /** One absolutely positioned pill per visible group; created lazily. */
+  const ensureRail = (tree: HTMLElement, groupId: string, color: AccentId): HTMLElement => {
+    let map = railsByTree.get(tree);
+    if (!map) {
+      map = new Map<string, HTMLElement>();
+      railsByTree.set(tree, map);
+    }
+    const existing = map.get(groupId);
+    if (existing && existing.parentNode === tree) {
+      if (setAttr(existing, COLOR_ATTR, color)) layoutChanged = true;
+      return existing;
+    }
+    if (existing) {
+      railSources.delete(existing);
+      removeNode(existing);
+    }
+    const rail = createElement("div");
+    rail.setAttribute(RAIL_ATTR, groupId);
+    rail.setAttribute(COLOR_ATTR, color);
+    rail.setAttribute("aria-hidden", "true");
+    // Fade in on the first measurement so a fresh rail never pops.
+    if (rail.style) rail.style.opacity = "0";
+    tree.appendChild(rail);
+    map.set(groupId, rail);
+    layoutChanged = true;
+    return rail;
+  };
+
+  const setRailSpan = (rail: HTMLElement, top: number, height: number): void => {
+    if (!rail.style) return;
+    rail.style.top = `${Math.round(top * 10) / 10}px`;
+    rail.style.height = `${Math.round(height * 10) / 10}px`;
+    if (rail.style.opacity !== "1") rail.style.opacity = "1";
+  };
+
+  /**
+   * Collapsed: the pill sits inside the header, `5px` off both rounded ends.
+   * Expanded: it starts under the header and ends `4px` above the last member.
+   */
+  const positionRail = (rail: HTMLElement, source: RailSource): void => {
+    const headerTop = num(source.header.offsetTop);
+    const headerHeight = num(source.header.offsetHeight);
+    if (source.collapsed) {
+      setRailSpan(rail, headerTop + 5, Math.max(8, headerHeight - 10));
+      return;
+    }
+    const last = source.members[source.members.length - 1];
+    const top = headerTop + 4;
+    const bottom = last ? num(last.offsetTop) + num(last.offsetHeight) - 4 : headerTop + headerHeight - 4;
+    setRailSpan(rail, top, Math.max(8, bottom - top));
+  };
+
+  const positionRails = (tree: HTMLElement): void => {
+    const map = railsByTree.get(tree);
+    if (!map) return;
+    for (const rail of map.values()) {
+      const source = railSources.get(rail);
+      if (source) positionRail(rail, source);
+    }
+  };
+
+  const positionAllRails = (): void => {
+    for (const tree of Array.from(railsByTree.keys())) positionRails(tree);
+  };
+
+  const scheduleRails = (): void => {
+    if (disposed || railFrame !== null) return;
+    if (typeof requestAnimationFrame !== "function") {
+      positionAllRails();
+      return;
+    }
+    railFrame = requestAnimationFrame(() => {
+      railFrame = null;
+      if (!disposed) positionAllRails();
+    });
+  };
+
+  /**
+   * Member rows and headers are re-measured when the official animation resizes
+   * them, so the rail grows and shrinks with the same 180ms curve.
+   */
+  const resizeObserver =
+    typeof ResizeObserver === "function" ? new ResizeObserver(() => scheduleRails()) : null;
+
+  const syncRailObservers = (): void => {
+    if (!resizeObserver) return;
+    resizeObserver.disconnect();
+    for (const [tree, map] of railsByTree) {
+      resizeObserver.observe(tree);
+      for (const rail of map.values()) {
+        const source = railSources.get(rail);
+        if (!source) continue;
+        resizeObserver.observe(source.header);
+        for (const member of source.members) resizeObserver.observe(member);
+      }
+    }
   };
 
   // ── Floating panel (context menu and group card) ───────────────────────────
@@ -922,6 +1088,8 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     if (dropEl) removeAttr(dropEl, DROP_ATTR);
     dropEl = null;
     dropKind = null;
+    dropGroupId = null;
+    dropSlot = null;
   };
 
   const setDropMarker = (el: HTMLElement, kind: DropKind): void => {
@@ -934,7 +1102,31 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
 
   const resetDrag = (): void => {
     dragKey = null;
+    dragGroupId = null;
     clearDropMarker();
+  };
+
+  /** The header (and the last visible member) of a rendered group. */
+  const groupAnchor = (groupId: string): { header: HTMLElement; last: HTMLElement | null } | null => {
+    for (const map of railsByTree.values()) {
+      const rail = map.get(groupId);
+      if (!rail) continue;
+      const source = railSources.get(rail);
+      if (!source) continue;
+      return {
+        header: source.header,
+        // A collapsed group ends at its header; its members are hidden.
+        last: source.collapsed ? null : source.members[source.members.length - 1] ?? null,
+      };
+    }
+    return null;
+  };
+
+  /** Official `workspaceGroupHalf` rule: the pointer's half of `el`'s box. */
+  const halfOf = (el: HTMLElement, event: Event): DropKind => {
+    const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+    const pointer = num((event as MouseEvent).clientY);
+    return rect && pointer >= rect.top + rect.height / 2 ? "after" : "before";
   };
 
   /** The top-level segment under a drag target, whatever node the pointer hits. */
@@ -957,17 +1149,63 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     if (disposed) return;
     const target = event.target as Node | null;
     if (!target || target.nodeType !== 1) return;
+    // A group header drags the whole group; the official rows stay untouched.
+    const header = closestAttr(target, HEADER_ATTR);
+    const draggedGroup = header?.getAttribute(HEADER_ATTR) ?? "";
+    if (draggedGroup !== "") {
+      event.stopPropagation?.();
+      dragGroupId = draggedGroup;
+      dragKey = null;
+      clearDropMarker();
+      return;
+    }
     const segment = segmentAt(target);
     if (!segment) return;
     dragKey = segment.key;
+    dragGroupId = null;
     clearDropMarker();
   };
 
   const onDragOver = (event: Event): void => {
-    if (disposed || dragKey === null) return;
+    if (disposed) return;
     const target = event.target as Node | null;
     if (!target || target.nodeType !== 1) return;
     const element = target as HTMLElement;
+
+    if (dragGroupId !== null) {
+      const header = closestAttr(element, HEADER_ATTR);
+      const segment = header ? null : segmentAt(target);
+      const targetGroupId = header
+        ? header.getAttribute(HEADER_ATTR)
+        : (segment?.el.getAttribute(MEMBER_ATTR) ?? null);
+      if (targetGroupId) {
+        if (targetGroupId === dragGroupId) {
+          clearDropMarker();
+          return;
+        }
+        const anchor = groupAnchor(targetGroupId);
+        if (!anchor) return;
+        event.preventDefault?.();
+        const kind = halfOf(header ?? segment?.row ?? anchor.header, event);
+        dropGroupId = targetGroupId;
+        dropSlot = null;
+        setDropMarker(kind === "after" ? (anchor.last ?? anchor.header) : anchor.header, kind);
+        return;
+      }
+      // Otherwise the whole group may land among the ungrouped workspaces.
+      if (!segment || segment.el.getAttribute(MEMBER_ATTR)) {
+        clearDropMarker();
+        return;
+      }
+      event.preventDefault?.();
+      const kind = halfOf(segment.row, event);
+      dropGroupId = null;
+      dropSlot = segment.index;
+      setDropMarker(segment.el, kind);
+      return;
+    }
+
+    if (dragKey === null) return;
     const header = closestAttr(element, HEADER_ATTR);
     if (header) {
       event.preventDefault?.();
@@ -977,14 +1215,59 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const segment = segmentAt(target);
     if (!segment) return;
     event.preventDefault?.();
-    const rect = typeof segment.row.getBoundingClientRect === "function" ? segment.row.getBoundingClientRect() : null;
-    const pointer = typeof (event as MouseEvent).clientY === "number" ? (event as MouseEvent).clientY : 0;
-    const half = rect && pointer >= rect.top + rect.height / 2 ? "after" : "before";
-    setDropMarker(segment.el, half);
+    setDropMarker(segment.el, halfOf(segment.row, event));
+  };
+
+  /**
+   * Move a whole group to the target block, persisting the new slot so the
+   * position survives a reload.
+   */
+  const placeGroup = (
+    groupId: string,
+    targetGroupId: string | null,
+    targetSlot: number | null,
+    kind: DropKind,
+  ): void => {
+    const groups = readGroups(options.getData);
+    const from = groups.findIndex((group) => group.id === groupId);
+    const moved = groups[from];
+    if (!moved) return;
+    const rest = groups.filter((group) => group.id !== groupId);
+    let slot: number;
+    let insertAt = rest.length;
+    if (targetGroupId !== null) {
+      const index = rest.findIndex((group) => group.id === targetGroupId);
+      if (index === -1) return;
+      slot = resolvedSlots.get(targetGroupId) ?? rest[index]?.slot ?? 0;
+      insertAt = kind === "before" ? index : index + 1;
+    } else if (targetSlot !== null) {
+      // An ungrouped row is an insertion point in the original tree order.
+      slot = Math.max(0, kind === "before" ? targetSlot : targetSlot + 1);
+    } else {
+      return;
+    }
+    const next = [...rest];
+    next.splice(insertAt, 0, { ...moved, slot });
+    const unchanged = next.every(
+      (group, index) => group.id === groups[index]?.id && group.slot === groups[index]?.slot,
+    );
+    if (unchanged) return;
+    commitGroups(next);
   };
 
   const onDrop = (event: Event): void => {
     if (disposed) return;
+    if (dragGroupId !== null) {
+      const groupId = dragGroupId;
+      const targetGroupId = dropGroupId;
+      const targetSlot = dropSlot;
+      const kind = dropKind;
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      resetDrag();
+      if (kind === "before" || kind === "after") placeGroup(groupId, targetGroupId, targetSlot, kind);
+      return;
+    }
     if (dragKey === null || dropEl === null || dropKind === null) {
       resetDrag();
       return;
@@ -1035,7 +1318,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     }
 
     const claimed = new Set<string>();
-    const active: Array<{ group: WorkspaceGroupDef; members: TreeSegment[] }> = [];
+    const active: Array<{ group: WorkspaceGroupDef; members: TreeSegment[]; slot: number }> = [];
     for (const group of groups) {
       const members: TreeSegment[] = [];
       for (const key of group.workspaces) {
@@ -1045,18 +1328,67 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         claimed.add(key);
         members.push(segment);
       }
-      if (members.length > 0) active.push({ group, members });
+      if (members.length === 0) continue;
+      // A group is anchored to the tree slot of its first selected workspace;
+      // a group without a stored slot sits exactly where that workspace was.
+      const wanted = group.slot ?? members[0]?.index ?? segments.length;
+      active.push({ group, members, slot: Math.max(0, Math.min(wanted, segments.length)) });
     }
 
-    const liveGroupIds = new Set<string>();
+    for (const segment of segments) {
+      segmentEls.add(segment.el);
+      const isSelected = selected.has(segment.key);
+      const selectionFlipped = isSelected
+        ? setAttr(segment.el, SELECTED_ATTR, "true")
+        : removeAttr(segment.el, SELECTED_ATTR);
+      if (selectionFlipped) layoutChanged = true;
+    }
+
+    // Interleave group blocks with the ungrouped rows. A group anchored at slot
+    // `s` renders before the row whose original index is `s`, so a slot reads
+    // like an insertion point in the original tree order and two groups may
+    // share one slot (definition order breaks the tie).
+    type Block = {
+      slot: number;
+      rank: number;
+      tie: number;
+      entry: { group: WorkspaceGroupDef; members: TreeSegment[] } | null;
+      segment: TreeSegment | null;
+    };
+    const blocks: Block[] = [];
     for (let index = 0; index < active.length; index += 1) {
       const entry = active[index];
       if (!entry) continue;
+      blocks.push({ slot: entry.slot, rank: 0, tie: index, entry: { group: entry.group, members: entry.members }, segment: null });
+    }
+    for (const segment of segments) {
+      if (claimed.has(segment.key)) continue;
+      blocks.push({ slot: segment.index, rank: 1, tie: segment.index, entry: null, segment });
+    }
+    blocks.sort((a, b) => a.slot - b.slot || a.rank - b.rank || a.tie - b.tie);
+
+    const liveGroupIds = new Set<string>();
+    let cursor = 0;
+    for (const block of blocks) {
+      const base = cursor * GROUP_ORDER_STRIDE;
+      if (block.segment) {
+        const segment = block.segment;
+        removeAttr(segment.el, MEMBER_ATTR);
+        removeAttr(segment.el, COLLAPSED_ATTR);
+        removeAttr(segment.el, COLOR_ATTR);
+        removeAttr(segment.el, END_ATTR);
+        if (setOrder(segment.el, base)) layoutChanged = true;
+        orderEls.add(segment.el);
+        cursor += 1;
+        continue;
+      }
+      const entry = block.entry;
+      if (!entry) continue;
       const { group, members } = entry;
       const color = group.color ?? DEFAULT_COLOR;
-      const base = index * GROUP_ORDER_STRIDE;
       const isCollapsed = collapsed.has(group.id);
       liveGroupIds.add(group.id);
+      resolvedSlots.set(group.id, block.slot);
 
       const header = ensureHeader(tree, group.id);
       if (setOrder(header, base)) layoutChanged = true;
@@ -1064,6 +1396,13 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       const headerEnd = isCollapsed ? setAttr(header, END_ATTR, "true") : removeAttr(header, END_ATTR);
       if (headerEnd) layoutChanged = true;
       renderHeader(header, group, members.length, isCollapsed);
+
+      const rail = ensureRail(tree, group.id, color);
+      railSources.set(rail, {
+        header,
+        members: members.map((member) => member.el),
+        collapsed: isCollapsed,
+      });
 
       for (let memberIndex = 0; memberIndex < members.length; memberIndex += 1) {
         const member = members[memberIndex];
@@ -1079,6 +1418,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         const ends = isLast && !isCollapsed ? setAttr(member.el, END_ATTR, "true") : removeAttr(member.el, END_ATTR);
         if (ends) layoutChanged = true;
       }
+      cursor += members.length + 1;
     }
 
     const map = headersByTree.get(tree);
@@ -1093,32 +1433,27 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       }
     }
 
-    for (let index = 0; index < segments.length; index += 1) {
-      const segment = segments[index];
-      if (!segment) continue;
-      segmentEls.add(segment.el);
-      const isSelected = selected.has(segment.key);
-      const selectionFlipped = isSelected
-        ? setAttr(segment.el, SELECTED_ATTR, "true")
-        : removeAttr(segment.el, SELECTED_ATTR);
-      if (selectionFlipped) layoutChanged = true;
-      if (claimed.has(segment.key)) continue;
-      removeAttr(segment.el, MEMBER_ATTR);
-      removeAttr(segment.el, COLLAPSED_ATTR);
-      removeAttr(segment.el, COLOR_ATTR);
-      removeAttr(segment.el, END_ATTR);
-      // Ungrouped sections keep their original relative order, below every group.
-      if (setOrder(segment.el, UNGROUPED_BASE + index)) layoutChanged = true;
-      orderEls.add(segment.el);
+    const railMap = railsByTree.get(tree);
+    if (railMap) {
+      for (const [groupId, rail] of Array.from(railMap.entries())) {
+        if (liveGroupIds.has(groupId)) continue;
+        removeNode(rail);
+        railSources.delete(rail);
+        railMap.delete(groupId);
+        layoutChanged = true;
+      }
     }
 
     for (const child of childElements(tree)) {
       if (child.hasAttribute?.(HEADER_ATTR)) continue;
+      if (child.hasAttribute?.(RAIL_ATTR)) continue;
       if (segments.some((segment) => segment.el === child)) continue;
       // Non-segment children (empty state, drop indicators) stay at the bottom.
-      if (setOrder(child as HTMLElement, UNGROUPED_BASE + segments.length + 1)) layoutChanged = true;
+      if (setOrder(child as HTMLElement, (cursor + 1) * GROUP_ORDER_STRIDE)) layoutChanged = true;
       orderEls.add(child as HTMLElement);
     }
+
+    scheduleRails();
   };
 
   const syncAll = (): void => {
@@ -1129,6 +1464,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         ? Array.from(document.querySelectorAll<HTMLElement>(TREE_SELECTOR))
         : [];
     const groups = readGroups(options.getData);
+    resolvedSlots.clear();
     const liveTrees = new Set<HTMLElement>();
     const liveRows = new Set<HTMLElement>();
     const liveSegments = new Set<HTMLElement>();
@@ -1176,6 +1512,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     if (panelKind === "card" && cardGroupId !== null && !groups.some((group) => group.id === cardGroupId)) {
       closePanel();
     }
+    syncRailObservers();
     if (layoutChanged) options.onLayoutChange?.();
   };
 
@@ -1187,6 +1524,14 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         headerContentKey.delete(header);
       }
       headersByTree.delete(tree);
+    }
+    const railMap = railsByTree.get(tree);
+    if (railMap) {
+      for (const rail of railMap.values()) {
+        removeNode(rail);
+        railSources.delete(rail);
+      }
+      railsByTree.delete(tree);
     }
     for (const el of Array.from(segmentEls)) {
       if (!isInside(el, tree)) continue;
@@ -1220,6 +1565,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const el = node as Element;
     return (
       el.hasAttribute?.(HEADER_ATTR) ||
+      el.hasAttribute?.(RAIL_ATTR) ||
       el.hasAttribute?.(MENU_ATTR) ||
       el.hasAttribute?.(CARD_ATTR) ||
       el.hasAttribute?.(TREE_ATTR)
@@ -1264,6 +1610,9 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       if (disposed) return;
       disposed = true;
       scheduled = false;
+      if (railFrame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(railFrame);
+      railFrame = null;
+      resizeObserver?.disconnect();
       observer.disconnect();
       body.removeEventListener?.("click", onClick, true);
       body.removeEventListener?.("contextmenu", onContextMenu, true);
@@ -1278,6 +1627,12 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         for (const header of map.values()) removeNode(header);
       }
       headersByTree.clear();
+      for (const map of railsByTree.values()) {
+        for (const rail of map.values()) removeNode(rail);
+      }
+      railsByTree.clear();
+      railSources.clear();
+      resolvedSlots.clear();
       for (const el of segmentEls) {
         removeAttr(el, MEMBER_ATTR);
         removeAttr(el, COLLAPSED_ATTR);

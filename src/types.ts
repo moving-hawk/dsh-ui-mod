@@ -41,6 +41,12 @@ export interface WorkspaceGroupDef {
   name: string;
   /** Accent reused from `palettes.ts`; `blue` when omitted. */
   color?: AccentId;
+  /**
+   * Tree slot the group is anchored to: it renders before the top-level
+   * workspace whose original tree index is `slot`. `undefined` anchors the
+   * group to its first member, i.e. where that workspace already sat.
+   */
+  slot?: number;
   workspaces: string[];
 }
 

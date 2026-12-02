@@ -158,7 +158,12 @@ export function normalizeWorkspaceGroupsData(raw: unknown): string {
     }
     if (workspaces.length === 0) continue;
     seenIds.add(id);
-    groups.push({ id, name: name === "" ? id : name, color, workspaces });
+    const rawSlot = record.slot;
+    const slot =
+      typeof rawSlot === "number" && Number.isInteger(rawSlot) && rawSlot >= 0 ? rawSlot : undefined;
+    const group: WorkspaceGroupDef = { id, name: name === "" ? id : name, color, workspaces };
+    if (slot !== undefined) group.slot = slot;
+    groups.push(group);
   }
   return groups.length === 0 ? "" : JSON.stringify(groups);
 }

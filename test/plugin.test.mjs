@@ -206,9 +206,21 @@ test("workspace group rails reuse the six accents and no longer inject a row but
     assert.match(css, new RegExp(`html\\[data-rs-workspace-groups="on"\\] \\[data-rs-wsg-color="${id}"\\]`));
     assert.match(css, new RegExp(`--dsh-rs-wsg-bar: var\\(--dsh-rs-wsg-${id}\\)`));
   }
-  // The rail is a 2.5px pseudo-element on the leading edge — no indent.
-  assert.match(css, /\[data-rs-wsg-color\]::before \{\s*content: "";\s*position: absolute;[\s\S]{0,260}width: 2\.5px;/);
-  assert.match(css, /\[data-rs-wsg-end="true"\] \{[\s\S]{0,120}border-bottom: \.5px solid var\(--dsh-rs-divider/);
+  // The tree is the containing block of the absolutely positioned rails.
+  assert.match(css, /\[data-rs-wsg-tree="true"\] \{\s*display: flex;\s*flex-direction: column;\s*min-width: 0;\s*position: relative;/);
+  // One rail element per group: a 2.5px pill on the leading edge, no indent and
+  // no spliced pseudo-element on the sections themselves.
+  assert.match(
+    css,
+    /\[data-rs-wsg-rail\] \{\s*position: absolute;\s*left: 2px;\s*width: 2\.5px;\s*border-radius: 999px;[\s\S]{0,400}transition: top 180ms cubic-bezier\(0\.2, 0, 0, 1\), height 180ms cubic-bezier\(0\.2, 0, 0, 1\), opacity 150ms ease;/,
+  );
+  assert.ok(!css.includes("[data-rs-wsg-color]::before"), "the spliced per-section rail is gone");
+  // Groups are separated by whitespace only — no hairline under a group.
+  assert.match(css, /\[data-rs-wsg-end="true"\] \{\s*margin-bottom: 6px;\s*\}/);
+  assert.ok(!/\[data-rs-wsg-end="true"\][\s\S]{0,160}border-bottom/.test(css), "the group end keeps no border");
+  // The header keeps the official row radius instead of a drawn box.
+  assert.match(css, /\[data-rs-wsg-header\] \{[\s\S]{0,400}border-radius: 6px;/);
+  assert.ok(!/\[data-rs-wsg-header\] \{[\s\S]{0,400}border: /.test(css), "the folded header draws no box");
   assert.ok(!css.includes("rs-wsg-assign"), "the workspace row no longer gets an injected button");
   assert.ok(!css.includes("rs-wsg-popover"), "the old popover stylesheet is gone");
 });
@@ -2496,6 +2508,30 @@ function selectedSections(dom) {
   return dom.sections.filter((section) => section.getAttribute("data-rs-wsg-selected") === "true");
 }
 
+function railsOf(dom) {
+  return dom.tree.children.filter((child) => child.hasAttribute?.("data-rs-wsg-rail"));
+}
+
+function railOf(dom, groupId) {
+  return railsOf(dom).find((rail) => rail.getAttribute("data-rs-wsg-rail") === groupId) ?? null;
+}
+
+/** Give a group a measurable layout: header at `top`, members stacked below. */
+function layoutGroup(dom, groupId, { top = 0, headerHeight = 28, memberHeight = 56 } = {}) {
+  const header = headerOf(dom, groupId);
+  if (!header) throw new Error(`no header for ${groupId}`);
+  header.offsetTop = top;
+  header.offsetHeight = headerHeight;
+  let cursor = top + headerHeight;
+  for (const section of dom.sections) {
+    if (section.getAttribute("data-rs-wsg-member") !== groupId) continue;
+    section.offsetTop = cursor;
+    section.offsetHeight = memberHeight;
+    cursor += memberHeight;
+  }
+  return { headerHeight, cursor };
+}
+
 const rightClick = (el, x = 40, y = 60) =>
   el.dispatchEvent({ type: "contextmenu", clientX: x, clientY: y, button: 2 });
 
@@ -2563,17 +2599,18 @@ test("workspace groups order sections, add colour rails and never touch the offi
 
   const headers = headersOf(dom);
   assert.equal(headers.length, 2, "only non-empty groups get a header");
-  assert.equal(headerOf(dom, "g1").style.order, "0");
-  assert.equal(headerOf(dom, "g2").style.order, "1000");
+  // A group without a stored slot is anchored to its first member's tree slot,
+  // so `g2` (workspace `ws-1`, index 0) renders first and `g1` right after.
+  assert.equal(headerOf(dom, "g2").style.order, "0");
+  assert.equal(headerOf(dom, "g1").style.order, "2000");
 
-  // Members take `groupIndex * 1000 + memberIndex + 1`; ungrouped workspaces
-  // keep their original relative order below every group.
+  // Members sit inside their group's block; ungrouped rows keep tree order.
   assert.equal(ws2.getAttribute("data-rs-wsg-member"), "g1");
-  assert.equal(ws2.style.order, "1");
+  assert.equal(ws2.style.order, "2001");
   assert.equal(ws1.getAttribute("data-rs-wsg-member"), "g2");
-  assert.equal(ws1.style.order, "1001");
+  assert.equal(ws1.style.order, "1");
   assert.equal(ws3.hasAttribute("data-rs-wsg-member"), false);
-  assert.equal(ws3.style.order, "100002", "ungrouped workspaces stay last");
+  assert.equal(ws3.style.order, "4000", "the ungrouped workspace keeps its own slot");
 
   // Colour comes from the group and defaults to blue; nothing is indented.
   assert.equal(ws2.getAttribute("data-rs-wsg-color"), "teal");
@@ -2618,6 +2655,16 @@ test("workspace groups order sections, add colour rails and never touch the offi
 
   // Ungrouped sections and empty-state children never receive a header.
   assert.equal(childWithAttr(dom.tree, "data-rs-wsg-header") !== null, true);
+
+  // One absolutely positioned rail per visible group, coloured by the group.
+  const rails = railsOf(dom);
+  assert.equal(rails.length, 2, "one rail per visible group");
+  assert.equal(railOf(dom, "g1").getAttribute("data-rs-wsg-color"), "teal");
+  assert.equal(railOf(dom, "g2").getAttribute("data-rs-wsg-color"), "blue");
+  assert.equal(railOf(dom, "g1").getAttribute("aria-hidden"), "true");
+  assert.equal(railOf(dom, "empty"), null, "collapsed-away groups own no rail");
+  // The rail is the drag handle target: the header itself is draggable.
+  assert.equal(g1Header.getAttribute("draggable"), "true");
   mount.handle();
 });
 
@@ -2823,7 +2870,8 @@ test("the header card edits colour and name and can dissolve the group", async (
   assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-member"), false);
   assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-color"), false);
   assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-end"), false);
-  assert.equal(dom.sections[0].style.order, "100000");
+  assert.equal(dom.sections[0].style.order, "0", "a dissolved group returns its rows to tree order");
+  assert.equal(railOf(dom, "g1"), null, "the rail goes with the group");
   mount.handle();
 });
 
@@ -2872,10 +2920,10 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
   assert.equal(ws1.hasAttribute("data-rs-wsg-member"), false);
-  assert.equal(ws1.style.order, "100000", "the freed workspace joins the ungrouped tail");
-  assert.equal(ws4.style.order, "100003", "the remaining ungrouped row keeps its tree order");
-  assert.equal(ws2.style.order, "1");
-  assert.equal(ws3.style.order, "2");
+  assert.equal(ws1.style.order, "0", "the freed workspace returns to its tree slot");
+  assert.equal(ws4.style.order, "4000", "the remaining ungrouped row keeps its tree slot");
+  assert.equal(ws2.style.order, "1001");
+  assert.equal(ws3.style.order, "1002");
 
   // `dragend` clears a pending marker without touching the data.
   ws3Row.dispatchEvent({ type: "dragstart" });
@@ -2884,6 +2932,143 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   ws3Row.dispatchEvent({ type: "dragend" });
   assert.equal(ws1.hasAttribute("data-rs-wsg-drop"), false);
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
+  mount.handle();
+});
+
+test("the colour rail is one measured pill per group and follows collapse and resize", async () => {
+  const mount = mountWorkspaceGroups(
+    groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1", "ws-2"] }]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }] },
+  );
+  const { dom } = mount;
+  const [ws1, ws2] = dom.sections;
+  const rail = railOf(dom, "g1");
+  assert.ok(rail, "the group owns a rail element");
+  assert.equal(rail.getAttribute("data-rs-wsg-color"), "teal");
+  assert.equal(rail.style.opacity, "0", "a fresh rail fades in after its first measure");
+
+  layoutGroup(dom, "g1", { top: 10, headerHeight: 28, memberHeight: 56 });
+  mount.handle.refresh();
+  dom.flushFrames();
+
+  // Expanded: 4px under the header down to 4px above the last member.
+  assert.equal(rail.style.top, "14px");
+  assert.equal(rail.style.height, "132px");
+  assert.equal(rail.style.opacity, "1");
+
+  // Collapsed: the pill is inset 5px on both rounded ends of the header.
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  dom.flushFrames();
+  assert.equal(rail.style.top, "15px");
+  assert.equal(rail.style.height, "18px");
+
+  // The resize observer re-measures after the official row animation.
+  headerOf(dom, "g1").offsetHeight = 32;
+  dom.notifyResize();
+  dom.flushFrames();
+  assert.equal(rail.style.height, "22px");
+
+  const observer = dom.resizeObservers[dom.resizeObservers.length - 1];
+  assert.ok(observer, "a ResizeObserver watches the rail sources");
+  assert.equal(observer.disconnected, false);
+  assert.ok(observer.targets.has(dom.tree), "the tree is observed");
+  assert.ok(observer.targets.has(headerOf(dom, "g1")), "the header is observed");
+  assert.ok(observer.targets.has(ws1) && observer.targets.has(ws2), "every member is observed");
+
+  mount.handle();
+  assert.equal(railOf(dom, "g1"), null, "dispose removes the rail");
+  assert.equal(dom.resizeObservers.every((item) => item.disconnected), true);
+  assert.equal(dom.pendingFrames.size, 0);
+});
+
+test("dragging a group header moves the whole group before another group or an ungrouped row", async () => {
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "g1", name: "甲组", workspaces: ["ws-1"] },
+      { id: "g2", name: "乙组", workspaces: ["ws-3"] },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }, { key: "ws-4" }] },
+  );
+  const { dom } = mount;
+  const [, ws2, ws3, ws4] = dom.sections;
+  // Slots follow the tree: g1 at 0, the ungrouped ws-2 at 1, g2 at 2, ws-4 at 3.
+  assert.equal(headerOf(dom, "g1").style.order, "0");
+  assert.equal(headerOf(dom, "g2").style.order, "3000");
+  assert.equal(ws2.style.order, "2000");
+  assert.equal(ws4.style.order, "5000");
+
+  // Drop the whole group after the last ungrouped workspace.
+  headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
+  ws4.dispatchEvent({ type: "dragover", clientY: 18 });
+  assert.equal(ws4.getAttribute("data-rs-wsg-drop"), "after");
+  ws4.dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(
+    JSON.parse(mount.getData()).map((group) => [group.id, group.slot]),
+    [
+      ["g1", undefined],
+      ["g2", 4],
+    ],
+  );
+  assert.equal(headerOf(dom, "g2").style.order, "4000");
+  assert.equal(ws3.style.order, "4001");
+  assert.equal(ws4.style.order, "3000", "the ungrouped row keeps its own slot");
+  assert.equal(ws4.hasAttribute("data-rs-wsg-drop"), false, "marker clears on drop");
+
+  // Dropping on another group adopts its slot and its array position.
+  headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
+  headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 18 });
+  assert.equal(
+    dom.sections[0].getAttribute("data-rs-wsg-drop"),
+    "after",
+    "an `after` marker sits under the group's last member",
+  );
+  headerOf(dom, "g1").dispatchEvent({ type: "drop" });
+  await tick();
+  const reordered = JSON.parse(mount.getData());
+  assert.deepEqual(reordered.map((group) => group.id), ["g1", "g2"]);
+  assert.equal(reordered[1].slot, 0, "the dragged group adopts the target slot");
+  assert.equal(headerOf(dom, "g1").style.order, "0");
+  assert.equal(headerOf(dom, "g2").style.order, "2000");
+  assert.equal(ws2.style.order, "4000");
+  assert.equal(ws4.style.order, "5000");
+
+  // A group dropped onto itself clears the marker and changes nothing.
+  headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
+  headerOf(dom, "g2").dispatchEvent({ type: "dragover", clientY: 5 });
+  assert.equal(headerOf(dom, "g2").hasAttribute("data-rs-wsg-drop"), false);
+  headerOf(dom, "g2").dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData()).map((group) => group.id), ["g1", "g2"]);
+  mount.handle();
+});
+
+test("a new group keeps the position of its first selected workspace", async () => {
+  const mount = mountWorkspaceGroups("", {
+    workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }, { key: "ws-4" }],
+  });
+  const { dom } = mount;
+
+  dom.rows[1].dispatchEvent({ type: "click", shiftKey: true });
+  dom.rows[3].dispatchEvent({ type: "click", shiftKey: true });
+  await tick();
+  rightClick(dom.rows[1]);
+  panelAction(menuOf(dom), "new-group").dispatchEvent({ type: "click" });
+  childWithAttr(cardOf(dom), "data-rs-wsg-name-input").value = "中段";
+  panelAction(cardOf(dom), "save").dispatchEvent({ type: "click" });
+  await tick();
+
+  const created = JSON.parse(mount.getData());
+  assert.equal(created.length, 1);
+  assert.equal(created[0].slot, 1, "anchored where the first selected workspace sat");
+  assert.deepEqual(created[0].workspaces, ["ws-2", "ws-4"]);
+  const header = headerOf(dom, created[0].id);
+  assert.equal(dom.sections[0].style.order, "0", "the row before the group stays first");
+  assert.equal(header.style.order, "1000", "the group does not jump to the top");
+  assert.equal(dom.sections[1].style.order, "1001");
+  assert.equal(dom.sections[3].style.order, "1002");
+  assert.equal(dom.sections[2].style.order, "4000", "the row between the members keeps its slot");
   mount.handle();
 });
 
@@ -2943,6 +3128,9 @@ test("workspace groups dispose removes every node, attribute and inline order", 
   assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
   assert.equal(menuOf(dom), null);
   assert.equal(headerOf(dom, "g1"), null);
+  assert.equal(railsOf(dom).length, 0, "every rail is removed");
+  assert.equal(dom.resizeObservers.some((observer) => !observer.disconnected), false, "the resize observer is disconnected");
+  assert.equal(dom.pendingFrames.size, 0, "no rail frame is left scheduled");
   for (const section of dom.sections) {
     assert.equal(section.hasAttribute("data-rs-wsg-member"), false);
     assert.equal(section.hasAttribute("data-rs-wsg-collapsed"), false);

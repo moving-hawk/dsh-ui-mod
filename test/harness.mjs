@@ -745,7 +745,6 @@ export function installHoverCardDom({
       this.disconnected = true;
     }
   };
-
   return {
     card,
     titleEl,
@@ -771,6 +770,9 @@ export function installHoverCardDom({
  */
 export function installWorkspaceGroupsDom(spec = {}) {
   const observers = [];
+  const resizeObservers = [];
+  const pendingFrames = new Map();
+  let frameSeq = 0;
   const docListeners = new Map();
   let activeElement = null;
 
@@ -911,6 +913,10 @@ export function installWorkspaceGroupsDom(spec = {}) {
       return event;
     };
     el._listeners = listeners;
+    // Layout metrics are plain properties here: tests assign them before a
+    // frame flush to model a measured (or resized) sidebar.
+    el.offsetTop = 0;
+    el.offsetHeight = 0;
     el.getBoundingClientRect = () => ({ top: 0, left: 0, width: 100, height: 20 });
     el.querySelectorAll = (selector) => {
       const found = [];
@@ -1061,6 +1067,35 @@ export function installWorkspaceGroupsDom(spec = {}) {
       this.disconnected = true;
     }
   };
+  // Rail measuring is frame-batched and resize-driven; both are driven by hand
+  // so a test can assign offsets, flush one frame and read the result.
+  globalThis.requestAnimationFrame = (fn) => {
+    frameSeq += 1;
+    pendingFrames.set(frameSeq, fn);
+    return frameSeq;
+  };
+  globalThis.cancelAnimationFrame = (id) => {
+    pendingFrames.delete(id);
+  };
+  globalThis.ResizeObserver = class ResizeObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.disconnected = false;
+      this.targets = new Set();
+      resizeObservers.push(this);
+    }
+    observe(el) {
+      this.disconnected = false;
+      this.targets.add(el);
+    }
+    unobserve(el) {
+      this.targets.delete(el);
+    }
+    disconnect() {
+      this.disconnected = true;
+      this.targets.clear();
+    }
+  };
 
   return {
     body,
@@ -1076,6 +1111,28 @@ export function installWorkspaceGroupsDom(spec = {}) {
     localStorage: localStorageStub,
     storage,
     observers,
+    resizeObservers,
+    pendingFrames,
+    /**
+     * Run every queued animation frame (including frames scheduled from within
+     * a frame) and return how many rounds it took.
+     */
+    flushFrames: () => {
+      let rounds = 0;
+      while (pendingFrames.size > 0 && rounds < 20) {
+        const callbacks = [...pendingFrames.values()];
+        pendingFrames.clear();
+        for (const callback of callbacks) callback(0);
+        rounds += 1;
+      }
+      return rounds;
+    },
+    /** Model a resize of the observed targets. */
+    notifyResize: () => {
+      for (const observer of resizeObservers) {
+        if (!observer.disconnected) observer.callback([], observer);
+      }
+    },
     notify: (records = []) => {
       for (const observer of observers) if (!observer.disconnected) observer.callback(records);
     },
