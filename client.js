@@ -1381,6 +1381,7 @@ window.__ModuleLoader__.load({
         ].join("\n")), 
         // The chevron is a plugin-owned SVG that rotates between the two states.
         rule(`${wsgHeader} > .${WG_CLASS.arrow}`, [
+            "  position: relative;",
             "  flex: none;",
             "  display: inline-flex;",
             "  align-items: center;",
@@ -1390,7 +1391,59 @@ window.__ModuleLoader__.load({
             "  color: inherit;",
             "  transform: rotate(90deg);",
             "  transition: transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
-        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
+        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), 
+        // Collapsed group status indicator inside the chevron slot (hidden on hover/focus-visible).
+        `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`, rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`, "  opacity: 0;"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
+            "  content: \"\";",
+            "  position: absolute;",
+            "  inset: 0;",
+            "  margin: auto;",
+            "  box-sizing: border-box;",
+            "  width: 14px;",
+            "  height: 14px;",
+            "  border-radius: 999px;",
+            "  border: 1.5px solid transparent;",
+            "  border-top-color: var(--dsw-alias-label-tertiary);",
+            "  border-right-color: var(--dsw-alias-label-tertiary);",
+            "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
+            "  pointer-events: none;",
+        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
+            "  content: \"\";",
+            "  position: absolute;",
+            "  inset: 0;",
+            "  margin: auto;",
+            "  width: 6px;",
+            "  height: 6px;",
+            "  border-radius: 999px;",
+            "  pointer-events: none;",
+        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-success-primary);"), 
+        // Collapsed workdir status indicator on the official row's first icon slot (no DOM injection).
+        rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`, [
+            "  content: \"\";",
+            "  position: absolute;",
+            "  inset: 0;",
+            "  margin: auto;",
+            "  box-sizing: border-box;",
+            "  width: 14px;",
+            "  height: 14px;",
+            "  border-radius: 999px;",
+            "  border: 1.5px solid transparent;",
+            "  border-top-color: var(--dsw-alias-label-tertiary);",
+            "  border-right-color: var(--dsw-alias-label-tertiary);",
+            "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
+            "  pointer-events: none;",
+        ].join("\n")), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, [
+            "  content: \"\";",
+            "  position: absolute;",
+            "  right: -1px;",
+            "  bottom: -1px;",
+            "  box-sizing: border-box;",
+            "  width: 7px;",
+            "  height: 7px;",
+            "  border-radius: 999px;",
+            "  border: 1.5px solid var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+            "  pointer-events: none;",
+        ].join("\n")), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-success-primary);"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
             "  flex: 0 1 auto;",
             "  min-width: 0;",
             "  overflow: hidden;",
@@ -1568,7 +1621,12 @@ window.__ModuleLoader__.load({
             "  line-height: 18px;",
             "  outline: none;",
         ].join("\n")), rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"));
-        blocks.push(`@media (prefers-reduced-motion: reduce) {\n  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}\n}`);
+        blocks.push([
+            "@media (prefers-reduced-motion: reduce) {",
+            `  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}`,
+            `  ${rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n  ${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`, "    animation: none;")}`,
+            "}",
+        ].join("\n"));
         return blocks.join("\n\n");
     }
     function buildUiCss() {
@@ -3252,6 +3310,185 @@ window.__ModuleLoader__.load({
      * `data-rs-wsg-*` attribute and every inline `style.order`, so the official
      * markup is byte-identical again.
      */
+    const STATUS_PRIORITY = {
+        done: 1,
+        error: 2,
+        ongoing: 3,
+        warning: 4,
+    };
+    function pickHigherStatus(a, b) {
+        if (a === null)
+            return b;
+        if (b === null)
+            return a;
+        return STATUS_PRIORITY[a] >= STATUS_PRIORITY[b] ? a : b;
+    }
+    /** Structural comparison so an identical recomputed map never triggers a resync. */
+    function sameStatuses(left, right) {
+        if (left === right)
+            return true;
+        if (left.size !== right.size)
+            return false;
+        for (const [key, status] of left) {
+            if (right.get(key) !== status)
+                return false;
+        }
+        return true;
+    }
+    /** Pending interaction kinds surfaced as warning dots by DSH's `tree.ts`. */
+    function isVisiblePendingKind(kind) {
+        return kind === "approval" || kind === "plan-review" || kind === "question";
+    }
+    function toArchivedSet(archived) {
+        if (!Array.isArray(archived) || archived.length === 0)
+            return new Set();
+        return new Set(archived.filter((id) => typeof id === "string"));
+    }
+    /**
+     * Determine the collapsed status of a single session, skipping archived/blank
+     * sessions and bubbling up any running child subagent as `"ongoing"` via
+     * `sessions.list.byId` `parentId` scanning (rather than `projectionsBySession`).
+     *
+     * A blocking interaction outranks live activity, mirroring the official row's
+     * primary status (`Rows.tsx` `sessionStatuses()` returns the pending dot before
+     * the running dot). An approval request or question keeps the Agent in its
+     * `running` phase while the tool awaits the answer, so checking `running` first
+     * would mask the only signal that needs the user to act.
+     */
+    function aggregateSessionStatus(sessionId, statusMap, sessionsSnapshot, archivedSet, childrenByParent) {
+        if (!sessionId || archivedSet?.has(sessionId))
+            return null;
+        const summary = sessionsSnapshot?.byId?.[sessionId];
+        if (summary?.blank === true)
+            return null;
+        const status = statusMap?.get(sessionId);
+        if (isVisiblePendingKind(status?.pendingInteraction?.kind))
+            return "warning";
+        if ((status?.running ?? summary?.running) === true)
+            return "ongoing";
+        const children = childrenByParent?.get(sessionId);
+        if (children) {
+            for (const child of children) {
+                if (archivedSet?.has(child.id) || child.summary.blank === true)
+                    continue;
+                const childStatus = statusMap?.get(child.id);
+                if ((childStatus?.running ?? child.summary.running) === true)
+                    return "ongoing";
+            }
+        }
+        else if (sessionsSnapshot?.byId) {
+            for (const [subId, sub] of Object.entries(sessionsSnapshot.byId)) {
+                if (!sub || sub.parentId !== sessionId)
+                    continue;
+                if (archivedSet?.has(subId) || sub.blank === true)
+                    continue;
+                const subStatus = statusMap?.get(subId);
+                if ((subStatus?.running ?? sub.running) === true)
+                    return "ongoing";
+            }
+        }
+        if (status?.completionUnread === true && status.completionFailed === true)
+            return "error";
+        if (status?.completionUnread === true && !status.completionFailed)
+            return "done";
+        return null;
+    }
+    /**
+     * Aggregate per-workspace collapsed status from the three optional Host
+     * observables (`uiSession.sessionStatus`, `sessions.list`, `workspaces.list`).
+     * Keys in the returned map are `workspaceId` values without the `workspace:`
+     * prefix.
+     */
+    function aggregateWorkspaceStatuses(statusMap, sessionsSnapshot, workspacesSnapshot) {
+        const result = new Map();
+        const items = workspacesSnapshot?.items;
+        if (!Array.isArray(items) || items.length === 0)
+            return result;
+        const archivedSet = toArchivedSet(workspacesSnapshot?.archivedSessionIds);
+        const byId = sessionsSnapshot?.byId;
+        const childrenByParent = new Map();
+        const sessionsByCwd = new Map();
+        const accounted = new Set();
+        for (const item of items) {
+            if (!item || !Array.isArray(item.sessionIds))
+                continue;
+            for (const id of item.sessionIds) {
+                if (typeof id === "string" && id !== "")
+                    accounted.add(id);
+            }
+        }
+        if (byId) {
+            for (const [id, summary] of Object.entries(byId)) {
+                if (!summary)
+                    continue;
+                if (typeof summary.parentId === "string" && summary.parentId !== "") {
+                    let list = childrenByParent.get(summary.parentId);
+                    if (!list) {
+                        list = [];
+                        childrenByParent.set(summary.parentId, list);
+                    }
+                    list.push({ id, summary });
+                }
+                if (summary.origin !== "subagent" &&
+                    summary.origin !== "side" &&
+                    typeof summary.cwd === "string" &&
+                    summary.cwd !== "") {
+                    let list = sessionsByCwd.get(summary.cwd);
+                    if (!list) {
+                        list = [];
+                        sessionsByCwd.set(summary.cwd, list);
+                    }
+                    list.push(id);
+                }
+            }
+        }
+        for (const item of items) {
+            if (!item)
+                continue;
+            const rawKey = typeof item.workspaceId === "string" ? item.workspaceId : "";
+            if (rawKey === "")
+                continue;
+            const wsKey = rawKey.startsWith(WORKSPACE_ROW_PREFIX) ? rawKey.slice(WORKSPACE_ROW_PREFIX.length) : rawKey;
+            if (wsKey === "")
+                continue;
+            const sessionIds = new Set();
+            if (Array.isArray(item.sessionIds)) {
+                for (const id of item.sessionIds) {
+                    if (typeof id === "string" && id !== "")
+                        sessionIds.add(id);
+                }
+            }
+            if (typeof item.path === "string" && item.path !== "") {
+                const matched = sessionsByCwd.get(item.path);
+                if (matched) {
+                    for (const id of matched) {
+                        if (!accounted.has(id))
+                            sessionIds.add(id);
+                    }
+                }
+            }
+            let best = null;
+            for (const sessionId of sessionIds) {
+                best = pickHigherStatus(best, aggregateSessionStatus(sessionId, statusMap, sessionsSnapshot, archivedSet, childrenByParent));
+                if (best === "warning")
+                    break;
+            }
+            if (best !== null)
+                result.set(wsKey, best);
+        }
+        return result;
+    }
+    /** Aggregate the highest-priority collapsed status across a group's member workspaces. */
+    function aggregateGroupStatus(workspaceKeys, workspaceStatuses) {
+        let best = null;
+        for (const key of workspaceKeys) {
+            const status = workspaceStatuses.get(key) ?? null;
+            best = pickHigherStatus(best, status);
+            if (best === "warning")
+                break;
+        }
+        return best;
+    }
     const TREE_SELECTOR = '[role="tree"]';
     const ROW_KEY_ATTR = "data-row-key";
     const WORKSPACE_ROW_PREFIX = "workspace:";
@@ -3264,6 +3501,7 @@ window.__ModuleLoader__.load({
     const COLOR_ATTR = "data-rs-wsg-color";
     const END_ATTR = "data-rs-wsg-end";
     const RAIL_ATTR = "data-rs-wsg-rail";
+    const STATUS_ATTR = "data-rs-wsg-status";
     const DROP_ATTR = "data-rs-wsg-drop";
     const MENU_ATTR = "data-rs-wsg-menu";
     const CARD_ATTR = "data-rs-wsg-card";
@@ -3502,13 +3740,14 @@ window.__ModuleLoader__.load({
             !document.body ||
             typeof document.body.querySelectorAll !== "function" ||
             typeof document.body.addEventListener !== "function") {
-            return Object.assign(() => { }, { refresh: () => { } });
+            return Object.assign(() => { }, { refresh: () => { }, setStatuses: () => { } });
         }
         const body = document.body;
         let disposed = false;
         let scheduled = false;
         let collapsed = readCollapsed();
         let layoutChanged = false;
+        let workspaceStatuses = options.getStatuses?.() ?? new Map();
         const headersByTree = new Map();
         const railsByTree = new Map();
         const railSources = new Map();
@@ -3517,6 +3756,7 @@ window.__ModuleLoader__.load({
         const segmentByRow = new Map();
         const segmentByEl = new Map();
         const segmentEls = new Set();
+        const statusRows = new Set();
         const orderEls = new Set();
         const treeEls = new Set();
         const selected = new Set();
@@ -4588,6 +4828,16 @@ window.__ModuleLoader__.load({
                     : removeAttr(segment.el, SELECTED_ATTR);
                 if (selectionFlipped)
                     layoutChanged = true;
+                const rowCollapsed = segment.row.getAttribute?.("aria-expanded") === "false";
+                const wsStatus = rowCollapsed ? (workspaceStatuses.get(segment.key) ?? null) : null;
+                if (wsStatus !== null) {
+                    setAttr(segment.row, STATUS_ATTR, wsStatus);
+                    statusRows.add(segment.row);
+                }
+                else {
+                    removeAttr(segment.row, STATUS_ATTR);
+                    statusRows.delete(segment.row);
+                }
             }
             const blocks = [];
             for (let index = 0; index < active.length; index += 1) {
@@ -4636,6 +4886,13 @@ window.__ModuleLoader__.load({
                 if (headerEnd)
                     layoutChanged = true;
                 renderHeader(header, group, members.length, isCollapsed);
+                const groupStatus = isCollapsed
+                    ? aggregateGroupStatus(members.map((member) => member.key), workspaceStatuses)
+                    : null;
+                if (groupStatus !== null)
+                    setAttr(header, STATUS_ATTR, groupStatus);
+                else
+                    removeAttr(header, STATUS_ATTR);
                 const rail = ensureRail(tree, group.id, color);
                 railSources.set(rail, {
                     header,
@@ -4795,6 +5052,12 @@ window.__ModuleLoader__.load({
                 clearMaxHeight(el);
                 segmentEls.delete(el);
             }
+            for (const row of Array.from(statusRows)) {
+                if (!isInside(row, tree))
+                    continue;
+                removeAttr(row, STATUS_ATTR);
+                statusRows.delete(row);
+            }
             for (const el of Array.from(orderEls)) {
                 if (!isInside(el, tree))
                     continue;
@@ -4832,6 +5095,12 @@ window.__ModuleLoader__.load({
                 return;
             }
             for (const record of records) {
+                if (record.type === "attributes") {
+                    if (record.target && isOwnNode(record.target))
+                        continue;
+                    scheduleSync();
+                    return;
+                }
                 if (record.type !== "childList") {
                     scheduleSync();
                     return;
@@ -4852,7 +5121,7 @@ window.__ModuleLoader__.load({
         body.addEventListener("drop", onDrop, true);
         body.addEventListener("dragend", onDragEnd, true);
         const observer = new MutationObserver(onMutations);
-        observer.observe(body, { childList: true, subtree: true });
+        observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
         syncAll();
         const dispose = Object.assign(() => {
             if (disposed)
@@ -4898,6 +5167,9 @@ window.__ModuleLoader__.load({
                 clearMaxHeight(el);
             }
             segmentEls.clear();
+            for (const row of statusRows)
+                removeAttr(row, STATUS_ATTR);
+            statusRows.clear();
             for (const el of orderEls)
                 clearOrder(el);
             orderEls.clear();
@@ -4911,6 +5183,15 @@ window.__ModuleLoader__.load({
             refresh: () => {
                 if (!disposed)
                     syncAll();
+            },
+            setStatuses: (next) => {
+                // Status snapshots republish on every turn boundary and list mutation;
+                // identical content must not cost another full-DOM pass.
+                if (sameStatuses(workspaceStatuses, next))
+                    return;
+                workspaceStatuses = next;
+                if (!disposed)
+                    scheduleSync();
             },
         });
         return dispose;
@@ -6218,6 +6499,21 @@ window.__ModuleLoader__.load({
     const SECTION_ORDER = 17;
     const ui = createComponents(h, { useState: React.useState, useEffect: React.useEffect });
     const sidebarPanels = createSidebarPanels(h, { useState: React.useState, useEffect: React.useEffect });
+    /**
+     * Normalize what `ctx.inject` hands back. Cordis returns a `Fiber` object whose
+     * disposal is `fiber.dispose()`, not a callable disposer, so a `typeof` check
+     * alone would silently drop it and leak the injected fiber until page teardown.
+     */
+    function toDisposer(handle) {
+        if (typeof handle === "function")
+            return handle;
+        if (handle !== null && handle !== undefined && typeof handle.dispose === "function") {
+            return () => {
+                handle.dispose();
+            };
+        }
+        return null;
+    }
     function createStore() {
         return storeModule.defineStore({
             init: () => ({
@@ -6268,6 +6564,8 @@ window.__ModuleLoader__.load({
         let hoverDispose = null;
         let stepAccordionDispose = null;
         let workspaceGroupsDispose = null;
+        let workspaceStatuses = new Map();
+        let statusInjectDispose = null;
         let directSettingsDispose = null;
         let hideNewSessionDispose = null;
         let modelProviderLabelDispose = null;
@@ -6419,6 +6717,7 @@ window.__ModuleLoader__.load({
                         getData: () => current.workspaceGroupsData,
                         setData: (next) => choose("workspaceGroupsData", next),
                         t,
+                        getStatuses: () => workspaceStatuses,
                     });
                 }
                 else {
@@ -6685,6 +6984,16 @@ window.__ModuleLoader__.load({
                 workspaceGroupsDispose();
                 workspaceGroupsDispose = null;
             }
+            if (statusInjectDispose !== null) {
+                try {
+                    statusInjectDispose();
+                }
+                catch (error) {
+                    console.error("dsh-ui-mod: status inject dispose failed", error);
+                }
+                statusInjectDispose = null;
+            }
+            workspaceStatuses = new Map();
             if (directSettingsDispose !== null) {
                 directSettingsDispose();
                 directSettingsDispose = null;
@@ -6768,6 +7077,58 @@ window.__ModuleLoader__.load({
             inject: injectFace("settings.section"),
         }, ui.FineTuneSection));
         registerSidebarPanels(ctx, LOCALE_NS, t, sidebarPanels);
+        if (typeof ctx.inject === "function") {
+            // `uiSession` must be declared alongside its `sessionStatus` sub-service:
+            // Cordis admits a service property only for names in the fiber's inject
+            // set, and declares no parent for a dotted name. Reading `subCtx.uiSession`
+            // without it throws `cannot get property "uiSession" without inject`.
+            const injectHandle = ctx.inject(["uiSession", "uiSession.sessionStatus", "sessions", "workspaces"], (subCtx) => {
+                if (destroyed)
+                    return;
+                const statusObs = subCtx.uiSession?.sessionStatus;
+                const sessionsObs = subCtx.sessions?.list;
+                const workspacesObs = subCtx.workspaces?.list;
+                if (!statusObs ||
+                    typeof statusObs.getSnapshot !== "function" ||
+                    typeof statusObs.subscribe !== "function" ||
+                    !sessionsObs ||
+                    typeof sessionsObs.getSnapshot !== "function" ||
+                    typeof sessionsObs.subscribe !== "function" ||
+                    !workspacesObs ||
+                    typeof workspacesObs.getSnapshot !== "function" ||
+                    typeof workspacesObs.subscribe !== "function") {
+                    return;
+                }
+                const recomputeStatuses = () => {
+                    if (destroyed)
+                        return;
+                    workspaceStatuses = aggregateWorkspaceStatuses(statusObs.getSnapshot(), sessionsObs.getSnapshot(), workspacesObs.getSnapshot());
+                    workspaceGroupsDispose?.setStatuses(workspaceStatuses);
+                };
+                // The subscriptions belong to the injected context's effect scope: Cordis
+                // disposes them before this callback runs again on a service reload, so a
+                // re-entry cannot accumulate duplicate subscriptions.
+                subCtx.effect(() => {
+                    recomputeStatuses();
+                    const unsubscribes = [
+                        statusObs.subscribe(recomputeStatuses),
+                        sessionsObs.subscribe(recomputeStatuses),
+                        workspacesObs.subscribe(recomputeStatuses),
+                    ];
+                    return () => {
+                        for (const unsubscribe of unsubscribes) {
+                            try {
+                                unsubscribe();
+                            }
+                            catch (error) {
+                                console.error("dsh-ui-mod: status unsubscribe failed", error);
+                            }
+                        }
+                    };
+                }, "dsh-ui-mod: collapsed workspace statuses");
+            });
+            statusInjectDispose = toDisposer(injectHandle);
+        }
         registerSystemPrompt({
             ctx,
             localeNs: LOCALE_NS,

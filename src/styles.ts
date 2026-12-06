@@ -398,6 +398,7 @@ export function buildSurfaceCss(): string {
     rule(
       `${wsgHeader} > .${WG_CLASS.arrow}`,
       [
+        "  position: relative;",
         "  flex: none;",
         "  display: inline-flex;",
         "  align-items: center;",
@@ -410,6 +411,109 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"),
+    // Collapsed group status indicator inside the chevron slot (hidden on hover/focus-visible).
+    `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`,
+    rule(
+      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`,
+      "  opacity: 0;",
+    ),
+    rule(
+      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      [
+        "  content: \"\";",
+        "  position: absolute;",
+        "  inset: 0;",
+        "  margin: auto;",
+        "  box-sizing: border-box;",
+        "  width: 14px;",
+        "  height: 14px;",
+        "  border-radius: 999px;",
+        "  border: 1.5px solid transparent;",
+        "  border-top-color: var(--dsw-alias-label-tertiary);",
+        "  border-right-color: var(--dsw-alias-label-tertiary);",
+        "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
+        "  pointer-events: none;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      [
+        "  content: \"\";",
+        "  position: absolute;",
+        "  inset: 0;",
+        "  margin: auto;",
+        "  width: 6px;",
+        "  height: 6px;",
+        "  border-radius: 999px;",
+        "  pointer-events: none;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      "  background: var(--dsw-alias-state-error-primary);",
+    ),
+    rule(
+      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      "  background: var(--dsw-alias-state-warn-primary);",
+    ),
+    rule(
+      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      "  background: var(--dsw-alias-state-success-primary);",
+    ),
+    // Collapsed workdir status indicator on the official row's first icon slot (no DOM injection).
+    rule(
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`,
+      "  position: relative;",
+    ),
+    rule(
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`,
+      "  opacity: 0;",
+    ),
+    rule(
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`,
+      [
+        "  content: \"\";",
+        "  position: absolute;",
+        "  inset: 0;",
+        "  margin: auto;",
+        "  box-sizing: border-box;",
+        "  width: 14px;",
+        "  height: 14px;",
+        "  border-radius: 999px;",
+        "  border: 1.5px solid transparent;",
+        "  border-top-color: var(--dsw-alias-label-tertiary);",
+        "  border-right-color: var(--dsw-alias-label-tertiary);",
+        "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
+        "  pointer-events: none;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`,
+      [
+        "  content: \"\";",
+        "  position: absolute;",
+        "  right: -1px;",
+        "  bottom: -1px;",
+        "  box-sizing: border-box;",
+        "  width: 7px;",
+        "  height: 7px;",
+        "  border-radius: 999px;",
+        "  border: 1.5px solid var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
+        "  pointer-events: none;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after`,
+      "  background: var(--dsw-alias-state-error-primary);",
+    ),
+    rule(
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after`,
+      "  background: var(--dsw-alias-state-warn-primary);",
+    ),
+    rule(
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`,
+      "  background: var(--dsw-alias-state-success-primary);",
+    ),
     rule(
       `${wsgHeader} > .${WG_CLASS.name}`,
       [
@@ -717,7 +821,15 @@ export function buildSurfaceCss(): string {
   );
 
   blocks.push(
-    `@media (prefers-reduced-motion: reduce) {\n  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}\n}`,
+    [
+      "@media (prefers-reduced-motion: reduce) {",
+      `  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}`,
+      `  ${rule(
+        `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n  ${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`,
+        "    animation: none;",
+      )}`,
+      "}",
+    ].join("\n"),
   );
 
   return blocks.join("\n\n");

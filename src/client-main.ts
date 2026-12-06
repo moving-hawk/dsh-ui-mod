@@ -11,17 +11,19 @@ import { buildTokenMap } from "./palettes.ts";
 import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
 import { installStepAutoAccordion } from "./step-accordion.ts";
-import { installWorkspaceGroups } from "./workspace-groups.ts";
+import { aggregateWorkspaceStatuses, installWorkspaceGroups } from "./workspace-groups.ts";
 import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
 import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
 import { registerSystemPrompt } from "./system-prompt.ts";
 import type {
   ClientContext,
+  CollapsedStatus,
   ConfigForm,
   ConfigSnapshot,
   CreateElement,
   FieldValue,
+  InjectHandle,
   LocaleDictionaries,
   ReactUseEffect,
   ReactUseState,
@@ -49,6 +51,21 @@ const ui = createComponents(h, { useState: React.useState, useEffect: React.useE
 const sidebarPanels = createSidebarPanels(h, { useState: React.useState, useEffect: React.useEffect });
 
 type Disposer = () => void;
+
+/**
+ * Normalize what `ctx.inject` hands back. Cordis returns a `Fiber` object whose
+ * disposal is `fiber.dispose()`, not a callable disposer, so a `typeof` check
+ * alone would silently drop it and leak the injected fiber until page teardown.
+ */
+function toDisposer(handle: InjectHandle): Disposer | null {
+  if (typeof handle === "function") return handle;
+  if (handle !== null && handle !== undefined && typeof handle.dispose === "function") {
+    return () => {
+      handle.dispose();
+    };
+  }
+  return null;
+}
 
 interface FaceActions {
   sync(next: StoreState): void;
@@ -113,6 +130,8 @@ export function apply(ctx: ClientContext): void {
   let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
   let stepAccordionDispose: ReturnType<typeof installStepAutoAccordion> | null = null;
   let workspaceGroupsDispose: ReturnType<typeof installWorkspaceGroups> | null = null;
+  let workspaceStatuses: ReadonlyMap<string, CollapsedStatus> = new Map();
+  let statusInjectDispose: Disposer | null = null;
   let directSettingsDispose: Disposer | null = null;
   let hideNewSessionDispose: Disposer | null = null;
   let modelProviderLabelDispose: Disposer | null = null;
@@ -263,6 +282,7 @@ export function apply(ctx: ClientContext): void {
           getData: () => current.workspaceGroupsData,
           setData: (next: string) => choose("workspaceGroupsData", next),
           t,
+          getStatuses: () => workspaceStatuses,
         });
       } else {
         workspaceGroupsDispose.refresh();
@@ -538,6 +558,15 @@ export function apply(ctx: ClientContext): void {
         workspaceGroupsDispose();
         workspaceGroupsDispose = null;
       }
+      if (statusInjectDispose !== null) {
+        try {
+          statusInjectDispose();
+        } catch (error) {
+          console.error("dsh-ui-mod: status inject dispose failed", error);
+        }
+        statusInjectDispose = null;
+      }
+      workspaceStatuses = new Map();
       if (directSettingsDispose !== null) {
         directSettingsDispose();
         directSettingsDispose = null;
@@ -653,6 +682,67 @@ export function apply(ctx: ClientContext): void {
   );
 
   registerSidebarPanels(ctx, LOCALE_NS, t, sidebarPanels);
+  if (typeof ctx.inject === "function") {
+    // `uiSession` must be declared alongside its `sessionStatus` sub-service:
+    // Cordis admits a service property only for names in the fiber's inject
+    // set, and declares no parent for a dotted name. Reading `subCtx.uiSession`
+    // without it throws `cannot get property "uiSession" without inject`.
+    const injectHandle: InjectHandle = ctx.inject(
+      ["uiSession", "uiSession.sessionStatus", "sessions", "workspaces"],
+      (subCtx) => {
+        if (destroyed) return;
+        const statusObs = subCtx.uiSession?.sessionStatus;
+        const sessionsObs = subCtx.sessions?.list;
+        const workspacesObs = subCtx.workspaces?.list;
+        if (
+          !statusObs ||
+          typeof statusObs.getSnapshot !== "function" ||
+          typeof statusObs.subscribe !== "function" ||
+          !sessionsObs ||
+          typeof sessionsObs.getSnapshot !== "function" ||
+          typeof sessionsObs.subscribe !== "function" ||
+          !workspacesObs ||
+          typeof workspacesObs.getSnapshot !== "function" ||
+          typeof workspacesObs.subscribe !== "function"
+        ) {
+          return;
+        }
+        const recomputeStatuses = (): void => {
+          if (destroyed) return;
+          workspaceStatuses = aggregateWorkspaceStatuses(
+            statusObs.getSnapshot(),
+            sessionsObs.getSnapshot(),
+            workspacesObs.getSnapshot(),
+          );
+          workspaceGroupsDispose?.setStatuses(workspaceStatuses);
+        };
+        // The subscriptions belong to the injected context's effect scope: Cordis
+        // disposes them before this callback runs again on a service reload, so a
+        // re-entry cannot accumulate duplicate subscriptions.
+        subCtx.effect(
+          () => {
+            recomputeStatuses();
+            const unsubscribes = [
+              statusObs.subscribe(recomputeStatuses),
+              sessionsObs.subscribe(recomputeStatuses),
+              workspacesObs.subscribe(recomputeStatuses),
+            ];
+            return () => {
+              for (const unsubscribe of unsubscribes) {
+                try {
+                  unsubscribe();
+                } catch (error) {
+                  console.error("dsh-ui-mod: status unsubscribe failed", error);
+                }
+              }
+            };
+          },
+        "dsh-ui-mod: collapsed workspace statuses",
+      );
+      },
+    );
+    statusInjectDispose = toDisposer(injectHandle);
+  }
   registerSystemPrompt({
     ctx,
     localeNs: LOCALE_NS,

@@ -167,6 +167,98 @@ export function findElement(node, predicate) {
 }
 
 /**
+ * Service names the plugin declares in its static `inject` export. Cordis
+ * resolves a service through the fiber chain, so the parent plugin's own
+ * inject set stays readable from an injected child context.
+ */
+export const PLUGIN_STATIC_INJECT = ["slots", "locale", "theme", "configForms"];
+
+/**
+ * Cordis-faithful `ctx.inject` mock.
+ *
+ * Three behaviours the previous mock got wrong, each of which hid a real bug:
+ * 1. **Admission.** Cordis admits a service property only for names in the
+ *    fiber's inject set (`cordis/src/reflect.ts` `locate()`), and throws
+ *    `cannot get property "x" without inject` otherwise. A dotted name such as
+ *    `uiSession.sessionStatus` does NOT admit its parent `uiSession`, so
+ *    reading `subCtx.uiSession` requires declaring it separately.
+ * 2. **Return value.** `ctx.inject` returns a Cordis `Fiber` — an object with
+ *    `dispose()` — not a callable disposer.
+ * 3. **Re-entry.** One handle covers every callback run; a reload disposes the
+ *    previous run's effects before running the callback again.
+ *
+ * @param parent - the runtime context the child delegates to.
+ * @param services - services this runtime provides; each becomes gated.
+ * @param staticInject - names always admitted (the plugin's static inject).
+ * @returns `inject(deps, callback)`, `rerun()` for a service reload, and `dispose()`.
+ */
+export function createInjectHost(parent, services = {}, staticInject = PLUGIN_STATIC_INJECT) {
+  const gated = Object.keys(services);
+  /** One `ctx.inject` call == one Cordis Fiber, with its own effect scope. */
+  const fibers = [];
+  /**
+   * Whether this runtime provides `dep`. A dotted name resolves through its
+   * parent object, mirroring Cordis where the sub-service is its own service.
+   */
+  const provides = (dep) => {
+    if (dep in services) return true;
+    const dot = dep.indexOf(".");
+    if (dot < 0) return false;
+    const owner = services[dep.slice(0, dot)];
+    return owner !== null && owner !== undefined && owner[dep.slice(dot + 1)] !== null && owner[dep.slice(dot + 1)] !== undefined;
+  };
+  const disposeFiber = (fiber) => {
+    for (const scope of fiber.scopes.splice(0)) {
+      for (const dispose of scope) if (typeof dispose === "function") dispose();
+    }
+  };
+  const runFiber = (fiber) => {
+    const { deps, callback } = fiber;
+    if (!deps.every((dep) => provides(dep) || staticInject.includes(dep))) return;
+    const allowed = new Set([...staticInject, ...deps]);
+    const scope = [];
+    const child = Object.assign(Object.create(null), parent);
+    for (const name of gated) {
+      Object.defineProperty(child, name, {
+        configurable: true,
+        enumerable: true,
+        get() {
+          if (!allowed.has(name)) {
+            throw new Error(`cannot get property "${name}" without inject`);
+          }
+          return services[name];
+        },
+      });
+    }
+    child.effect = (fn) => {
+      const dispose = fn();
+      scope.push(dispose);
+      return dispose;
+    };
+    fiber.scopes.push(scope);
+    callback(child);
+  };
+  return {
+    inject(deps, callback) {
+      const fiber = { deps, callback, scopes: [] };
+      fibers.push(fiber);
+      runFiber(fiber);
+      return { dispose: () => disposeFiber(fiber) };
+    },
+    /** Simulate a service reload: every fiber disposes its effects, then runs again. */
+    rerun() {
+      for (const fiber of fibers) {
+        disposeFiber(fiber);
+        runFiber(fiber);
+      }
+    },
+    dispose() {
+      for (const fiber of fibers) disposeFiber(fiber);
+    },
+  };
+}
+
+/**
  * Build a fake runtime.
  *
  * @param overrides - settings values to start from (defaults match the schema).
@@ -382,12 +474,6 @@ export function createRuntime(overrides = {}, options = {}) {
       ? defaultUiConversationService
       : options.uiConversation || undefined;
 
-  const hasService = (dep) => {
-    if (dep === "sidebarRightTabs") return sidebarRightTabsService !== undefined;
-    if (dep === "uiConversation") return uiConversationService !== undefined;
-    return false;
-  };
-
   const ctx = {
     effect: (fn) => {
       const dispose = fn();
@@ -468,14 +554,17 @@ export function createRuntime(overrides = {}, options = {}) {
     },
     ...(sidebarRightTabsService !== undefined ? { sidebarRightTabs: sidebarRightTabsService } : {}),
     ...(uiConversationService !== undefined ? { uiConversation: uiConversationService } : {}),
-    ...(sidebarRightTabsService !== undefined || uiConversationService !== undefined
-      ? {
-          inject: (deps, callback) => {
-            if (deps.every(hasService)) callback(ctx);
-          },
-        }
-      : {}),
   };
+
+  const injectHost = createInjectHost(ctx, {
+    ...(sidebarRightTabsService !== undefined ? { sidebarRightTabs: sidebarRightTabsService } : {}),
+    ...(uiConversationService !== undefined ? { uiConversation: uiConversationService } : {}),
+  });
+  ctx.inject = (deps, callback) => injectHost.inject(deps, callback);
+  // Cordis disposes an injected child fiber with its parent plugin fiber, so a
+  // plugin that never holds the handle still tears down on unload. The runtime's
+  // effect list is this harness's parent-fiber teardown.
+  effects.push(() => injectHost.dispose());
 
   return {
     ctx,

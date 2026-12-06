@@ -256,15 +256,105 @@ export type RenderFactorySlot = (
   options?: Record<string, unknown>,
 ) => unknown;
 
+/**
+ * Return of `ctx.inject`. Cordis hands back a `Fiber` (an object with
+ * `dispose()`), while a lightweight host may hand back a plain disposer;
+ * anything else is ignored rather than treated as a disposer.
+ */
+export type InjectHandle = { dispose(): unknown } | (() => void) | null | undefined;
+
 export interface ClientContext {
   effect(effect: () => unknown, label?: string): unknown;
   locale: LocaleService;
   theme: ThemeService;
   configForms: { get(namespace: string): ConfigForm };
   slots: SlotsService;
-  inject?(deps: readonly string[], callback: (subCtx: ClientContext) => void): unknown;
+  inject?(deps: readonly string[], callback: (subCtx: ClientContext) => void): InjectHandle;
   sidebarRightTabs?: SidebarRightTabsService;
   uiConversation?: UiConversationService;
+  uiSession?: HostUiSessionService;
+  sessions?: HostSessionsService;
+  workspaces?: HostWorkspacesService;
+}
+
+// ── Optional Host Observables (collapsed status indicators) ──────────────────
+// Mirrored strictly from DSH package declarations (not imported directly so
+// standalone `tsc --noEmit` stays self-contained under the zero-bundle build):
+//   - SessionPendingInteractionBase: @deepseek-ai/dsh-client-ui-session/lib/types/client/index.d.ts
+//   - SessionStatus: @deepseek-ai/dsh-client-ui-session-status/src/client/status.ts
+//   - SessionSummary / SessionListState: @deepseek-ai/dsh-api-session-controller/lib/types/client/sessions/service.d.ts
+//   - WorkspaceView: @deepseek-ai/dsh-api-workspace-controller/lib/types/types.d.ts
+//   - WorkspaceSnapshot: @deepseek-ai/dsh-api-workspace-controller/lib/types/client/model.d.ts
+export type CollapsedStatus = "ongoing" | "error" | "warning" | "done";
+
+export interface HostObservable<T> {
+  getSnapshot(): T;
+  subscribe(listener: () => void): () => void;
+}
+
+export interface HostSessionPendingInteraction {
+  readonly key: string;
+  readonly kind: string;
+  readonly sessionId: string;
+}
+
+export interface HostSessionStatusEntry {
+  readonly running: boolean | undefined;
+  readonly pendingInteraction: HostSessionPendingInteraction | undefined;
+  readonly completionUnread: boolean;
+  readonly completionFailed: boolean;
+}
+
+export type HostSessionStatusMap = ReadonlyMap<string, HostSessionStatusEntry>;
+
+export interface HostSessionSummary {
+  readonly id: string;
+  readonly title?: string;
+  readonly displayTitle: string;
+  readonly cwd?: string;
+  readonly parentId?: string;
+  readonly origin?: string;
+  readonly running: boolean;
+  readonly retainedBy: Readonly<Partial<Record<string, number>>>;
+  readonly blank: boolean;
+  readonly updatedAt: number;
+}
+
+export interface HostSessionsListSnapshot {
+  readonly ids: readonly string[];
+  readonly byId: Readonly<Record<string, HostSessionSummary | undefined>>;
+  readonly phase: "pending" | "ready";
+  readonly projectionsBySession: Readonly<Record<string, unknown>>;
+}
+
+export interface HostSessionsService {
+  readonly list: HostObservable<HostSessionsListSnapshot>;
+}
+
+export interface HostWorkspaceItem {
+  readonly workspaceId: string;
+  readonly path: string;
+  readonly title: string;
+  readonly sessionIds: readonly string[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface HostWorkspacesListSnapshot {
+  readonly items: readonly HostWorkspaceItem[];
+  readonly archivedSessionIds: readonly string[];
+  readonly pinnedSessionIds: readonly string[];
+  readonly state: "idle" | "loading" | "error";
+  readonly phase: "pending" | "ready";
+  readonly error: unknown;
+}
+
+export interface HostWorkspacesService {
+  readonly list: HostObservable<HostWorkspacesListSnapshot>;
+}
+
+export interface HostUiSessionService {
+  readonly sessionStatus: HostObservable<HostSessionStatusMap>;
 }
 
 // ── UI Conversation & System Prompt ─────────────────────────────────────────

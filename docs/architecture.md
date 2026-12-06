@@ -86,6 +86,7 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 | `sidebarRightTabs` | 不注册右侧栏 `设置` 标签，`设置 → UI 修改` 仍可用 |
 | `uiConversation` | 不注册系统提示词节点与 `conversation.chat.node` 槽位，开关仍可切换但无可见效果 |
 | `uiConversation.inspectSystemPrompt` | 无法提取初始提示时，该轮不产出节点而不是渲染空行 |
+| `uiSession.sessionStatus` / `sessions` / `workspaces` | 不显示折叠态工作区/分组状态指示器，其余分组功能不受影响 |
 | 官方 HoverCard 缺少 `data-session-panel-details` | 只退化为不显示模型行，其余 UI 正常 |
 
 ## 样式与 DOM 约束
@@ -116,7 +117,7 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 - **只认语义结构**：作用对象是「直接子节点里含 `[data-row-key^="workspace:"]` 的 `[role="tree"]`」。平铺列表与搜索树同样是 `role="tree"`，但其直接子节点只有会话行，因此被自动排除；嵌套子工作区位于段内的 `div[role="group"]`，查找顶层工作区行时显式跳过，不会被重排或加按钮。
 - **视觉分组而非结构改动**：树元素标 `data-rs-wsg-tree="true"` 并在插件样式表里改为 `display: flex; flex-direction: column; position: relative`。控制器按原树索引 `0, 1, 2, …` 建立「槽位空间」：每个非空分组锚定在一个槽位 `slot`（`WorkspaceGroupDef.slot`，缺省时取 `workspaces[0]` 的原始树索引，即「工作区原本所在的位置」），插入的标题行 `[data-rs-wsg-header="<groupId>"]` 与组内工作区段 `data-rs-wsg-member="<groupId>"` 依次占据连续 `order`：标题行/未分组行为 `base`、组成员为 `base + 组内序号 + 1`，`base` 为按 `(slot, 分组定义顺序)` 排序后该块的序号 `× 1000`；同一槽位的多个分组靠定义顺序决胜负。未分组工作区按其原始树索引参与同一排序，因此分组可以落在列表任意位置而不是被统一吸到顶部或底部。DOM 顺序与 React 的 children 从不改动，只改 `order` 与属性；**不向任何工作区行注入节点**，官方 `···` 菜单与「新建会话」按钮保持原样。
 - **层级靠色条与留白，不靠缩进**：每个可见分组拥有一根独立的绝对定位色条 `[data-rs-wsg-rail="<groupId>"]`（`position: absolute; left: 2px; width: 2.5px; border-radius: 999px`），颜色来自同节点上的 `data-rs-wsg-color`（映射到 `--dsh-rs-wsg-bar` / `--dsh-rs-wsg-tint`，6 套 accent 主色与 wash）。位置由真实布局测量：折叠态 `top = header.offsetTop + 5`、`height = max(8, header.offsetHeight - 10)`，圆角收在标题行内侧；展开态 `top = header.offsetTop + 4`、`bottom = lastMember.offsetTop + lastMember.offsetHeight - 4`。测量在 `requestAnimationFrame` 中批量执行，`ResizeObserver`（存在时）同时监听树、标题行与每个成员的尺寸变化，因此官方 `AnimatedRows` 的 FLIP 展开/折叠会让色条以 `transition: top 180ms / height 180ms` 同步伸缩，而不是瞬跳。组尾（展开态最后一项或折叠态标题行）只标 `data-rs-wsg-end="true"` 并给 `margin-bottom: 6px` 的纯留白，**不再画 `border-bottom` 细线**，避免与圆角、色条冲突；组内工作区没有任何水平右移。
-- **一键折叠**：折叠状态存 `localStorage["dsh-ui-mod:workspace-groups-collapsed:v1"]`（分组 id 数组，读写均 `try/catch` 且存储不可用时静默降级）。折叠时组内段标 `data-rs-wsg-collapsed="true"`（`display: none !important`），标题行 `aria-expanded="false"`、自建的 SVG chevron `rotate(0deg)` 并在尾行接管 `data-rs-wsg-end`；标题行始终显示组内工作区数量徽标。
+- **一键折叠与状态指示**：折叠状态存 `localStorage["dsh-ui-mod:workspace-groups-collapsed:v1"]`（分组 id 数组，读写均 `try/catch` 且存储不可用时静默降级）。折叠时组内段标 `data-rs-wsg-collapsed="true"`，标题行 `aria-expanded="false"`、自建的 SVG chevron `rotate(0deg)` 并在尾行接管 `data-rs-wsg-end`；标题行始终显示组内工作区数量徽标。当宿主提供可选服务 `uiSession.sessionStatus`、`sessions`、`workspaces` 时，控制器严格按真实 `WorkspaceSnapshot` / `WorkspaceView`（主路径 `workspaceId` + `sessionIds`，未归属顶层会话再以 `path === summary.cwd` 兜底）与 `SessionStatus`（`running ?? summary.running`、`pendingInteraction.kind` 仅认 `approval` / `plan-review` / `question` 白名单）聚合，按 `warning > ongoing > error > done` 优先级冒泡（对齐官方 `Rows.tsx` `sessionStatuses()` 的主状态序 `pending > running > unread`：审批/提问这类阻塞式交互期间 Agent 仍处于 `running` 阶段，若先判运行态会把唯一需要用户动手的信号吞掉；跳过 `archived`/`blank` 会话，运行中子代理向上冒泡**仅走 `sessions.list.byId` 的 `parentId` 扫描**，不读取 `projectionsBySession` 的 `subagentCatalog`）：仅在折叠态（`aria-expanded="false"`）为分组标题行与官方工作区行 `[data-row-key^="workspace:"]` 打标 `data-rs-wsg-status`，完全通过伪元素渲染（不向官方行注入子 DOM），展开态或 `dispose()` 时自动移除。
 - **多选与右键归组**：`Shift` / `Ctrl` / `Meta` 单击顶层工作区行会拦截官方展开并切换选中态（段上标 `data-rs-wsg-selected="true"`，样式复用官方 `--dsw-alias-interactive-bg-hover` 柔和底色 + 1px `--dsw-alias-border-l2` 边线，无勾选图标、无底部操作条）；`Esc`、点击外部或再次 `Shift` 单击清空。右键顶层工作区行（官方工作区行本身没有 `contextmenu` 处理）弹出 `[data-rs-wsg-menu]` 极简菜单：`新建分组…` / `加入分组`（逐条列出组色点 + 组名） / `移出分组`；右键未选中行时先把该行设为唯一选中项。
 - **分组卡片**：右键标题行或点击 hover 出现的 `···` 打开 `[data-rs-wsg-card]`：6 色圆点（选中态为「底色间隙 + 强调色」双环）、`Name` 输入框、`取消` / `完成`，编辑既有分组时底部追加 `解散分组`；`新建分组` 复用同一张卡片但隐藏解散项。`Enter` 提交，事件统一在 `body` 捕获阶段分发。
 - **拖拽工作区**：沿用官方 `workspaceGroupHalf()` 的判定（`clientY` 与 `getBoundingClientRect()` 中线比较）与上下落点指示线风格：拖到标题行 → 追加进该组（`data-rs-wsg-drop="into"`）；拖到组内工作区上/下半区 → 插入到对应位置（`before` / `after`，2px 指示线由 `::after` 绘制）；拖到未分组工作区 → 若原本在组内则移出分组。`dragstart` / `dragover` / `drop` / `dragend` 均在 `body` 捕获阶段处理，只认控制器登记过的顶层段，嵌套子工作区不受影响。
@@ -140,7 +141,7 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **92** 项、0 失败，覆盖：
+当前测试套件共 **91** 项、0 失败，覆盖：
 
 - 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、16 项 schema / patch / locale 一致性、版本与 `files` 元数据。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。

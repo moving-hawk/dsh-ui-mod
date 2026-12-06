@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 
 import {
   createHookRuntime,
+  createInjectHost,
   createRuntime,
   findElement,
   installHoverCardDom,
@@ -25,7 +26,12 @@ import {
 } from "./harness.mjs";
 import { installSubagentHoverModels } from "../src/hover-models.ts";
 import { installStepAutoAccordion } from "../src/step-accordion.ts";
-import { installWorkspaceGroups } from "../src/workspace-groups.ts";
+import {
+  aggregateGroupStatus,
+  aggregateSessionStatus,
+  aggregateWorkspaceStatuses,
+  installWorkspaceGroups,
+} from "../src/workspace-groups.ts";
 import {
   installSidebarPanelHider,
   parseHiddenSidebarPanels,
@@ -3237,4 +3243,508 @@ test("workspace group fold animation transitions smoothly without initial flash 
   assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-collapsed"), false);
   assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-animating"), false);
   assert.deepEqual(Object.keys(seeded.sections[0].style), []);
+});
+
+function makeSessionStatus(overrides = {}) {
+  return {
+    running: undefined,
+    pendingInteraction: undefined,
+    completionUnread: false,
+    completionFailed: false,
+    ...overrides,
+  };
+}
+
+function makePendingInteraction(sessionId, kind, key = `req-${sessionId}-${kind}`) {
+  return { key, kind, sessionId };
+}
+
+function makeSessionSummary(id, overrides = {}) {
+  return {
+    id,
+    displayTitle: id,
+    running: false,
+    retainedBy: {},
+    blank: false,
+    updatedAt: 1700000000000,
+    ...overrides,
+  };
+}
+
+function makeSessionsSnapshot(summaries, phase = "ready") {
+  const byId = {};
+  const ids = [];
+  for (const summary of summaries) {
+    byId[summary.id] = summary;
+    ids.push(summary.id);
+  }
+  return {
+    ids,
+    byId,
+    phase,
+    projectionsBySession: {},
+  };
+}
+
+function makeWorkspaceView(workspaceId, path, sessionIds = [], overrides = {}) {
+  return {
+    workspaceId,
+    path,
+    title: overrides.title ?? workspaceId,
+    sessionIds,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeWorkspacesSnapshot(items, overrides = {}) {
+  return {
+    items,
+    archivedSessionIds: [],
+    pinnedSessionIds: [],
+    state: "idle",
+    phase: "ready",
+    error: null,
+    ...overrides,
+  };
+}
+
+test("collapsed status aggregation follows warning > ongoing > error > done, skips archived/blank and bubbles running subagents", () => {
+  const statusMap = new Map([
+    ["s-done", makeSessionStatus({ completionUnread: true, completionFailed: false })],
+    ["s-warn", makeSessionStatus({ pendingInteraction: makePendingInteraction("s-warn", "approval"), completionUnread: true })],
+    ["s-warn-unknown", makeSessionStatus({ pendingInteraction: makePendingInteraction("s-warn-unknown", "custom-banner") })],
+    ["s-err", makeSessionStatus({ pendingInteraction: makePendingInteraction("s-err", "question"), completionUnread: true, completionFailed: true })],
+    ["s-err-only", makeSessionStatus({ completionUnread: true, completionFailed: true })],
+    ["s-run", makeSessionStatus({ running: true, completionUnread: true, completionFailed: true })],
+    // An approval keeps the Agent in its running phase, so both facts are true at once.
+    ["s-run-pending", makeSessionStatus({ running: true, pendingInteraction: makePendingInteraction("s-run-pending", "approval") })],
+    ["s-stopped", makeSessionStatus({ running: false, completionUnread: true })],
+    ["s-parent", makeSessionStatus({ completionUnread: true })],
+    ["s-sub-run", makeSessionStatus({ running: true })],
+    ["s-archived", makeSessionStatus({ running: true })],
+    ["s-blank", makeSessionStatus({ running: true })],
+  ]);
+  const sessionsSnapshot = makeSessionsSnapshot([
+    makeSessionSummary("s-done", { cwd: "/w/done" }),
+    makeSessionSummary("s-warn", { cwd: "/w/warn" }),
+    makeSessionSummary("s-warn-unknown", { cwd: "/w/warn" }),
+    makeSessionSummary("s-err", { cwd: "/w/err" }),
+    makeSessionSummary("s-err-only", { cwd: "/w/err" }),
+    makeSessionSummary("s-run", { cwd: "/w/run" }),
+    makeSessionSummary("s-run-pending", { cwd: "/w/run" }),
+    makeSessionSummary("s-run-only", { cwd: "/w/order", running: true }),
+    makeSessionSummary("s-stopped", { cwd: "/w/stopped", running: true }),
+    makeSessionSummary("s-parent", { cwd: "/w/sub" }),
+    makeSessionSummary("s-sub-run", { parentId: "s-parent", origin: "subagent", cwd: "/w/sub" }),
+    makeSessionSummary("s-side-run", { origin: "side", cwd: "/w/clean", running: true }),
+    makeSessionSummary("s-archived", { cwd: "/w/clean" }),
+    makeSessionSummary("s-blank", { cwd: "/w/clean", blank: true }),
+    makeSessionSummary("s-cwd-run", { cwd: "/w/cwd-only", running: true }),
+    makeSessionSummary("s-accounted-other", { cwd: "/w/clean", running: true }),
+  ]);
+  const archived = new Set(["s-archived"]);
+
+  // Single-session priority, pendingInteraction object allowlist, and filtering.
+  assert.equal(aggregateSessionStatus("s-done", statusMap, sessionsSnapshot, archived), "done");
+  assert.equal(aggregateSessionStatus("s-warn", statusMap, sessionsSnapshot, archived), "warning");
+  assert.equal(aggregateSessionStatus("s-warn-unknown", statusMap, sessionsSnapshot, archived), null);
+  assert.equal(aggregateSessionStatus("s-err", statusMap, sessionsSnapshot, archived), "warning"); // pendingInteraction > completionFailed
+  assert.equal(aggregateSessionStatus("s-err-only", statusMap, sessionsSnapshot, archived), "error");
+  assert.equal(aggregateSessionStatus("s-run", statusMap, sessionsSnapshot, archived), "ongoing");
+  assert.equal(
+    aggregateSessionStatus("s-run-pending", statusMap, sessionsSnapshot, archived),
+    "warning",
+    "a blocking approval outranks the running phase the same session reports",
+  );
+  assert.equal(aggregateSessionStatus("s-stopped", statusMap, sessionsSnapshot, archived), "done"); // explicit status.running=false beats stale summary.running=true
+  assert.equal(aggregateSessionStatus("s-parent", statusMap, sessionsSnapshot, archived), "ongoing");
+  assert.equal(aggregateSessionStatus("s-archived", statusMap, sessionsSnapshot, archived), null);
+  assert.equal(aggregateSessionStatus("s-blank", statusMap, sessionsSnapshot, archived), null);
+
+  // Workspace aggregation across real WorkspaceView (workspaceId, sessionIds, path fallback).
+  const wsStatusMap = new Map([
+    ["s-done", makeSessionStatus({ completionUnread: true })],
+    ["s-warn", makeSessionStatus({ pendingInteraction: makePendingInteraction("s-warn", "plan-review") })],
+    ["s-err-only", makeSessionStatus({ completionUnread: true, completionFailed: true })],
+    ["s-run-only", makeSessionStatus({ running: true })],
+    ["s-parent", makeSessionStatus({ completionUnread: true })],
+    ["s-sub-run", makeSessionStatus({ running: true })],
+    ["s-side-run", makeSessionStatus({ running: true })],
+    ["s-archived", makeSessionStatus({ running: true })],
+    ["s-blank", makeSessionStatus({ running: true })],
+  ]);
+  const workspacesSnapshot = makeWorkspacesSnapshot(
+    [
+      makeWorkspaceView("ws-done", "/w/done", ["s-done"]),
+      makeWorkspaceView("ws-warn", "/w/warn", ["s-done", "s-warn"]),
+      makeWorkspaceView("ws-err", "/w/err", ["s-err-only"]),
+      // `ongoing` precedes `warning` here on purpose: an early break on
+      // `ongoing` would swallow the higher-priority warning behind it.
+      makeWorkspaceView("ws-order", "/w/order", ["s-run-only", "s-warn"]),
+      makeWorkspaceView("ws-sub", "/w/sub", ["s-parent"]),
+      makeWorkspaceView("ws-cwd", "/w/cwd-only", []),
+      makeWorkspaceView("ws-other", "/w/other", ["s-accounted-other"]),
+      makeWorkspaceView("ws-clean", "/w/clean", ["s-archived", "s-blank"]),
+    ],
+    { archivedSessionIds: ["s-archived"] },
+  );
+  const aggregated = aggregateWorkspaceStatuses(wsStatusMap, sessionsSnapshot, workspacesSnapshot);
+  assert.equal(aggregated.get("ws-done"), "done");
+  assert.equal(aggregated.get("ws-warn"), "warning");
+  assert.equal(aggregated.get("ws-err"), "error");
+  assert.equal(aggregated.get("ws-order"), "warning", "ongoing must not short-circuit a later warning in the same workspace");
+  assert.equal(aggregated.get("ws-sub"), "ongoing");
+  assert.equal(aggregated.get("ws-cwd"), "ongoing");
+  assert.equal(aggregated.get("ws-other"), "ongoing");
+  assert.equal(aggregated.has("ws-clean"), false, "side, archived, blank, and other-workspace sessions must not leak via path fallback");
+
+  // Group aggregation bubbles highest priority across members.
+  assert.equal(aggregateGroupStatus(["ws-done", "ws-warn"], aggregated), "warning");
+  assert.equal(aggregateGroupStatus(["ws-done", "ws-warn", "ws-err"], aggregated), "warning");
+  assert.equal(aggregateGroupStatus(["ws-sub", "ws-warn"], aggregated), "warning", "ongoing must not short-circuit a later warning in the group");
+  assert.equal(aggregateGroupStatus(["ws-err", "ws-sub"], aggregated), "ongoing");
+  assert.equal(aggregateGroupStatus(["ws-clean"], aggregated), null);
+});
+
+test("regression: real host WorkspaceSnapshot / WorkspaceView and SessionPendingInteraction shapes produce non-empty statuses", () => {
+  const realStatusMap = new Map([
+    [
+      "session-1",
+      {
+        running: false,
+        pendingInteraction: { key: "pi-1", kind: "approval", sessionId: "session-1" },
+        completionUnread: false,
+        completionFailed: false,
+      },
+    ],
+    [
+      "session-2",
+      {
+        running: true,
+        pendingInteraction: undefined,
+        completionUnread: false,
+        completionFailed: false,
+      },
+    ],
+    [
+      "session-3",
+      {
+        running: false,
+        pendingInteraction: undefined,
+        completionUnread: true,
+        completionFailed: true,
+      },
+    ],
+    [
+      "session-4",
+      {
+        running: false,
+        pendingInteraction: undefined,
+        completionUnread: true,
+        completionFailed: false,
+      },
+    ],
+  ]);
+  const realSessionsSnapshot = {
+    ids: ["session-1", "session-2", "session-3", "session-4", "session-5"],
+    byId: {
+      "session-1": makeSessionSummary("session-1", { cwd: "/repo/a" }),
+      "session-2": makeSessionSummary("session-2", { cwd: "/repo/b", running: true }),
+      "session-3": makeSessionSummary("session-3", { cwd: "/repo/c" }),
+      "session-4": makeSessionSummary("session-4", { cwd: "/repo/d" }),
+      "session-5": makeSessionSummary("session-5", { cwd: "/repo/e", running: true }),
+    },
+    phase: "ready",
+    projectionsBySession: {},
+  };
+  const realWorkspaceSnapshot = {
+    items: [
+      {
+        workspaceId: "ws-a",
+        path: "/repo/a",
+        title: "repo-a",
+        sessionIds: ["session-1"],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-02T00:00:00.000Z",
+      },
+      {
+        workspaceId: "ws-b",
+        path: "/repo/b",
+        title: "repo-b",
+        sessionIds: ["session-2"],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-02T00:00:00.000Z",
+      },
+      {
+        workspaceId: "ws-c",
+        path: "/repo/c",
+        title: "repo-c",
+        sessionIds: ["session-3"],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-02T00:00:00.000Z",
+      },
+      {
+        workspaceId: "ws-d",
+        path: "/repo/d",
+        title: "repo-d",
+        sessionIds: ["session-4"],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-02T00:00:00.000Z",
+      },
+      {
+        workspaceId: "ws-e",
+        path: "/repo/e",
+        title: "repo-e",
+        sessionIds: [],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-02T00:00:00.000Z",
+      },
+    ],
+    archivedSessionIds: [],
+    pinnedSessionIds: ["session-2"],
+    state: "idle",
+    phase: "ready",
+    error: null,
+  };
+
+  const result = aggregateWorkspaceStatuses(realStatusMap, realSessionsSnapshot, realWorkspaceSnapshot);
+  assert.ok(result.size > 0, "real WorkspaceSnapshot must yield non-empty status map");
+  assert.deepEqual(Array.from(result.entries()), [
+    ["ws-a", "warning"],
+    ["ws-b", "ongoing"],
+    ["ws-c", "error"],
+    ["ws-d", "done"],
+    ["ws-e", "ongoing"],
+  ]);
+
+  // Fabricated legacy shapes (key/id/sessions/cwd or string pendingInteraction) must not be accepted.
+  const fabricatedMap = aggregateWorkspaceStatuses(
+    new Map([["s-str", { running: false, pendingInteraction: "approval", completionUnread: false, completionFailed: false }]]),
+    makeSessionsSnapshot([makeSessionSummary("s-str", { cwd: "/legacy" })]),
+    {
+      items: [
+        { key: "ws-legacy", sessions: ["session-2"] },
+        { id: "ws-legacy-id", cwd: "/repo/e" },
+        makeWorkspaceView("ws-str-pi", "/legacy", ["s-str"]),
+      ],
+      archivedSessionIds: [],
+      pinnedSessionIds: [],
+      state: "idle",
+      phase: "ready",
+      error: null,
+    },
+  );
+  assert.equal(fabricatedMap.size, 0);
+});
+
+test("collapsed group and workdir rows receive data-rs-wsg-status only while collapsed and clean up on dispose", async () => {
+  const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1", "ws-2"] }]);
+  const mount = mountWorkspaceGroups(data, { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }] });
+  const { dom, handle } = mount;
+  const [ws1Row, ws2Row, ws3Row] = dom.rows;
+
+  // Initially expanded: neither group header nor workdir rows carry data-rs-wsg-status.
+  handle.setStatuses(
+    new Map([
+      ["ws-1", "done"],
+      ["ws-2", "error"],
+      ["ws-3", "ongoing"],
+    ]),
+  );
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(ws1Row.hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(ws3Row.hasAttribute("data-rs-wsg-status"), false);
+
+  // Collapsing the group marks the header with the highest-priority member status (error > done).
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "false");
+  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-status"), "error");
+
+  // Expanding the group removes the status attribute.
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true");
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-status"), false);
+
+  // Collapsing an official workdir row (aria-expanded="false") marks the row without injecting children.
+  ws3Row.setAttribute("aria-expanded", "false");
+  ws2Row.setAttribute("aria-expanded", "false");
+  handle.refresh();
+  assert.equal(ws3Row.getAttribute("data-rs-wsg-status"), "ongoing");
+  assert.equal(ws2Row.getAttribute("data-rs-wsg-status"), "error");
+  assert.equal(ws3Row.children.length, 0, "never inject child DOM into official workspace rows");
+
+  // Expanding the workdir row removes the status attribute.
+  ws3Row.setAttribute("aria-expanded", "true");
+  handle.refresh();
+  assert.equal(ws3Row.hasAttribute("data-rs-wsg-status"), false);
+
+  // Dispose removes all remaining status attributes.
+  handle();
+  assert.equal(ws2Row.hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(ws3Row.hasAttribute("data-rs-wsg-status"), false);
+
+  // Verify stylesheet rules for collapsed status indicators and reduced-motion fallback.
+  const runtime = createRuntime();
+  client.apply(runtime.ctx);
+  const css = runtime.styles[0].textContent;
+  assert.match(css, /@keyframes dsh-rs-wsg-spin/);
+  assert.match(css, /\[data-rs-wsg-header\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
+  assert.match(css, /\[data-row-key\^="workspace:"\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none;/);
+});
+
+test("inject admission: a dotted sub-service never admits its parent service", () => {
+  // Real Cordis admits a service property only for names in the fiber's inject
+  // set, and `uiSession.sessionStatus` does not imply `uiSession`. Reading the
+  // parent without declaring it throws; an optional-chained read does not help,
+  // because the failure is a throw, not `undefined`.
+  const host = createInjectHost(
+    { slots: {}, locale: {}, effect: () => () => {} },
+    {
+      uiSession: { sessionStatus: { getSnapshot: () => new Map(), subscribe: () => () => {} } },
+      sessions: { list: { getSnapshot: () => ({}), subscribe: () => () => {} } },
+    },
+  );
+
+  let parentError = null;
+  host.inject(["uiSession.sessionStatus", "sessions"], (sub) => {
+    assert.doesNotThrow(() => void sub.sessions, "a declared service stays readable");
+    try {
+      void sub.uiSession?.sessionStatus;
+    } catch (error) {
+      parentError = error;
+    }
+  });
+  assert.ok(parentError, "reading an undeclared parent service must throw");
+  assert.match(parentError.message, /cannot get property "uiSession" without inject/);
+
+  // Declaring the parent admits the dotted service too, which is the shape the
+  // plugin now uses.
+  let seen = null;
+  host.inject(["uiSession", "uiSession.sessionStatus", "sessions", "workspaces"], (sub) => {
+    seen = sub.uiSession?.sessionStatus ?? null;
+  });
+  assert.equal(typeof seen, "object");
+});
+
+test("setStatuses coalesces the sync pass and short-circuits identical status maps", async () => {
+  const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
+  const { dom, handle } = mountWorkspaceGroups(data, { workspaces: [{ key: "ws-1" }] });
+  const row = dom.rows[0];
+  row.setAttribute("aria-expanded", "false");
+
+  handle.setStatuses(new Map([["ws-1", "done"]]));
+  assert.equal(row.hasAttribute("data-rs-wsg-status"), false, "status writes are coalesced into a microtask");
+  await tick();
+  assert.equal(row.getAttribute("data-rs-wsg-status"), "done");
+
+  // A freshly built map with identical content must not cost another DOM pass.
+  row.removeAttribute("data-rs-wsg-status");
+  handle.setStatuses(new Map([["ws-1", "done"]]));
+  await tick();
+  assert.equal(row.hasAttribute("data-rs-wsg-status"), false, "equal status maps must short-circuit");
+
+  // A genuine change still syncs.
+  handle.setStatuses(new Map([["ws-1", "error"]]));
+  await tick();
+  assert.equal(row.getAttribute("data-rs-wsg-status"), "error");
+
+  // Shrinking the map is a change too, and clears the stale attribute.
+  handle.setStatuses(new Map());
+  await tick();
+  assert.equal(row.hasAttribute("data-rs-wsg-status"), false);
+});
+
+test("collapsed status optional host injection degrades silently when absent and unsubscribes on teardown", async () => {
+  // Missing optional services (default harness without uiSession/sessions/workspaces) never throws.
+  const silentRuntime = createRuntime({ workspaceGroups: true });
+  assert.doesNotThrow(() => client.apply(silentRuntime.ctx));
+  for (const dispose of silentRuntime.effects) if (typeof dispose === "function") dispose();
+
+  // When optional observables are provided via ctx.inject, updates flow to collapsed rows and unsubscribe on teardown.
+  let statusSnap = new Map([["s1", makeSessionStatus({ completionUnread: true })]]);
+  const statusListeners = new Set();
+  const sessionsListeners = new Set();
+  const workspacesListeners = new Set();
+  let unsubCount = 0;
+
+  const makeObs = (getSnap, listeners) => ({
+    getSnapshot: getSnap,
+    subscribe: (fn) => {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+        unsubCount += 1;
+      };
+    },
+  });
+
+  const runtime = createRuntime({ workspaceGroups: true });
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }] });
+  dom.rows[0].setAttribute("aria-expanded", "false");
+  // Cordis-faithful host: admission is enforced, and the handle is a disposable
+  // OBJECT like a real Fiber, so the plugin must call dispose() rather than
+  // treat the return value as a callable.
+  const injectHost = createInjectHost(runtime.ctx, {
+    uiSession: { sessionStatus: makeObs(() => statusSnap, statusListeners) },
+    sessions: { list: makeObs(() => makeSessionsSnapshot([makeSessionSummary("s1", { cwd: "/w/1" })]), sessionsListeners) },
+    workspaces: {
+      list: makeObs(
+        () => makeWorkspacesSnapshot([makeWorkspaceView("ws-1", "/w/1", ["s1"])]),
+        workspacesListeners,
+      ),
+    },
+  });
+  let fiberDisposals = 0;
+  runtime.ctx.inject = (deps, cb) => {
+    const handle = injectHost.inject(deps, cb);
+    return {
+      dispose: () => {
+        fiberDisposals += 1;
+        handle.dispose();
+      },
+    };
+  };
+  const rerunInjected = () => injectHost.rerun();
+
+  client.apply(runtime.ctx);
+  // setStatuses coalesces into a microtask, so the DOM settles one tick later.
+  await tick();
+  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "done");
+  assert.equal(statusListeners.size, 1, "one subscription per observable");
+
+  statusSnap = new Map([["s1", makeSessionStatus({ pendingInteraction: makePendingInteraction("s1", "question") })]]);
+  for (const fn of statusListeners) fn();
+  await tick();
+  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "warning");
+
+  statusSnap = new Map([["s1", makeSessionStatus({ running: true })]]);
+  for (const fn of statusListeners) fn();
+  await tick();
+  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "ongoing");
+
+  // A service reload disposes the injected context, then runs the callback
+  // again: the previous subscriptions must be gone, not stacked.
+  rerunInjected();
+  assert.equal(unsubCount, 3, "the reload must release the previous subscriptions");
+  assert.equal(statusListeners.size, 1, "a reload must not stack a second subscription");
+  assert.equal(sessionsListeners.size, 1);
+  assert.equal(workspacesListeners.size, 1);
+
+  // The subscription created by the reload is live and not duplicated.
+  statusSnap = new Map([["s1", makeSessionStatus({ completionUnread: true })]]);
+  for (const fn of statusListeners) fn();
+  await tick();
+  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "done");
+
+  // Plugin teardown must release the retained outer ctx.inject disposer.
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.equal(statusListeners.size, 0, "teardown must release the injected subscriptions");
+  assert.equal(unsubCount, 6, "teardown unsubscribes exactly the live set once");
+  assert.equal(fiberDisposals, 1, "teardown must dispose the injected Fiber handle exactly once");
+  assert.equal(dom.rows[0].hasAttribute("data-rs-wsg-status"), false);
 });

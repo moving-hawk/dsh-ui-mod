@@ -41,7 +41,195 @@
  */
 import { ACCENT_IDS, normalizeWorkspaceGroupsData } from "./schema.ts";
 import { WG_CLASS } from "./styles.ts";
-import type { AccentId, Translate, WorkspaceGroupDef } from "./types.ts";
+import type { AccentId, HostSessionStatusMap, HostSessionSummary, HostSessionsListSnapshot, HostWorkspacesListSnapshot, Translate, WorkspaceGroupDef } from "./types.ts";
+
+export type CollapsedStatus = "ongoing" | "error" | "warning" | "done";
+
+const STATUS_PRIORITY: Readonly<Record<CollapsedStatus, number>> = {
+  done: 1,
+  error: 2,
+  ongoing: 3,
+  warning: 4,
+};
+
+function pickHigherStatus(a: CollapsedStatus | null, b: CollapsedStatus | null): CollapsedStatus | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return STATUS_PRIORITY[a] >= STATUS_PRIORITY[b] ? a : b;
+}
+
+/** Structural comparison so an identical recomputed map never triggers a resync. */
+function sameStatuses(
+  left: ReadonlyMap<string, CollapsedStatus>,
+  right: ReadonlyMap<string, CollapsedStatus>,
+): boolean {
+  if (left === right) return true;
+  if (left.size !== right.size) return false;
+  for (const [key, status] of left) {
+    if (right.get(key) !== status) return false;
+  }
+  return true;
+}
+
+/** Pending interaction kinds surfaced as warning dots by DSH's `tree.ts`. */
+function isVisiblePendingKind(kind: string | undefined): boolean {
+  return kind === "approval" || kind === "plan-review" || kind === "question";
+}
+
+function toArchivedSet(archived: readonly string[] | undefined): ReadonlySet<string> {
+  if (!Array.isArray(archived) || archived.length === 0) return new Set();
+  return new Set(archived.filter((id): id is string => typeof id === "string"));
+}
+
+/**
+ * Determine the collapsed status of a single session, skipping archived/blank
+ * sessions and bubbling up any running child subagent as `"ongoing"` via
+ * `sessions.list.byId` `parentId` scanning (rather than `projectionsBySession`).
+ *
+ * A blocking interaction outranks live activity, mirroring the official row's
+ * primary status (`Rows.tsx` `sessionStatuses()` returns the pending dot before
+ * the running dot). An approval request or question keeps the Agent in its
+ * `running` phase while the tool awaits the answer, so checking `running` first
+ * would mask the only signal that needs the user to act.
+ */
+export function aggregateSessionStatus(
+  sessionId: string,
+  statusMap: HostSessionStatusMap | null | undefined,
+  sessionsSnapshot: HostSessionsListSnapshot | null | undefined,
+  archivedSet?: ReadonlySet<string>,
+  childrenByParent?: ReadonlyMap<string, readonly { readonly id: string; readonly summary: HostSessionSummary }[]>,
+): CollapsedStatus | null {
+  if (!sessionId || archivedSet?.has(sessionId)) return null;
+  const summary = sessionsSnapshot?.byId?.[sessionId];
+  if (summary?.blank === true) return null;
+  const status = statusMap?.get(sessionId);
+
+  if (isVisiblePendingKind(status?.pendingInteraction?.kind)) return "warning";
+
+  if ((status?.running ?? summary?.running) === true) return "ongoing";
+
+  const children = childrenByParent?.get(sessionId);
+  if (children) {
+    for (const child of children) {
+      if (archivedSet?.has(child.id) || child.summary.blank === true) continue;
+      const childStatus = statusMap?.get(child.id);
+      if ((childStatus?.running ?? child.summary.running) === true) return "ongoing";
+    }
+  } else if (sessionsSnapshot?.byId) {
+    for (const [subId, sub] of Object.entries(sessionsSnapshot.byId)) {
+      if (!sub || sub.parentId !== sessionId) continue;
+      if (archivedSet?.has(subId) || sub.blank === true) continue;
+      const subStatus = statusMap?.get(subId);
+      if ((subStatus?.running ?? sub.running) === true) return "ongoing";
+    }
+  }
+
+  if (status?.completionUnread === true && status.completionFailed === true) return "error";
+  if (status?.completionUnread === true && !status.completionFailed) return "done";
+  return null;
+}
+
+/**
+ * Aggregate per-workspace collapsed status from the three optional Host
+ * observables (`uiSession.sessionStatus`, `sessions.list`, `workspaces.list`).
+ * Keys in the returned map are `workspaceId` values without the `workspace:`
+ * prefix.
+ */
+export function aggregateWorkspaceStatuses(
+  statusMap: HostSessionStatusMap | null | undefined,
+  sessionsSnapshot: HostSessionsListSnapshot | null | undefined,
+  workspacesSnapshot: HostWorkspacesListSnapshot | null | undefined,
+): Map<string, CollapsedStatus> {
+  const result = new Map<string, CollapsedStatus>();
+  const items = workspacesSnapshot?.items;
+  if (!Array.isArray(items) || items.length === 0) return result;
+
+  const archivedSet = toArchivedSet(workspacesSnapshot?.archivedSessionIds);
+  const byId = sessionsSnapshot?.byId;
+  const childrenByParent = new Map<string, { id: string; summary: HostSessionSummary }[]>();
+  const sessionsByCwd = new Map<string, string[]>();
+  const accounted = new Set<string>();
+
+  for (const item of items) {
+    if (!item || !Array.isArray(item.sessionIds)) continue;
+    for (const id of item.sessionIds) {
+      if (typeof id === "string" && id !== "") accounted.add(id);
+    }
+  }
+
+  if (byId) {
+    for (const [id, summary] of Object.entries(byId)) {
+      if (!summary) continue;
+      if (typeof summary.parentId === "string" && summary.parentId !== "") {
+        let list = childrenByParent.get(summary.parentId);
+        if (!list) {
+          list = [];
+          childrenByParent.set(summary.parentId, list);
+        }
+        list.push({ id, summary });
+      }
+      if (
+        summary.origin !== "subagent" &&
+        summary.origin !== "side" &&
+        typeof summary.cwd === "string" &&
+        summary.cwd !== ""
+      ) {
+        let list = sessionsByCwd.get(summary.cwd);
+        if (!list) {
+          list = [];
+          sessionsByCwd.set(summary.cwd, list);
+        }
+        list.push(id);
+      }
+    }
+  }
+
+  for (const item of items) {
+    if (!item) continue;
+    const rawKey = typeof item.workspaceId === "string" ? item.workspaceId : "";
+    if (rawKey === "") continue;
+    const wsKey = rawKey.startsWith(WORKSPACE_ROW_PREFIX) ? rawKey.slice(WORKSPACE_ROW_PREFIX.length) : rawKey;
+    if (wsKey === "") continue;
+
+    const sessionIds = new Set<string>();
+    if (Array.isArray(item.sessionIds)) {
+      for (const id of item.sessionIds) {
+        if (typeof id === "string" && id !== "") sessionIds.add(id);
+      }
+    }
+    if (typeof item.path === "string" && item.path !== "") {
+      const matched = sessionsByCwd.get(item.path);
+      if (matched) {
+        for (const id of matched) {
+          if (!accounted.has(id)) sessionIds.add(id);
+        }
+      }
+    }
+
+    let best: CollapsedStatus | null = null;
+    for (const sessionId of sessionIds) {
+      best = pickHigherStatus(best, aggregateSessionStatus(sessionId, statusMap, sessionsSnapshot, archivedSet, childrenByParent));
+      if (best === "warning") break;
+    }
+    if (best !== null) result.set(wsKey, best);
+  }
+
+  return result;
+}
+
+/** Aggregate the highest-priority collapsed status across a group's member workspaces. */
+export function aggregateGroupStatus(
+  workspaceKeys: readonly string[],
+  workspaceStatuses: ReadonlyMap<string, CollapsedStatus>,
+): CollapsedStatus | null {
+  let best: CollapsedStatus | null = null;
+  for (const key of workspaceKeys) {
+    const status = workspaceStatuses.get(key) ?? null;
+    best = pickHigherStatus(best, status);
+    if (best === "warning") break;
+  }
+  return best;
+}
 
 export interface WorkspaceGroupsOptions {
   /** Read the persisted JSON blob (already normalized by `schema.ts`). */
@@ -51,9 +239,14 @@ export interface WorkspaceGroupsOptions {
   readonly t: Translate;
   /** Called after a layout-affecting change so the host can refresh dependants. */
   readonly onLayoutChange?: () => void;
+  /** Optional initial/live workspace status map for collapsed indicators. */
+  readonly getStatuses?: () => ReadonlyMap<string, CollapsedStatus>;
 }
 
-export type WorkspaceGroupsHandle = (() => void) & { refresh: () => void };
+export type WorkspaceGroupsHandle = (() => void) & {
+  refresh: () => void;
+  setStatuses: (next: ReadonlyMap<string, CollapsedStatus>) => void;
+};
 
 const TREE_SELECTOR = '[role="tree"]';
 const ROW_KEY_ATTR = "data-row-key";
@@ -67,6 +260,7 @@ const SELECTED_ATTR = "data-rs-wsg-selected";
 const COLOR_ATTR = "data-rs-wsg-color";
 const END_ATTR = "data-rs-wsg-end";
 const RAIL_ATTR = "data-rs-wsg-rail";
+const STATUS_ATTR = "data-rs-wsg-status";
 const DROP_ATTR = "data-rs-wsg-drop";
 const MENU_ATTR = "data-rs-wsg-menu";
 const CARD_ATTR = "data-rs-wsg-card";
@@ -322,7 +516,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     typeof document.body.querySelectorAll !== "function" ||
     typeof document.body.addEventListener !== "function"
   ) {
-    return Object.assign(() => {}, { refresh: () => {} });
+    return Object.assign(() => {}, { refresh: () => {}, setStatuses: () => {} });
   }
 
   const body = document.body;
@@ -330,6 +524,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let scheduled = false;
   let collapsed = readCollapsed();
   let layoutChanged = false;
+  let workspaceStatuses: ReadonlyMap<string, CollapsedStatus> = options.getStatuses?.() ?? new Map();
 
   const headersByTree = new Map<HTMLElement, Map<string, HTMLElement>>();
   const railsByTree = new Map<HTMLElement, Map<string, HTMLElement>>();
@@ -339,6 +534,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   const segmentByRow = new Map<HTMLElement, TreeSegment>();
   const segmentByEl = new Map<HTMLElement, TreeSegment>();
   const segmentEls = new Set<HTMLElement>();
+  const statusRows = new Set<HTMLElement>();
   const orderEls = new Set<HTMLElement>();
   const treeEls = new Set<HTMLElement>();
   const selected = new Set<string>();
@@ -1426,6 +1622,15 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         ? setAttr(segment.el, SELECTED_ATTR, "true")
         : removeAttr(segment.el, SELECTED_ATTR);
       if (selectionFlipped) layoutChanged = true;
+      const rowCollapsed = segment.row.getAttribute?.("aria-expanded") === "false";
+      const wsStatus = rowCollapsed ? (workspaceStatuses.get(segment.key) ?? null) : null;
+      if (wsStatus !== null) {
+        setAttr(segment.row, STATUS_ATTR, wsStatus);
+        statusRows.add(segment.row);
+      } else {
+        removeAttr(segment.row, STATUS_ATTR);
+        statusRows.delete(segment.row);
+      }
     }
 
     // Interleave group blocks with the ungrouped rows. A group anchored at slot
@@ -1482,6 +1687,14 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       const headerEnd = isCollapsed ? setAttr(header, END_ATTR, "true") : removeAttr(header, END_ATTR);
       if (headerEnd) layoutChanged = true;
       renderHeader(header, group, members.length, isCollapsed);
+      const groupStatus = isCollapsed
+        ? aggregateGroupStatus(
+            members.map((member) => member.key),
+            workspaceStatuses,
+          )
+        : null;
+      if (groupStatus !== null) setAttr(header, STATUS_ATTR, groupStatus);
+      else removeAttr(header, STATUS_ATTR);
 
       const rail = ensureRail(tree, group.id, color);
       railSources.set(rail, {
@@ -1631,6 +1844,11 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       clearMaxHeight(el);
       segmentEls.delete(el);
     }
+    for (const row of Array.from(statusRows)) {
+      if (!isInside(row, tree)) continue;
+      removeAttr(row, STATUS_ATTR);
+      statusRows.delete(row);
+    }
     for (const el of Array.from(orderEls)) {
       if (!isInside(el, tree)) continue;
       clearOrder(el);
@@ -1668,6 +1886,11 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       return;
     }
     for (const record of records) {
+      if (record.type === "attributes") {
+        if (record.target && isOwnNode(record.target)) continue;
+        scheduleSync();
+        return;
+      }
       if (record.type !== "childList") {
         scheduleSync();
         return;
@@ -1690,7 +1913,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   body.addEventListener("dragend", onDragEnd, true);
 
   const observer = new MutationObserver(onMutations);
-  observer.observe(body, { childList: true, subtree: true });
+  observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
 
   syncAll();
 
@@ -1734,6 +1957,8 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         clearMaxHeight(el);
       }
       segmentEls.clear();
+      for (const row of statusRows) removeAttr(row, STATUS_ATTR);
+      statusRows.clear();
       for (const el of orderEls) clearOrder(el);
       orderEls.clear();
       for (const tree of treeEls) tree.removeAttribute?.(TREE_ATTR);
@@ -1745,6 +1970,13 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     {
       refresh: () => {
         if (!disposed) syncAll();
+      },
+      setStatuses: (next: ReadonlyMap<string, CollapsedStatus>) => {
+        // Status snapshots republish on every turn boundary and list mutation;
+        // identical content must not cost another full-DOM pass.
+        if (sameStatuses(workspaceStatuses, next)) return;
+        workspaceStatuses = next;
+        if (!disposed) scheduleSync();
       },
     },
   );
