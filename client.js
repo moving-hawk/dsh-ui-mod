@@ -933,10 +933,9 @@ window.__ModuleLoader__.load({
     /**
      * Everything that is neither body text nor a heading, per surface.
      *
-     * A divider is punctuation between blocks (around 1.5–2:1); a rule is a
-     * container edge, where WCAG 1.4.11's 3:1 genuinely applies — at less than that
-     * the reader cannot tell "this is code" from "this is prose". The accent is the
-     * page's scaffolding and shares the rule's 3:1 floor.
+     * A divider is punctuation between blocks (around 1.5–2:1); the accent is the
+     * page's scaffolding and must stay on WCAG 1.4.11's 3:1 floor, because it marks
+     * the only non-text structure the sheet still draws.
      *
      * Inline-code plates and code-block banners track the surface's temperature:
      * a warm sand plate on the cool mist page reads as a stain. The two dark
@@ -950,7 +949,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#EDF1F6",
                 "--dsw-alias-markdown-tag": "#E7EDF4",
                 "--dsw-alias-markdown-placeholder": "#E9EEF4",
-                "--dsh-rs-rule": "#7A838F",
                 "--dsh-rs-divider": "#C1C7D0",
                 "--dsh-rs-quote-ink": "#4A525D",
                 "--dsh-rs-banner-ink": "#46525E",
@@ -962,7 +960,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#F1EDE4",
                 "--dsw-alias-markdown-tag": "#ECE6DA",
                 "--dsw-alias-markdown-placeholder": "#EDE8DD",
-                "--dsh-rs-rule": "#7C8591",
                 "--dsh-rs-divider": "#C6C1B6",
                 "--dsh-rs-quote-ink": "#4C4A44",
                 "--dsh-rs-banner-ink": "#554C40",
@@ -974,7 +971,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#EBF0ED",
                 "--dsw-alias-markdown-tag": "#E6EEE9",
                 "--dsw-alias-markdown-placeholder": "#E7EFEA",
-                "--dsh-rs-rule": "#75857C",
                 "--dsh-rs-divider": "#C0CCC4",
                 "--dsh-rs-quote-ink": "#46514A",
                 "--dsh-rs-banner-ink": "#45574C",
@@ -986,7 +982,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#F4F2ED",
                 "--dsw-alias-markdown-tag": "#F3F1EC",
                 "--dsw-alias-markdown-placeholder": "#F4F2ED",
-                "--dsh-rs-rule": "#7C8591",
                 "--dsh-rs-divider": "#C3C9D2",
                 "--dsh-rs-quote-ink": "#4A525D",
                 "--dsh-rs-banner-ink": "#46525E",
@@ -1000,7 +995,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#262A32",
                 "--dsw-alias-markdown-tag": "#2A2E36",
                 "--dsw-alias-markdown-placeholder": "#242830",
-                "--dsh-rs-rule": "#6B7480",
                 "--dsh-rs-divider": "#4A505A",
                 "--dsh-rs-quote-ink": "#B0B8C2",
                 "--dsh-rs-banner-ink": "#C4CBD5",
@@ -1012,7 +1006,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#232A38",
                 "--dsw-alias-markdown-tag": "#272E3E",
                 "--dsw-alias-markdown-placeholder": "#1E2431",
-                "--dsh-rs-rule": "#6E7886",
                 "--dsh-rs-divider": "#454F60",
                 "--dsh-rs-quote-ink": "#B4BDCA",
                 "--dsh-rs-banner-ink": "#C8D0DB",
@@ -1024,7 +1017,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#2B2724",
                 "--dsw-alias-markdown-tag": "#302B27",
                 "--dsw-alias-markdown-placeholder": "#242120",
-                "--dsh-rs-rule": "#7C736B",
                 "--dsh-rs-divider": "#4F4842",
                 "--dsh-rs-quote-ink": "#C2BAB2",
                 "--dsh-rs-banner-ink": "#D2C9C0",
@@ -1036,7 +1028,6 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#242424",
                 "--dsw-alias-markdown-tag": "#292929",
                 "--dsw-alias-markdown-placeholder": "#222222",
-                "--dsh-rs-rule": "#6B7480",
                 "--dsh-rs-divider": "#4A505A",
                 "--dsh-rs-quote-ink": "#B0B8C2",
                 "--dsh-rs-banner-ink": "#C4CBD5",
@@ -1246,7 +1237,7 @@ window.__ModuleLoader__.load({
     const rule = (selector, body) => `${selector} {\n${body}\n}`;
     /**
      * The rule-driven half of the plugin: Markdown hierarchy, emphasis, heading
-     * ink, structural colour, zebra stripes, code-block borders, reasoning-chain
+     * ink, structural colour, zebra stripes, borderless code cards, reasoning-chain
      * scroll and composer height.
      */
     function buildSurfaceCss() {
@@ -1273,7 +1264,9 @@ window.__ModuleLoader__.load({
         // ── Structural colour (always on; neutral accent turns it grey) ─────────
         blocks.push(rule(`${SCOPE} :not(pre) > code`, "  color: var(--dsh-rs-inline-ink);\n  border: 1px solid var(--dsh-rs-inline-border);"), rule(`${SCOPE} li::marker`, "  color: var(--dsh-rs-accent);"), rule(`${SCOPE} hr`, "  background: var(--dsh-rs-divider);"), rule(`${SCOPE} table td`, "  border-bottom-color: var(--dsh-rs-divider);"), rule(`${SCOPE} [data-code-block-banner],\n${SCOPE} [data-code-block-banner] :is(span,div)`, "  color: var(--dsh-rs-banner-ink);"));
         // ── Built-in reading defaults (no scattered switches) ──────────────────
-        blocks.push(rule(`${SCOPE} table tbody tr:nth-child(even)`, "  background: var(--dsh-rs-stripe);"), rule(`${SCOPE} .md-code-block`, ["  border: .5px solid var(--dsh-rs-rule);", "  border-radius: var(--dsw-radius-sm);", "  overflow: hidden;"].join("\n")));
+        // The code card is deliberately absent here: the shipped stylesheet already
+        // owns its plate, radius and (absent) outline, so the plugin adds nothing.
+        blocks.push(rule(`${SCOPE} table tbody tr:nth-child(even)`, "  background: var(--dsh-rs-stripe);"));
         // ── Reasoning chain scroll ─────────────────────────────────────────────
         // The official scrollbar.css owns the `::-webkit-scrollbar*` skin and keys
         // it off custom properties. Never declare `scrollbar-width`/`scrollbar-color`
@@ -1418,7 +1411,11 @@ window.__ModuleLoader__.load({
             "  border-radius: 999px;",
             "  pointer-events: none;",
         ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-success-primary);"), 
-        // Collapsed workdir status indicator on the official row's first icon slot (no DOM injection).
+        // Collapsed workdir status indicator on the official row's first icon slot
+        // (no DOM injection). The solid dot parks in the folder glyph's empty
+        // top-right notch; its top edge sits level with the glyph's highest pixel
+        // (the icon is 16px centred in a 20px slot, so that edge is 2px down), so
+        // the badge never pokes above the icon.
         rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`, [
             "  content: \"\";",
             "  position: absolute;",
@@ -1437,7 +1434,7 @@ window.__ModuleLoader__.load({
             "  content: \"\";",
             "  position: absolute;",
             "  right: -1px;",
-            "  bottom: -1px;",
+            "  top: 2px;",
             "  box-sizing: border-box;",
             "  width: 7px;",
             "  height: 7px;",

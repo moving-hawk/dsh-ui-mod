@@ -93,9 +93,9 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 
 ### CSS token
 
-- 颜色只走 `ctx.theme.overrideTokens("dsh-ui-mod", tokenMap)`，每个 token 都是 `{ light, dark }`。插件自有的结构 token 统一用 `--dsh-rs-*` 前缀：`accent`、`accent-wash`、`rule`、`divider`、`stripe`、`inline-ink`、`inline-border`、`quote-ink`、`banner-ink`、`heading-ink`、`strong-ink`。
+- 颜色只走 `ctx.theme.overrideTokens("dsh-ui-mod", tokenMap)`，每个 token 都是 `{ light, dark }`。插件自有的结构 token 统一用 `--dsh-rs-*` 前缀：`accent`、`accent-wash`、`divider`、`stripe`、`inline-ink`、`inline-border`、`quote-ink`、`banner-ink`、`heading-ink`、`strong-ink`。
 - 官方 token 只读消费：`--dsw-alias-*`、`--dsh-content-font-size` / `--dsh-content-font-delta`、`--dsw-specific-bubble` / `--dsw-specific-bubble-highlight`（用户气泡）、`--dsh-composer-text-max-height`（输入卡，声明在 `[data-composer-seat]` 上，需更高特异性覆盖）。
-- 非 token 化的少量规则（粗体字重、标题墨色、表格斑马纹、发丝描边）由带 `data-plugin="dsh-ui-mod"` 的 `<style>` 提供；卸载即移除。
+- 非 token 化的少量规则（粗体字重、标题墨色、表格斑马纹、行内代码发丝描边）由带 `data-plugin="dsh-ui-mod"` 的 `<style>` 提供；卸载即移除。代码块整体不设规则，描边、圆角与底板完全沿用官方样式。
 - Markdown 作用域限定为 `:is([class*="_markdown_"], [data-markdown-variant], .rs-previewBody)`，不触碰非正文结构。
 
 ### 滚动条协议

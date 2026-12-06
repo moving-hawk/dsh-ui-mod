@@ -147,7 +147,7 @@ const rule = (selector: string, body: string): string => `${selector} {\n${body}
 
 /**
  * The rule-driven half of the plugin: Markdown hierarchy, emphasis, heading
- * ink, structural colour, zebra stripes, code-block borders, reasoning-chain
+ * ink, structural colour, zebra stripes, borderless code cards, reasoning-chain
  * scroll and composer height.
  */
 export function buildSurfaceCss(): string {
@@ -219,14 +219,10 @@ export function buildSurfaceCss(): string {
   );
 
   // ── Built-in reading defaults (no scattered switches) ──────────────────
+  // The code card is deliberately absent here: the shipped stylesheet already
+  // owns its plate, radius and (absent) outline, so the plugin adds nothing.
   blocks.push(
     rule(`${SCOPE} table tbody tr:nth-child(even)`, "  background: var(--dsh-rs-stripe);"),
-    rule(
-      `${SCOPE} .md-code-block`,
-      ["  border: .5px solid var(--dsh-rs-rule);", "  border-radius: var(--dsw-radius-sm);", "  overflow: hidden;"].join(
-        "\n",
-      ),
-    ),
   );
 
   // ── Reasoning chain scroll ─────────────────────────────────────────────
@@ -461,7 +457,11 @@ export function buildSurfaceCss(): string {
       `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
       "  background: var(--dsw-alias-state-success-primary);",
     ),
-    // Collapsed workdir status indicator on the official row's first icon slot (no DOM injection).
+    // Collapsed workdir status indicator on the official row's first icon slot
+    // (no DOM injection). The solid dot parks in the folder glyph's empty
+    // top-right notch; its top edge sits level with the glyph's highest pixel
+    // (the icon is 16px centred in a 20px slot, so that edge is 2px down), so
+    // the badge never pokes above the icon.
     rule(
       `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`,
       "  position: relative;",
@@ -494,7 +494,7 @@ export function buildSurfaceCss(): string {
         "  content: \"\";",
         "  position: absolute;",
         "  right: -1px;",
-        "  bottom: -1px;",
+        "  top: 2px;",
         "  box-sizing: border-box;",
         "  width: 7px;",
         "  height: 7px;",

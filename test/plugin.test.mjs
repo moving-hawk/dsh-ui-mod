@@ -473,7 +473,12 @@ test("surface CSS keeps the strong reading defaults without switches", () => {
   assert.match(css, /font-weight: 700/);
   assert.match(css, /scroll-margin-top: 20px/);
   assert.match(css, /nth-child\(even\)/);
-  assert.match(css, /\.md-code-block \{/);
+  // The shipped stylesheet owns the code card, outline included: the plugin
+  // must not restyle it any more.
+  const codeCardRule = css.match(/\.md-code-block \{([^}]*)\}/);
+  assert.equal(codeCardRule, null, "the code card must fall through to the shipped rule");
+  assert.ok(!/\.md-code-block[^-]/.test(css), "no chat code-card selector may survive in the sheet");
+  assert.ok(!css.includes("--dsh-rs-rule"), "the retired edge token must not come back");
   assert.match(css, /--dsh-rs-accent-wash/);
   assert.match(css, /\.rs-group \{[\s\S]{0,200}flex-wrap: wrap/);
   assert.match(css, /\.rs-groupText \{[\s\S]{0,200}flex: 1 1 200px/);
@@ -959,7 +964,7 @@ test("contrast: syntax colours clear 4.5:1 on every code surface", () => {
   }
 });
 
-test("contrast: structural lines clear 3:1 and dividers stay subordinate", () => {
+test("contrast: the accent clears 3:1 and dividers stay subordinate", () => {
   for (const combo of surfaces(false)) {
     for (const accent of ACCENT_IDS) {
       const tokens = buildTokenMap({ ...DEFAULTS, ...combo, accent });
@@ -969,11 +974,9 @@ test("contrast: structural lines clear 3:1 and dividers stay subordinate", () =>
       ]) {
         const background = pageBase(tokens, preset, scheme);
         const accentRatio = contrastRatio(concrete(tokens, "--dsh-rs-accent", scheme), background);
-        const ruleRatio = contrastRatio(concrete(tokens, "--dsh-rs-rule", scheme), background);
         const dividerRatio = contrastRatio(concrete(tokens, "--dsh-rs-divider", scheme), background);
         assert.ok(accentRatio >= 3, `accent (${accent}/${preset}/${scheme}) is ${accentRatio.toFixed(2)}`);
-        assert.ok(ruleRatio >= 3, `rule (${preset}/${scheme}) is ${ruleRatio.toFixed(2)}`);
-        assert.ok(dividerRatio >= 1.5 && dividerRatio < ruleRatio && dividerRatio < accentRatio);
+        assert.ok(dividerRatio >= 1.5 && dividerRatio < accentRatio);
       }
     }
   }
@@ -3594,6 +3597,13 @@ test("collapsed group and workdir rows receive data-rs-wsg-status only while col
   assert.match(css, /@keyframes dsh-rs-wsg-spin/);
   assert.match(css, /\[data-rs-wsg-header\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
   assert.match(css, /\[data-row-key\^="workspace:"\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
+  // The solid dot parks in the folder glyph's empty top-right notch, with its
+  // top edge level with the glyph's highest pixel (2px into the 20px slot).
+  const rowDot = css.match(/\[data-row-key\^="workspace:"\][^{]*\[data-rs-wsg-status="done"\][^{]*> span:first-child::after \{([^}]*)\}/);
+  assert.ok(rowDot, "the solid workdir status dot rule must be emitted");
+  assert.match(rowDot[1], /top: 2px/);
+  assert.match(rowDot[1], /right: -1px/);
+  assert.ok(!rowDot[1].includes("bottom"), "the dot must not sit on the bottom edge any more");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none;/);
 });
 

@@ -16,7 +16,7 @@
 
 - **底色与景深**：8 种表面（浅色 `mist`（默认）/`paper`/`sage`/`stock`，深色 `soft`（默认）/`midnight`/`dusk`/`stock`）。全部经 `ctx.theme.overrideTokens` 建立 `bg-base → layer-1/2/3 → 输入卡/气泡` 的层次，卸载插件即整体移除。
 - **点缀色**：`blue`（默认）、`teal`、`emerald`、`amber`、`plum`，以及取代旧 `chrome`/`tint` 开关的 `neutral`（素雅无色，结构线退回中性灰）。
-- **阅读排版**：标题恒定最深墨色、粗体统一 700 并配深墨色、表格轻斑马纹、代码块发丝描边与协调的 Shiki 语法色；正文墨色 `soft/medium/deep`、行高 `compact/normal/loose` 独立可调。
+- **阅读排版**：标题恒定最深墨色、粗体统一 700 并配深墨色、表格轻斑马纹、协调的 Shiki 语法色（代码块保持官方原样，插件不再改它的描边与圆角）；正文墨色 `soft/medium/deep`、行高 `compact/normal/loose` 独立可调。
 - **渐进式步骤手风琴**：自动展开当前进行中的思考或工具调用，完成后折叠，进入正文本或下一步骤时收起外层步骤组；尊重所有手动点击，不抢焦点、不改写 React 拥有的 DOM。
 - **会话开头系统提示词**：在 Turn 1 之前以默认折叠行展示初始完整系统提示，可展开查看并复制；`uiConversation` 缺失时自动不注册。
 - **模型信息**：主会话输入框可显示 Provider；子代理会话在官方模型选择器原位只读显示 `provider/model` 与 `reasoningEffort`，并在官方 HoverCard 追加一行只读模型。

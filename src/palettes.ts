@@ -478,10 +478,9 @@ export const DARK_SWATCHES: Readonly<Record<DarkPreset, string>> = Object.freeze
 /**
  * Everything that is neither body text nor a heading, per surface.
  *
- * A divider is punctuation between blocks (around 1.5–2:1); a rule is a
- * container edge, where WCAG 1.4.11's 3:1 genuinely applies — at less than that
- * the reader cannot tell "this is code" from "this is prose". The accent is the
- * page's scaffolding and shares the rule's 3:1 floor.
+ * A divider is punctuation between blocks (around 1.5–2:1); the accent is the
+ * page's scaffolding and must stay on WCAG 1.4.11's 3:1 floor, because it marks
+ * the only non-text structure the sheet still draws.
  *
  * Inline-code plates and code-block banners track the surface's temperature:
  * a warm sand plate on the cool mist page reads as a stain. The two dark
@@ -498,7 +497,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#EDF1F6",
       "--dsw-alias-markdown-tag": "#E7EDF4",
       "--dsw-alias-markdown-placeholder": "#E9EEF4",
-      "--dsh-rs-rule": "#7A838F",
       "--dsh-rs-divider": "#C1C7D0",
       "--dsh-rs-quote-ink": "#4A525D",
       "--dsh-rs-banner-ink": "#46525E",
@@ -510,7 +508,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#F1EDE4",
       "--dsw-alias-markdown-tag": "#ECE6DA",
       "--dsw-alias-markdown-placeholder": "#EDE8DD",
-      "--dsh-rs-rule": "#7C8591",
       "--dsh-rs-divider": "#C6C1B6",
       "--dsh-rs-quote-ink": "#4C4A44",
       "--dsh-rs-banner-ink": "#554C40",
@@ -522,7 +519,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#EBF0ED",
       "--dsw-alias-markdown-tag": "#E6EEE9",
       "--dsw-alias-markdown-placeholder": "#E7EFEA",
-      "--dsh-rs-rule": "#75857C",
       "--dsh-rs-divider": "#C0CCC4",
       "--dsh-rs-quote-ink": "#46514A",
       "--dsh-rs-banner-ink": "#45574C",
@@ -534,7 +530,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#F4F2ED",
       "--dsw-alias-markdown-tag": "#F3F1EC",
       "--dsw-alias-markdown-placeholder": "#F4F2ED",
-      "--dsh-rs-rule": "#7C8591",
       "--dsh-rs-divider": "#C3C9D2",
       "--dsh-rs-quote-ink": "#4A525D",
       "--dsh-rs-banner-ink": "#46525E",
@@ -548,7 +543,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#262A32",
       "--dsw-alias-markdown-tag": "#2A2E36",
       "--dsw-alias-markdown-placeholder": "#242830",
-      "--dsh-rs-rule": "#6B7480",
       "--dsh-rs-divider": "#4A505A",
       "--dsh-rs-quote-ink": "#B0B8C2",
       "--dsh-rs-banner-ink": "#C4CBD5",
@@ -560,7 +554,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#232A38",
       "--dsw-alias-markdown-tag": "#272E3E",
       "--dsw-alias-markdown-placeholder": "#1E2431",
-      "--dsh-rs-rule": "#6E7886",
       "--dsh-rs-divider": "#454F60",
       "--dsh-rs-quote-ink": "#B4BDCA",
       "--dsh-rs-banner-ink": "#C8D0DB",
@@ -572,7 +565,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#2B2724",
       "--dsw-alias-markdown-tag": "#302B27",
       "--dsw-alias-markdown-placeholder": "#242120",
-      "--dsh-rs-rule": "#7C736B",
       "--dsh-rs-divider": "#4F4842",
       "--dsh-rs-quote-ink": "#C2BAB2",
       "--dsh-rs-banner-ink": "#D2C9C0",
@@ -584,7 +576,6 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#242424",
       "--dsw-alias-markdown-tag": "#292929",
       "--dsw-alias-markdown-placeholder": "#222222",
-      "--dsh-rs-rule": "#6B7480",
       "--dsh-rs-divider": "#4A505A",
       "--dsh-rs-quote-ink": "#B0B8C2",
       "--dsh-rs-banner-ink": "#C4CBD5",
