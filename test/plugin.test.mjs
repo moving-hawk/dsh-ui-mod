@@ -3597,6 +3597,22 @@ test("collapsed group and workdir rows receive data-rs-wsg-status only while col
   assert.match(css, /@keyframes dsh-rs-wsg-spin/);
   assert.match(css, /\[data-rs-wsg-header\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
   assert.match(css, /\[data-row-key\^="workspace:"\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
+  // The ongoing loader copies the official StateDot look: a translucent full
+  // track plus one masked conic arc, not a two-coloured border ring.
+  for (const scope of ["\\[data-rs-wsg-header\\].*?\\.rs-wsg-arrow", "\\[data-row-key\\^=\"workspace:\"\\].*?span:first-child"]) {
+    const track = css.match(new RegExp(`${scope}::before \\{([^}]*)\\}`));
+    assert.ok(track, `the ongoing track must be emitted for ${scope}`);
+    assert.match(track[1], /width: calc\(14px - 2 \* calc\(14px \/ 16\)\)/);
+    assert.match(track[1], /border: 1\.05px solid currentColor/);
+    assert.match(track[1], /opacity: 0\.25/);
+  }
+  const arc = css.match(/\[data-row-key\^="workspace:"\][^{]*\[data-rs-wsg-status="ongoing"\][^{]*> span:first-child::after \{([^}]*)\}/);
+  assert.ok(arc, "the spinning arc must be emitted on the workdir slot");
+  assert.match(arc[1], /conic-gradient\(transparent 0deg 236deg, currentColor 236deg 360deg\)/);
+  assert.match(arc[1], /-webkit-mask-image: radial-gradient/);
+  assert.match(arc[1], /mask-image: radial-gradient/);
+  assert.match(arc[1], /animation: dsh-rs-wsg-spin 1\.5s linear infinite/);
+  assert.ok(!css.includes("border-top-color: var(--dsw-alias-label-tertiary)"), "the retired two-border ring must not return");
   // The solid dot parks in the folder glyph's empty top-right notch, with its
   // top edge level with the glyph's highest pixel (2px into the 20px slot).
   const rowDot = css.match(/\[data-row-key\^="workspace:"\][^{]*\[data-rs-wsg-status="done"\][^{]*> span:first-child::after \{([^}]*)\}/);

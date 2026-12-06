@@ -1322,6 +1322,55 @@ window.__ModuleLoader__.load({
         const wsgRail = `${wsgTree} > [data-rs-wsg-rail]`;
         /** Any workspace row inside the tree, relative to the selected section. */
         const wsgRowDesc = `[data-row-key^="workspace:"]`;
+        // The ongoing loader mirrors the official `StateDot` (`OngoingLoader`): one
+        // faint full ring as the track, plus a single bright arc turning once per
+        // 1.5s. Both layers are pseudo-elements on the slot the official row already
+        // owns, so a collapsed group header and a collapsed workdir row spin exactly
+        // like a running session row instead of inventing a second look.
+        const SPIN_EDGE = "14px";
+        // The official border is `edge / 12` (1.1667px), but a masked gradient ring
+        // rasterises heavier than a border at the same nominal width; 1.05px measures
+        // the same effective stroke as the official arc at 2x.
+        const SPIN_STROKE = "1.05px";
+        // The official loader insets its ring by `edge / 16` inside the 14px seat,
+        // so the painted circle is 12.25px wide, not 14px.
+        const SPIN_RING = `calc(${SPIN_EDGE} - 2 * calc(${SPIN_EDGE} / 16))`;
+        const loaderRules = (target) => [
+            rule(`${target}::before`, [
+                "  content: \"\";",
+                "  position: absolute;",
+                "  inset: 0;",
+                "  margin: auto;",
+                "  box-sizing: border-box;",
+                `  width: ${SPIN_RING};`,
+                `  height: ${SPIN_RING};`,
+                "  border-radius: 999px;",
+                "  color: var(--dsw-alias-label-tertiary);",
+                `  border: ${SPIN_STROKE} solid currentColor;`,
+                "  opacity: 0.25;",
+                "  pointer-events: none;",
+            ].join("\n")),
+            rule(`${target}::after`, [
+                "  content: \"\";",
+                "  position: absolute;",
+                "  inset: 0;",
+                "  margin: auto;",
+                "  box-sizing: border-box;",
+                `  width: ${SPIN_RING};`,
+                `  height: ${SPIN_RING};`,
+                "  border-radius: 999px;",
+                "  color: var(--dsw-alias-label-tertiary);",
+                "  background: conic-gradient(transparent 0deg 236deg, currentColor 236deg 360deg);",
+                // Longhands only: the `mask` shorthand is not parsed by every Chromium
+                // the app runs on, and a rejected shorthand would drop the arc mask
+                // silently. An opaque stop keeps the ring, the transparent inner stop
+                // punches the hole out.
+                `  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - ${SPIN_STROKE}), #000 calc(100% - ${SPIN_STROKE}));`,
+                `  mask-image: radial-gradient(farthest-side, transparent calc(100% - ${SPIN_STROKE}), #000 calc(100% - ${SPIN_STROKE}));`,
+                "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
+                "  pointer-events: none;",
+            ].join("\n")),
+        ];
         // Each accent reused verbatim from `palettes.ts`: the rail takes the accent
         // itself, the tint the low-alpha wash of the same accent.
         for (const id of ACCENT_IDS) {
@@ -1387,21 +1436,7 @@ window.__ModuleLoader__.load({
             "  transition: transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), 
         // Collapsed group status indicator inside the chevron slot (hidden on hover/focus-visible).
-        `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`, rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`, "  opacity: 0;"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
-            "  content: \"\";",
-            "  position: absolute;",
-            "  inset: 0;",
-            "  margin: auto;",
-            "  box-sizing: border-box;",
-            "  width: 14px;",
-            "  height: 14px;",
-            "  border-radius: 999px;",
-            "  border: 1.5px solid transparent;",
-            "  border-top-color: var(--dsw-alias-label-tertiary);",
-            "  border-right-color: var(--dsw-alias-label-tertiary);",
-            "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
-            "  pointer-events: none;",
-        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
+        `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`, rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`, "  opacity: 0;"), ...loaderRules(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
             "  content: \"\";",
             "  position: absolute;",
             "  inset: 0;",
@@ -1416,21 +1451,7 @@ window.__ModuleLoader__.load({
         // top-right notch; its top edge sits level with the glyph's highest pixel
         // (the icon is 16px centred in a 20px slot, so that edge is 2px down), so
         // the badge never pokes above the icon.
-        rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`, [
-            "  content: \"\";",
-            "  position: absolute;",
-            "  inset: 0;",
-            "  margin: auto;",
-            "  box-sizing: border-box;",
-            "  width: 14px;",
-            "  height: 14px;",
-            "  border-radius: 999px;",
-            "  border: 1.5px solid transparent;",
-            "  border-top-color: var(--dsw-alias-label-tertiary);",
-            "  border-right-color: var(--dsw-alias-label-tertiary);",
-            "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
-            "  pointer-events: none;",
-        ].join("\n")), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, [
+        rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), ...loaderRules(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child`), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, [
             "  content: \"\";",
             "  position: absolute;",
             "  right: -1px;",
