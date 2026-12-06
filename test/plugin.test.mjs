@@ -212,7 +212,7 @@ test("workspace group rails reuse the six accents and no longer inject a row but
   // no spliced pseudo-element on the sections themselves.
   assert.match(
     css,
-    /\[data-rs-wsg-rail\] \{\s*position: absolute;\s*left: 2px;\s*width: 2\.5px;\s*border-radius: 999px;[\s\S]{0,400}transition: top 180ms cubic-bezier\(0\.2, 0, 0, 1\), height 180ms cubic-bezier\(0\.2, 0, 0, 1\), opacity 150ms ease;/,
+    /\[data-rs-wsg-rail\] \{\s*position: absolute;\s*left: 2px;\s*width: 2\.5px;\s*border-radius: 999px;[\s\S]{0,400}transition: top var\(--dsh-rs-fold-duration, 180ms\) var\(--dsh-rs-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\), height var\(--dsh-rs-fold-duration, 180ms\) var\(--dsh-rs-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\), opacity var\(--dsh-rs-fold-duration, 180ms\) var\(--dsh-rs-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\);/,
   );
   assert.ok(!css.includes("[data-rs-wsg-color]::before"), "the spliced per-section rail is gone");
   // Groups are separated by whitespace only — no hairline under a group.
@@ -2257,10 +2257,22 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
     t: translate,
   }));
 
-  // Collapsed by default.
+  // Collapsed by default (grid wrapper stays mounted with aria-hidden for smooth fold animation).
   assert.ok(mounted.html.includes(zhSettings["systemPrompt.title"]));
   assert.ok(mounted.html.includes(zhSettings["systemPrompt.chars"].replace("{count}", String(promptText.length))));
-  assert.ok(!mounted.html.includes("data-rs-system-prompt-body"), "must start collapsed");
+  assert.ok(!mounted.html.includes('data-open="true"'), "must start collapsed");
+  const collapsedWrap = findElement(
+    mounted.tree,
+    (el) => el.type === "div" && el.props?.className === "rs-sysprompt-collapse",
+  );
+  assert.ok(collapsedWrap);
+  assert.equal(collapsedWrap.props["aria-hidden"], "true");
+  const collapsedCopy = findElement(
+    mounted.tree,
+    (el) => el.type === "button" && el.props?.["data-rs-system-prompt-copy"] === "true",
+  );
+  assert.ok(collapsedCopy);
+  assert.equal(collapsedCopy.props.tabIndex, -1);
 
   const toggleBtn = findElement(
     mounted.tree,
@@ -2271,8 +2283,14 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
 
   // Click to expand.
   toggleBtn.props.onClick();
+  assert.ok(mounted.html.includes('data-open="true"'));
   assert.ok(mounted.html.includes('data-rs-system-prompt-body="true"'));
   assert.ok(mounted.html.includes(`<pre class="rs-sysprompt-pre">${promptText}</pre>`));
+  const expandedWrap = findElement(
+    mounted.tree,
+    (el) => el.type === "div" && el.props?.className === "rs-sysprompt-collapse",
+  );
+  assert.equal(expandedWrap.props["aria-hidden"], undefined);
   const expandedToggle = findElement(
     mounted.tree,
     (el) => el.type === "button" && el.props?.["data-rs-system-prompt-toggle"] === "true",
@@ -2308,10 +2326,15 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
     else Object.defineProperty(globalThis, "navigator", { configurable: true, value: prevNavigator });
   }
 
-  // CSS verification: official scrollbar variables and zero bare scrollbar-width / scrollbar-color.
+  // CSS verification: official scrollbar variables, fold animation curve, and zero bare scrollbar-width / scrollbar-color.
   const css = runtime.styles[0].textContent;
   assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
   assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
+  assert.match(css, /--dsh-rs-fold-duration: 180ms;/);
+  assert.match(css, /--dsh-rs-fold-ease: cubic-bezier\(0\.2, 0, 0, 1\);/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*--dsh-rs-fold-duration: 0ms;/);
+  assert.match(css, /\.rs-sysprompt-collapse \{[\s\S]{0,400}grid-template-rows: 0fr;/);
+  assert.match(css, /\.rs-sysprompt\[data-open="true"\] > \.rs-sysprompt-collapse \{[\s\S]{0,400}grid-template-rows: 1fr;/);
   assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}max-height: 280px/);
   assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}--dsh-scrollbar-width: 4px/);
 });
@@ -3172,4 +3195,46 @@ test("workspaceGroups hot-toggles data-rs-workspace-groups and the controller", 
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(dom.documentElement.hasAttribute("data-rs-workspace-groups"), false);
   assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
+});
+
+test("workspace group fold animation transitions smoothly without initial flash and cleans up on dispose", async () => {
+  const runtime = createRuntime();
+  client.apply(runtime.ctx);
+  const css = runtime.styles[0].textContent;
+  assert.doesNotMatch(css, /\[data-rs-wsg-member\]\[data-rs-wsg-collapsed="true"\]\s*\{[^}]*display:\s*none/);
+  assert.match(css, /\[data-rs-wsg-member\]\[data-rs-wsg-collapsed="true"\]\s*\{[\s\S]*max-height: 0;/);
+
+  const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
+  const seeded = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }] });
+  seeded.storage.set(GROUP_STORAGE_KEY, JSON.stringify(["g1"]));
+  seeded.sections[0].offsetHeight = 32;
+  seeded.sections[0].scrollHeight = 32;
+  const handle = installWorkspaceGroups({ getData: () => data, setData: () => {}, t: translate });
+
+  // Initially collapsed group must not animate on mount.
+  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-animating"), false);
+  assert.equal(seeded.sections[0].style.maxHeight, undefined);
+
+  // Expanding sets animating + target maxHeight, then clears maxHeight on transitionend.
+  headerOf(seeded, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-collapsed"), false);
+  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-animating"), "true");
+  assert.equal(seeded.sections[0].style.maxHeight, "32px");
+
+  seeded.sections[0].dispatchEvent({ type: "transitionend", propertyName: "max-height" });
+  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-animating"), false);
+  assert.equal(seeded.sections[0].style.maxHeight, undefined);
+
+  // Collapsing starts animation; dispose mid-animation cleans up every attribute and inline style.
+  headerOf(seeded, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-animating"), "true");
+
+  handle();
+  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-collapsed"), false);
+  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-animating"), false);
+  assert.deepEqual(Object.keys(seeded.sections[0].style), []);
 });

@@ -62,6 +62,7 @@ const TREE_ATTR = "data-rs-wsg-tree";
 const HEADER_ATTR = "data-rs-wsg-header";
 const MEMBER_ATTR = "data-rs-wsg-member";
 const COLLAPSED_ATTR = "data-rs-wsg-collapsed";
+const ANIMATING_ATTR = "data-rs-wsg-animating";
 const SELECTED_ATTR = "data-rs-wsg-selected";
 const COLOR_ATTR = "data-rs-wsg-color";
 const END_ATTR = "data-rs-wsg-end";
@@ -82,6 +83,8 @@ const MENU_HEIGHT = 232;
 const CARD_WIDTH = 236;
 const CARD_HEIGHT = 188;
 const EDGE_MARGIN = 8;
+/** Fallback cleanup delay after the 180ms CSS fold transition. */
+const FOLD_CLEANUP_MS = 220;
 
 interface TreeSegment {
   /** Direct child of `[role="tree"]` that owns one top-level workspace. */
@@ -155,6 +158,24 @@ function clearOrder(el: HTMLElement): void {
   if (!el.style) return;
   if (typeof el.style.removeProperty === "function") el.style.removeProperty("order");
   else delete (el.style as unknown as Record<string, unknown>).order;
+}
+
+function clearMaxHeight(el: HTMLElement): void {
+  if (!el.style) return;
+  if (typeof el.style.removeProperty === "function") el.style.removeProperty("max-height");
+  else delete (el.style as unknown as Record<string, unknown>).maxHeight;
+}
+
+function prefersReducedMotion(): boolean {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches === true
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Walk up from `node` (inclusive) and return the first element carrying `attr`. */
@@ -313,6 +334,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   const headersByTree = new Map<HTMLElement, Map<string, HTMLElement>>();
   const railsByTree = new Map<HTMLElement, Map<string, HTMLElement>>();
   const railSources = new Map<HTMLElement, RailSource>();
+  const memberAnimCleanup = new Map<HTMLElement, () => void>();
   const headerContentKey = new WeakMap<HTMLElement, string>();
   const segmentByRow = new Map<HTMLElement, TreeSegment>();
   const segmentByEl = new Map<HTMLElement, TreeSegment>();
@@ -454,10 +476,72 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     commitGroups(readGroups(options.getData).filter((group) => group.id !== groupId));
   };
 
+  const cancelMemberAnim = (el: HTMLElement): void => {
+    const cleanup = memberAnimCleanup.get(el);
+    if (cleanup) cleanup();
+  };
+
+  /**
+   * Animate a member section smoothly between expanded (`max-height: none`)
+   * and collapsed (`max-height: 0`). Restores `max-height: none` after
+   * expanding so nested sessions inside a workspace are never clipped.
+   */
+  const startMemberAnim = (el: HTMLElement, collapsing: boolean): void => {
+    cancelMemberAnim(el);
+    if (disposed || !el.style || prefersReducedMotion()) return;
+    const height = Math.max(num(el.scrollHeight), num(el.offsetHeight));
+    if (height <= 0) return;
+
+    setAttr(el, ANIMATING_ATTR, "true");
+    if (collapsing) {
+      el.style.maxHeight = `${height}px`;
+      void el.offsetHeight;
+      setAttr(el, COLLAPSED_ATTR, "true");
+      clearMaxHeight(el);
+    } else {
+      el.style.maxHeight = "0px";
+      removeAttr(el, COLLAPSED_ATTR);
+      void el.offsetHeight;
+      el.style.maxHeight = `${height}px`;
+    }
+
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onEnd = (event: Event): void => {
+      const prop = (event as TransitionEvent).propertyName;
+      if (prop && prop !== "max-height") return;
+      finish();
+    };
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      el.removeEventListener?.("transitionend", onEnd);
+      clearMaxHeight(el);
+      removeAttr(el, ANIMATING_ATTR);
+      memberAnimCleanup.delete(el);
+      if (!disposed) scheduleRails();
+    };
+    memberAnimCleanup.set(el, finish);
+    el.addEventListener?.("transitionend", onEnd);
+    timer = setTimeout(finish, FOLD_CLEANUP_MS);
+  };
+
   const toggleGroup = (groupId: string): void => {
+    const collapsing = !collapsed.has(groupId);
+    for (const map of railsByTree.values()) {
+      const rail = map.get(groupId);
+      if (!rail) continue;
+      const source = railSources.get(rail);
+      if (!source) continue;
+      for (const member of source.members) startMemberAnim(member, collapsing);
+    }
     const next = new Set(collapsed);
-    if (next.has(groupId)) next.delete(groupId);
-    else next.add(groupId);
+    if (collapsing) next.add(groupId);
+    else next.delete(groupId);
     collapsed = next;
     writeCollapsed(next);
     layoutChanged = true;
@@ -1373,8 +1457,10 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       const base = cursor * GROUP_ORDER_STRIDE;
       if (block.segment) {
         const segment = block.segment;
+        cancelMemberAnim(segment.el);
         removeAttr(segment.el, MEMBER_ATTR);
         removeAttr(segment.el, COLLAPSED_ATTR);
+        removeAttr(segment.el, ANIMATING_ATTR);
         removeAttr(segment.el, COLOR_ATTR);
         removeAttr(segment.el, END_ATTR);
         if (setOrder(segment.el, base)) layoutChanged = true;
@@ -1535,11 +1621,14 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     }
     for (const el of Array.from(segmentEls)) {
       if (!isInside(el, tree)) continue;
+      cancelMemberAnim(el);
       removeAttr(el, MEMBER_ATTR);
       removeAttr(el, COLLAPSED_ATTR);
+      removeAttr(el, ANIMATING_ATTR);
       removeAttr(el, COLOR_ATTR);
       removeAttr(el, END_ATTR);
       removeAttr(el, SELECTED_ATTR);
+      clearMaxHeight(el);
       segmentEls.delete(el);
     }
     for (const el of Array.from(orderEls)) {
@@ -1633,12 +1722,16 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       railsByTree.clear();
       railSources.clear();
       resolvedSlots.clear();
+      for (const cleanup of Array.from(memberAnimCleanup.values())) cleanup();
+      memberAnimCleanup.clear();
       for (const el of segmentEls) {
         removeAttr(el, MEMBER_ATTR);
         removeAttr(el, COLLAPSED_ATTR);
+        removeAttr(el, ANIMATING_ATTR);
         removeAttr(el, COLOR_ATTR);
         removeAttr(el, END_ATTR);
         removeAttr(el, SELECTED_ATTR);
+        clearMaxHeight(el);
       }
       segmentEls.clear();
       for (const el of orderEls) clearOrder(el);

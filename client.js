@@ -1235,6 +1235,8 @@ window.__ModuleLoader__.load({
         title: "rs-sysprompt-title",
         sep: "rs-sysprompt-sep",
         chars: "rs-sysprompt-chars",
+        collapse: "rs-sysprompt-collapse",
+        collapseInner: "rs-sysprompt-collapseInner",
         body: "rs-sysprompt-body",
         bar: "rs-sysprompt-bar",
         copy: "rs-sysprompt-copy",
@@ -1249,8 +1251,13 @@ window.__ModuleLoader__.load({
      */
     function buildSurfaceCss() {
         const blocks = [];
-        // Ink variables, keyed off the colour scheme the presenter sets on <body>.
-        blocks.push(rule(":root", `  --dsh-rs-heading-ink: ${HEADING_INK_LIGHT};\n  --dsh-rs-strong-ink: ${STRONG_INK_LIGHT};`), rule("body[data-ds-dark-theme]", `  --dsh-rs-heading-ink: ${HEADING_INK_DARK};\n  --dsh-rs-strong-ink: ${STRONG_INK_DARK};`));
+        // Ink and fold-motion variables, keyed off the colour scheme on <body>.
+        blocks.push(rule(":root", [
+            `  --dsh-rs-heading-ink: ${HEADING_INK_LIGHT};`,
+            `  --dsh-rs-strong-ink: ${STRONG_INK_LIGHT};`,
+            "  --dsh-rs-fold-duration: 180ms;",
+            "  --dsh-rs-fold-ease: cubic-bezier(0.2, 0, 0, 1);",
+        ].join("\n")), rule("body[data-ds-dark-theme]", `  --dsh-rs-heading-ink: ${HEADING_INK_DARK};\n  --dsh-rs-strong-ink: ${STRONG_INK_DARK};`));
         // ── Typography and emphasis (always on) ─────────────────────────────────
         blocks.push(rule(`${SCOPE} :is(h1,h2,h3,h4,h5,h6)`, "  color: var(--dsh-rs-heading-ink);"), 
         // CJK Regular→Bold is roughly one device pixel at 14px; the darker ink is
@@ -1346,7 +1353,7 @@ window.__ModuleLoader__.load({
             "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
             "  pointer-events: none;",
             "  z-index: 1;",
-            "  transition: top 180ms cubic-bezier(0.2, 0, 0, 1), height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms ease;",
+            "  transition: top var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(wsgHeader, [
             "  position: relative;",
             "  display: flex;",
@@ -1382,7 +1389,7 @@ window.__ModuleLoader__.load({
             "  height: 14px;",
             "  color: inherit;",
             "  transform: rotate(90deg);",
-            "  transition: transform .18s ease;",
+            "  transition: transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
             "  flex: 0 1 auto;",
             "  min-width: 0;",
@@ -1423,7 +1430,18 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:hover`, [
             "  color: var(--dsw-alias-label-primary);",
             "  background: var(--dsw-alias-interactive-bg-hover);",
-        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"), 
+        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`${wsgTree} > [data-rs-wsg-member]`, [
+            "  transition: max-height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        ].join("\n")), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-animating="true"]`, "  overflow: hidden;"), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, [
+            "  max-height: 0;",
+            "  opacity: 0;",
+            "  overflow: hidden;",
+            "  pointer-events: none;",
+            "  margin-top: 0;",
+            "  margin-bottom: 0;",
+            "  padding-top: 0;",
+            "  padding-bottom: 0;",
+        ].join("\n")), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]:not([data-rs-wsg-animating="true"])`, "  visibility: hidden;"), 
         // Selected workspaces: the official soft fill plus a hairline edge, no badge.
         rule(`${wsgTree} > [data-rs-wsg-selected="true"] ${wsgRowDesc}`, [
             "  background: var(--dsw-alias-interactive-bg-hover);",
@@ -1550,6 +1568,7 @@ window.__ModuleLoader__.load({
             "  line-height: 18px;",
             "  outline: none;",
         ].join("\n")), rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"));
+        blocks.push(`@media (prefers-reduced-motion: reduce) {\n  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}\n}`);
         return blocks.join("\n\n");
     }
     function buildUiCss() {
@@ -1972,7 +1991,7 @@ window.__ModuleLoader__.load({
             "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
             "  text-align: left;",
             "  cursor: pointer;",
-            "  transition: color 100ms ease;",
+            "  transition: color var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`.${SP_CLASS.toggle}:hover`, "  color: var(--dsw-alias-label-secondary);"), rule(`.${SP_CLASS.toggle}:focus-visible`, [
             "  outline: 2px solid var(--dsw-alias-state-business-primary);",
             "  outline-offset: 2px;",
@@ -1990,7 +2009,14 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(`.${SP_CLASS.leading} svg`, [
             "  width: calc(14px + var(--dsh-content-font-delta, 0px));",
             "  height: calc(14px + var(--dsh-content-font-delta, 0px));",
-        ].join("\n")), rule(`.${SP_CLASS.iconIdle}`, "  display: inline-flex;\n  opacity: 1;\n  transition: opacity 100ms ease;"), rule(`.${SP_CLASS.chevronHover}`, "  position: absolute;\n  inset: 0;\n  margin: auto;\n  opacity: 0;\n  transition: opacity 100ms ease;"), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.iconIdle}`, "  opacity: 0;"), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.chevronHover}`, "  opacity: 1;"), rule(`.${SP_CLASS.title}`, [
+        ].join("\n")), rule(`.${SP_CLASS.iconIdle}`, "  display: inline-flex;\n  opacity: 1;\n  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));"), rule(`.${SP_CLASS.chevronHover}`, [
+            "  position: absolute;",
+            "  inset: 0;",
+            "  margin: auto;",
+            "  opacity: 0;",
+            "  transform: rotate(0deg);",
+            "  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        ].join("\n")), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.iconIdle},\n.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.iconIdle}`, "  opacity: 0;"), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.chevronHover},\n.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.chevronHover}`, "  opacity: 1;"), rule(`.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.chevronHover}`, "  transform: rotate(180deg);"), rule(`.${SP_CLASS.title}`, [
             "  flex: none;",
             "  font-size: var(--dsh-content-font-size-secondary, 13px);",
             "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
@@ -2011,7 +2037,18 @@ window.__ModuleLoader__.load({
             "  font-size: var(--dsh-content-font-size-secondary, 13px);",
             "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
             "  color: var(--dsw-alias-label-caption);",
-        ].join("\n")), rule(`.${SP_CLASS.body}`, [
+        ].join("\n")), rule(`.${SP_CLASS.collapse}`, [
+            "  display: grid;",
+            "  grid-template-rows: 0fr;",
+            "  opacity: 0;",
+            "  visibility: hidden;",
+            "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear var(--dsh-rs-fold-duration, 180ms);",
+        ].join("\n")), rule(`.${SP_CLASS.root}[data-open="true"] > .${SP_CLASS.collapse}`, [
+            "  grid-template-rows: 1fr;",
+            "  opacity: 1;",
+            "  visibility: visible;",
+            "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear 0ms;",
+        ].join("\n")), rule(`.${SP_CLASS.collapseInner}`, "  min-height: 0;\n  overflow: hidden;"), rule(`.${SP_CLASS.body}`, [
             "  box-sizing: border-box;",
             "  width: calc(100% - 22px - var(--dsh-content-font-delta, 0px));",
             "  margin: 4px 0 0 calc(22px + var(--dsh-content-font-delta, 0px));",
@@ -3222,6 +3259,7 @@ window.__ModuleLoader__.load({
     const HEADER_ATTR = "data-rs-wsg-header";
     const MEMBER_ATTR = "data-rs-wsg-member";
     const COLLAPSED_ATTR = "data-rs-wsg-collapsed";
+    const ANIMATING_ATTR = "data-rs-wsg-animating";
     const SELECTED_ATTR = "data-rs-wsg-selected";
     const COLOR_ATTR = "data-rs-wsg-color";
     const END_ATTR = "data-rs-wsg-end";
@@ -3242,6 +3280,8 @@ window.__ModuleLoader__.load({
     const CARD_WIDTH = 236;
     const CARD_HEIGHT = 188;
     const EDGE_MARGIN = 8;
+    /** Fallback cleanup delay after the 180ms CSS fold transition. */
+    const FOLD_CLEANUP_MS = 220;
     /** Element children without depending on a live `HTMLCollection`. */
     function childElements(el) {
         if (el.children)
@@ -3297,6 +3337,24 @@ window.__ModuleLoader__.load({
             el.style.removeProperty("order");
         else
             delete el.style.order;
+    }
+    function clearMaxHeight(el) {
+        if (!el.style)
+            return;
+        if (typeof el.style.removeProperty === "function")
+            el.style.removeProperty("max-height");
+        else
+            delete el.style.maxHeight;
+    }
+    function prefersReducedMotion() {
+        try {
+            return (typeof window !== "undefined" &&
+                typeof window.matchMedia === "function" &&
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches === true);
+        }
+        catch {
+            return false;
+        }
     }
     /** Walk up from `node` (inclusive) and return the first element carrying `attr`. */
     function closestAttr(node, attr) {
@@ -3454,6 +3512,7 @@ window.__ModuleLoader__.load({
         const headersByTree = new Map();
         const railsByTree = new Map();
         const railSources = new Map();
+        const memberAnimCleanup = new Map();
         const headerContentKey = new WeakMap();
         const segmentByRow = new Map();
         const segmentByEl = new Map();
@@ -3586,12 +3645,80 @@ window.__ModuleLoader__.load({
         const dissolveGroup = (groupId) => {
             commitGroups(readGroups(options.getData).filter((group) => group.id !== groupId));
         };
+        const cancelMemberAnim = (el) => {
+            const cleanup = memberAnimCleanup.get(el);
+            if (cleanup)
+                cleanup();
+        };
+        /**
+         * Animate a member section smoothly between expanded (`max-height: none`)
+         * and collapsed (`max-height: 0`). Restores `max-height: none` after
+         * expanding so nested sessions inside a workspace are never clipped.
+         */
+        const startMemberAnim = (el, collapsing) => {
+            cancelMemberAnim(el);
+            if (disposed || !el.style || prefersReducedMotion())
+                return;
+            const height = Math.max(num(el.scrollHeight), num(el.offsetHeight));
+            if (height <= 0)
+                return;
+            setAttr(el, ANIMATING_ATTR, "true");
+            if (collapsing) {
+                el.style.maxHeight = `${height}px`;
+                void el.offsetHeight;
+                setAttr(el, COLLAPSED_ATTR, "true");
+                clearMaxHeight(el);
+            }
+            else {
+                el.style.maxHeight = "0px";
+                removeAttr(el, COLLAPSED_ATTR);
+                void el.offsetHeight;
+                el.style.maxHeight = `${height}px`;
+            }
+            let done = false;
+            let timer = null;
+            const onEnd = (event) => {
+                const prop = event.propertyName;
+                if (prop && prop !== "max-height")
+                    return;
+                finish();
+            };
+            const finish = () => {
+                if (done)
+                    return;
+                done = true;
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
+                el.removeEventListener?.("transitionend", onEnd);
+                clearMaxHeight(el);
+                removeAttr(el, ANIMATING_ATTR);
+                memberAnimCleanup.delete(el);
+                if (!disposed)
+                    scheduleRails();
+            };
+            memberAnimCleanup.set(el, finish);
+            el.addEventListener?.("transitionend", onEnd);
+            timer = setTimeout(finish, FOLD_CLEANUP_MS);
+        };
         const toggleGroup = (groupId) => {
+            const collapsing = !collapsed.has(groupId);
+            for (const map of railsByTree.values()) {
+                const rail = map.get(groupId);
+                if (!rail)
+                    continue;
+                const source = railSources.get(rail);
+                if (!source)
+                    continue;
+                for (const member of source.members)
+                    startMemberAnim(member, collapsing);
+            }
             const next = new Set(collapsed);
-            if (next.has(groupId))
-                next.delete(groupId);
-            else
+            if (collapsing)
                 next.add(groupId);
+            else
+                next.delete(groupId);
             collapsed = next;
             writeCollapsed(next);
             layoutChanged = true;
@@ -4481,8 +4608,10 @@ window.__ModuleLoader__.load({
                 const base = cursor * GROUP_ORDER_STRIDE;
                 if (block.segment) {
                     const segment = block.segment;
+                    cancelMemberAnim(segment.el);
                     removeAttr(segment.el, MEMBER_ATTR);
                     removeAttr(segment.el, COLLAPSED_ATTR);
+                    removeAttr(segment.el, ANIMATING_ATTR);
                     removeAttr(segment.el, COLOR_ATTR);
                     removeAttr(segment.el, END_ATTR);
                     if (setOrder(segment.el, base))
@@ -4656,11 +4785,14 @@ window.__ModuleLoader__.load({
             for (const el of Array.from(segmentEls)) {
                 if (!isInside(el, tree))
                     continue;
+                cancelMemberAnim(el);
                 removeAttr(el, MEMBER_ATTR);
                 removeAttr(el, COLLAPSED_ATTR);
+                removeAttr(el, ANIMATING_ATTR);
                 removeAttr(el, COLOR_ATTR);
                 removeAttr(el, END_ATTR);
                 removeAttr(el, SELECTED_ATTR);
+                clearMaxHeight(el);
                 segmentEls.delete(el);
             }
             for (const el of Array.from(orderEls)) {
@@ -4753,12 +4885,17 @@ window.__ModuleLoader__.load({
             railsByTree.clear();
             railSources.clear();
             resolvedSlots.clear();
+            for (const cleanup of Array.from(memberAnimCleanup.values()))
+                cleanup();
+            memberAnimCleanup.clear();
             for (const el of segmentEls) {
                 removeAttr(el, MEMBER_ATTR);
                 removeAttr(el, COLLAPSED_ATTR);
+                removeAttr(el, ANIMATING_ATTR);
                 removeAttr(el, COLOR_ATTR);
                 removeAttr(el, END_ATTR);
                 removeAttr(el, SELECTED_ATTR);
+                clearMaxHeight(el);
             }
             segmentEls.clear();
             for (const el of orderEls)
@@ -5882,9 +6019,7 @@ window.__ModuleLoader__.load({
                     // Ignore clipboard errors in restricted contexts.
                 }
             };
-            const leading = open
-                ? h(ChevronIcon, { direction: "up" })
-                : h("span", { className: SP_CLASS.leading }, h("span", { className: SP_CLASS.iconIdle }, h(PromptIcon)), h(ChevronIcon, { direction: "down", className: SP_CLASS.chevronHover }));
+            const leading = h("span", { className: SP_CLASS.leading }, h("span", { className: SP_CLASS.iconIdle }, h(PromptIcon)), h(ChevronIcon, { direction: "down", className: SP_CLASS.chevronHover }));
             const charLabel = t("systemPrompt.chars").replace("{count}", String(text.length));
             const copyLabel = copied ? t("systemPrompt.copied") : t("systemPrompt.copy");
             return h("div", { className: SP_CLASS.root, "data-open": open ? "true" : undefined }, h("button", {
@@ -5893,15 +6028,17 @@ window.__ModuleLoader__.load({
                 "aria-expanded": open,
                 "data-rs-system-prompt-toggle": "true",
                 onClick: () => setOpen((prev) => !prev),
-            }, open ? h("span", { className: SP_CLASS.leading }, leading) : leading, h("span", { className: SP_CLASS.title }, t("systemPrompt.title")), h("span", { className: SP_CLASS.sep, "aria-hidden": "true" }), h("span", { className: SP_CLASS.chars }, charLabel)), open
-                ? h("div", { className: SP_CLASS.body, "data-rs-system-prompt-body": "true" }, h("div", { className: SP_CLASS.bar }, h("button", {
-                    type: "button",
-                    className: SP_CLASS.copy,
-                    "data-rs-system-prompt-copy": "true",
-                    "aria-label": copyLabel,
-                    onClick: handleCopy,
-                }, copyLabel)), h("pre", { className: SP_CLASS.pre }, text))
-                : null);
+            }, leading, h("span", { className: SP_CLASS.title }, t("systemPrompt.title")), h("span", { className: SP_CLASS.sep, "aria-hidden": "true" }), h("span", { className: SP_CLASS.chars }, charLabel)), h("div", {
+                className: SP_CLASS.collapse,
+                "aria-hidden": open ? undefined : "true",
+            }, h("div", { className: SP_CLASS.collapseInner }, h("div", { className: SP_CLASS.body, "data-rs-system-prompt-body": "true" }, h("div", { className: SP_CLASS.bar }, h("button", {
+                type: "button",
+                className: SP_CLASS.copy,
+                "data-rs-system-prompt-copy": "true",
+                "aria-label": copyLabel,
+                tabIndex: open ? undefined : -1,
+                onClick: handleCopy,
+            }, copyLabel)), h("pre", { className: SP_CLASS.pre }, text)))));
         };
     }
     /** Build the two `uiConversation` definitions for the initial system prompt. */

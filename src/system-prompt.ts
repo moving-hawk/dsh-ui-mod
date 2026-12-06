@@ -178,14 +178,12 @@ export function createSystemPromptView(
       }
     };
 
-    const leading = open
-      ? h(ChevronIcon, { direction: "up" })
-      : h(
-          "span",
-          { className: SP_CLASS.leading },
-          h("span", { className: SP_CLASS.iconIdle }, h(PromptIcon)),
-          h(ChevronIcon, { direction: "down", className: SP_CLASS.chevronHover }),
-        );
+    const leading = h(
+      "span",
+      { className: SP_CLASS.leading },
+      h("span", { className: SP_CLASS.iconIdle }, h(PromptIcon)),
+      h(ChevronIcon, { direction: "down", className: SP_CLASS.chevronHover }),
+    );
 
     const charLabel = t("systemPrompt.chars").replace("{count}", String(text.length));
     const copyLabel = copied ? t("systemPrompt.copied") : t("systemPrompt.copy");
@@ -202,13 +200,21 @@ export function createSystemPromptView(
           "data-rs-system-prompt-toggle": "true",
           onClick: () => setOpen((prev) => !prev),
         },
-        open ? h("span", { className: SP_CLASS.leading }, leading) : leading,
+        leading,
         h("span", { className: SP_CLASS.title }, t("systemPrompt.title")),
         h("span", { className: SP_CLASS.sep, "aria-hidden": "true" }),
         h("span", { className: SP_CLASS.chars }, charLabel),
       ),
-      open
-        ? h(
+      h(
+        "div",
+        {
+          className: SP_CLASS.collapse,
+          "aria-hidden": open ? undefined : "true",
+        },
+        h(
+          "div",
+          { className: SP_CLASS.collapseInner },
+          h(
             "div",
             { className: SP_CLASS.body, "data-rs-system-prompt-body": "true" },
             h(
@@ -221,14 +227,16 @@ export function createSystemPromptView(
                   className: SP_CLASS.copy,
                   "data-rs-system-prompt-copy": "true",
                   "aria-label": copyLabel,
+                  tabIndex: open ? undefined : -1,
                   onClick: handleCopy,
                 },
                 copyLabel,
               ),
             ),
             h("pre", { className: SP_CLASS.pre }, text),
-          )
-        : null,
+          ),
+        ),
+      ),
     );
   };
 }

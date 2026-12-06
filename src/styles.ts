@@ -134,6 +134,8 @@ export const SP_CLASS = Object.freeze({
   title: "rs-sysprompt-title",
   sep: "rs-sysprompt-sep",
   chars: "rs-sysprompt-chars",
+  collapse: "rs-sysprompt-collapse",
+  collapseInner: "rs-sysprompt-collapseInner",
   body: "rs-sysprompt-body",
   bar: "rs-sysprompt-bar",
   copy: "rs-sysprompt-copy",
@@ -151,9 +153,17 @@ const rule = (selector: string, body: string): string => `${selector} {\n${body}
 export function buildSurfaceCss(): string {
   const blocks: string[] = [];
 
-  // Ink variables, keyed off the colour scheme the presenter sets on <body>.
+  // Ink and fold-motion variables, keyed off the colour scheme on <body>.
   blocks.push(
-    rule(":root", `  --dsh-rs-heading-ink: ${HEADING_INK_LIGHT};\n  --dsh-rs-strong-ink: ${STRONG_INK_LIGHT};`),
+    rule(
+      ":root",
+      [
+        `  --dsh-rs-heading-ink: ${HEADING_INK_LIGHT};`,
+        `  --dsh-rs-strong-ink: ${STRONG_INK_LIGHT};`,
+        "  --dsh-rs-fold-duration: 180ms;",
+        "  --dsh-rs-fold-ease: cubic-bezier(0.2, 0, 0, 1);",
+      ].join("\n"),
+    ),
     rule(
       "body[data-ds-dark-theme]",
       `  --dsh-rs-heading-ink: ${HEADING_INK_DARK};\n  --dsh-rs-strong-ink: ${STRONG_INK_DARK};`,
@@ -341,7 +351,7 @@ export function buildSurfaceCss(): string {
         "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
         "  pointer-events: none;",
         "  z-index: 1;",
-        "  transition: top 180ms cubic-bezier(0.2, 0, 0, 1), height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms ease;",
+        "  transition: top var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(
@@ -396,7 +406,7 @@ export function buildSurfaceCss(): string {
         "  height: 14px;",
         "  color: inherit;",
         "  transform: rotate(90deg);",
-        "  transition: transform .18s ease;",
+        "  transition: transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"),
@@ -464,7 +474,33 @@ export function buildSurfaceCss(): string {
       `${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`,
       "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;",
     ),
-    rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, "  display: none !important;"),
+    rule(
+      `${wsgTree} > [data-rs-wsg-member]`,
+      [
+        "  transition: max-height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgTree} > [data-rs-wsg-member][data-rs-wsg-animating="true"]`,
+      "  overflow: hidden;",
+    ),
+    rule(
+      `${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`,
+      [
+        "  max-height: 0;",
+        "  opacity: 0;",
+        "  overflow: hidden;",
+        "  pointer-events: none;",
+        "  margin-top: 0;",
+        "  margin-bottom: 0;",
+        "  padding-top: 0;",
+        "  padding-bottom: 0;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]:not([data-rs-wsg-animating="true"])`,
+      "  visibility: hidden;",
+    ),
     // Selected workspaces: the official soft fill plus a hairline edge, no badge.
     rule(
       `${wsgTree} > [data-rs-wsg-selected="true"] ${wsgRowDesc}`,
@@ -678,6 +714,10 @@ export function buildSurfaceCss(): string {
       `.${WG_CLASS.input}:focus`,
       "  border-color: var(--dsw-alias-state-business-primary);",
     ),
+  );
+
+  blocks.push(
+    `@media (prefers-reduced-motion: reduce) {\n  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}\n}`,
   );
 
   return blocks.join("\n\n");
@@ -1365,7 +1405,7 @@ export function buildUiCss(): string {
         "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
         "  text-align: left;",
         "  cursor: pointer;",
-        "  transition: color 100ms ease;",
+        "  transition: color var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(`.${SP_CLASS.toggle}:hover`, "  color: var(--dsw-alias-label-secondary);"),
@@ -1400,14 +1440,31 @@ export function buildUiCss(): string {
     ),
     rule(
       `.${SP_CLASS.iconIdle}`,
-      "  display: inline-flex;\n  opacity: 1;\n  transition: opacity 100ms ease;",
+      "  display: inline-flex;\n  opacity: 1;\n  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
     ),
     rule(
       `.${SP_CLASS.chevronHover}`,
-      "  position: absolute;\n  inset: 0;\n  margin: auto;\n  opacity: 0;\n  transition: opacity 100ms ease;",
+      [
+        "  position: absolute;",
+        "  inset: 0;",
+        "  margin: auto;",
+        "  opacity: 0;",
+        "  transform: rotate(0deg);",
+        "  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+      ].join("\n"),
     ),
-    rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.iconIdle}`, "  opacity: 0;"),
-    rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.chevronHover}`, "  opacity: 1;"),
+    rule(
+      `.${SP_CLASS.toggle}:hover .${SP_CLASS.iconIdle},\n.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.iconIdle}`,
+      "  opacity: 0;",
+    ),
+    rule(
+      `.${SP_CLASS.toggle}:hover .${SP_CLASS.chevronHover},\n.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.chevronHover}`,
+      "  opacity: 1;",
+    ),
+    rule(
+      `.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.chevronHover}`,
+      "  transform: rotate(180deg);",
+    ),
     rule(
       `.${SP_CLASS.title}`,
       [
@@ -1440,6 +1497,29 @@ export function buildUiCss(): string {
         "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
         "  color: var(--dsw-alias-label-caption);",
       ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.collapse}`,
+      [
+        "  display: grid;",
+        "  grid-template-rows: 0fr;",
+        "  opacity: 0;",
+        "  visibility: hidden;",
+        "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear var(--dsh-rs-fold-duration, 180ms);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.root}[data-open="true"] > .${SP_CLASS.collapse}`,
+      [
+        "  grid-template-rows: 1fr;",
+        "  opacity: 1;",
+        "  visibility: visible;",
+        "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear 0ms;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${SP_CLASS.collapseInner}`,
+      "  min-height: 0;\n  overflow: hidden;",
     ),
     rule(
       `.${SP_CLASS.body}`,
