@@ -45,6 +45,14 @@ import type { AccentId, HostSessionStatusMap, HostSessionSummary, HostSessionsLi
 
 export type CollapsedStatus = "ongoing" | "error" | "warning" | "done";
 
+/**
+ * Mount one official `StateDot` into `container`. Provided by the generated
+ * Client factory prelude (see `tools/build.mjs`); `null` when the optional
+ * `react-dom/client` or primitives modules are absent, in which case the
+ * stylesheet's pure-CSS ring stays in charge.
+ */
+declare const mountNativeOngoingLoader: ((container: HTMLElement) => () => void) | null;
+
 const STATUS_PRIORITY: Readonly<Record<CollapsedStatus, number>> = {
   done: 1,
   error: 2,
@@ -268,6 +276,10 @@ const ACTION_ATTR = "data-rs-wsg-action";
 const PICK_ATTR = "data-rs-wsg-pick";
 const DOT_ATTR = "data-rs-wsg-dot";
 const NAME_INPUT_ATTR = "data-rs-wsg-name-input";
+const LOADER_ATTR = "data-rs-wsg-loader";
+const NATIVE_ATTR = "data-rs-wsg-native-loader";
+const HIDDEN_ATTR = "data-rs-wsg-hidden";
+const LOADER_CLASS = "rs-wsg-loader";
 const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
 /** One flex-order step per rendered block; members sit inside one block. */
 const GROUP_ORDER_STRIDE = 1000;
@@ -584,6 +596,9 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let lastAnchor: { x: number; y: number } = { x: EDGE_MARGIN, y: EDGE_MARGIN };
   /** Pending `requestAnimationFrame` handle for rail measuring. */
   let railFrame: number | null = null;
+  /** Pending frame and remaining budget of the loader chase loop. */
+  let loaderFrame: number | null = null;
+  let loaderFramesLeft = 0;
   /** Disposer for an in-flight fold/expand scroll-anchoring loop. */
   let cancelScrollAnchor: (() => void) | null = null;
 
@@ -941,6 +956,198 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     return segments;
   };
 
+  // ── Native ongoing loader ─────────────────────────────────────────────────
+  // Optional upgrade path: when the host exposes `react-dom/client` and the
+  // primitives module, every collapsed ongoing indicator is an actual official
+  // `StateDot` rendered into a plugin-owned container, so the ring is
+  // pixel-identical and follows the shipped component automatically. The tree
+  // carries `data-rs-wsg-native-loader="true"` so the stylesheet drops its
+  // hand-drawn ring and keeps only the icon-hiding rules.
+  const nativeMount = typeof mountNativeOngoingLoader === "function" ? mountNativeOngoingLoader : null;
+
+  interface NativeLoaderRecord {
+    node: HTMLElement;
+    row: HTMLElement | null;
+    unmount: () => void;
+  }
+
+  /** Group-header loaders, keyed by the header that owns the chevron slot. */
+  const headerLoaders = new Map<HTMLElement, NativeLoaderRecord>();
+  /** Row overlays, one map per tree so teardown can clear them in one go. */
+  const loadersByTree = new Map<HTMLElement, Map<string, NativeLoaderRecord>>();
+  /** Workspace key whose overlay is currently suppressed by a pointer. */
+  let hoveredLoaderKey: string | null = null;
+
+  const createLoaderNode = (): HTMLElement => {
+    const node = createElement("span");
+    node.className = LOADER_CLASS;
+    node.setAttribute("aria-hidden", "true");
+    return node;
+  };
+
+  const mountHeaderLoader = (header: HTMLElement): void => {
+    if (nativeMount === null || headerLoaders.has(header)) return;
+    const arrow = (childElements(header)[0] as HTMLElement | undefined) ?? null;
+    if (!arrow) return;
+    const node = createLoaderNode();
+    arrow.appendChild(node);
+    headerLoaders.set(header, { node, row: null, unmount: nativeMount(node) });
+  };
+
+  const unmountHeaderLoader = (header: HTMLElement): void => {
+    const record = headerLoaders.get(header);
+    if (!record) return;
+    headerLoaders.delete(header);
+    record.unmount();
+    removeNode(record.node);
+  };
+
+  const syncHeaderLoader = (header: HTMLElement, isCollapsed: boolean, status: CollapsedStatus | null): void => {
+    if (nativeMount !== null && isCollapsed && status === "ongoing") mountHeaderLoader(header);
+    else unmountHeaderLoader(header);
+  };
+
+  const mountRowLoader = (tree: HTMLElement, key: string, row: HTMLElement): void => {
+    if (nativeMount === null) return;
+    let map = loadersByTree.get(tree);
+    if (!map) {
+      map = new Map<string, NativeLoaderRecord>();
+      loadersByTree.set(tree, map);
+    }
+    if (map.has(key)) return;
+    const node = createLoaderNode();
+    node.setAttribute(LOADER_ATTR, key);
+    tree.appendChild(node);
+    const record: NativeLoaderRecord = { node, row, unmount: nativeMount(node) };
+    map.set(key, record);
+    positionRowLoader(tree, record);
+    if (hoveredLoaderKey === key) setAttr(node, HIDDEN_ATTR, "true");
+  };
+
+  const unmountRowLoader = (tree: HTMLElement, key: string): void => {
+    const map = loadersByTree.get(tree);
+    const record = map?.get(key);
+    if (!map || !record) return;
+    map.delete(key);
+    record.unmount();
+    removeNode(record.node);
+    if (map.size === 0) loadersByTree.delete(tree);
+    if (hoveredLoaderKey === key) hoveredLoaderKey = null;
+  };
+
+  const clearTreeLoaders = (tree: HTMLElement): void => {
+    const map = loadersByTree.get(tree);
+    if (!map) return;
+    for (const [key, record] of Array.from(map.entries())) {
+      record.unmount();
+      removeNode(record.node);
+      map.delete(key);
+    }
+    loadersByTree.delete(tree);
+    hoveredLoaderKey = null;
+  };
+
+  /**
+   * Whether `el` is really painted: a row inside a clipped fold (an ancestor
+   * with `height: 0; overflow: hidden`) still reports a box, so the overlay
+   * would float over unrelated rows unless that ancestor is checked too.
+   */
+  const isRenderedInTree = (el: HTMLElement, tree: HTMLElement): boolean => {
+    let cursor: HTMLElement | null = el;
+    while (cursor !== null && cursor !== tree) {
+      if (typeof cursor.getClientRects === "function" && cursor.getClientRects().length === 0) return false;
+      if (typeof getComputedStyle === "function") {
+        const style = getComputedStyle(cursor);
+        if (style.visibility === "hidden" || style.display === "none") return false;
+      }
+      if (cursor !== el && cursor.clientHeight === 0 && cursor.scrollHeight > 0) return false;
+      cursor = cursor.parentElement;
+    }
+    return true;
+  };
+
+  /** Centre the overlay on the row's first icon slot, in tree coordinates. */
+  const positionRowLoader = (tree: HTMLElement, record: NativeLoaderRecord): void => {
+    const row = record.row;
+    if (!row) return;
+    const slot = (childElements(row)[0] as HTMLElement | undefined) ?? row;
+    const treeRect = tree.getBoundingClientRect?.();
+    const slotRect = slot.getBoundingClientRect?.();
+    let left: number;
+    let top: number;
+    let width: number;
+    let height: number;
+    if (treeRect && slotRect) {
+      left = slotRect.left - treeRect.left;
+      top = slotRect.top - treeRect.top;
+      width = slotRect.width;
+      height = slotRect.height;
+    } else {
+      left = num(slot.offsetLeft);
+      top = num(slot.offsetTop);
+      width = num(slot.offsetWidth);
+      height = num(slot.offsetHeight);
+    }
+    if (!record.node.style) return;
+    // A row with no box (hidden tree, collapsed member, zero-height during a
+    // fold) must not park its overlay at the tree origin, and a row clipped by
+    // a folded ancestor must not float over its neighbours.
+    if ((width === 0 && height === 0) || !isRenderedInTree(slot, tree)) {
+      record.node.style.visibility = "hidden";
+      return;
+    }
+    record.node.style.visibility = "visible";
+    record.node.style.left = `${left}px`;
+    record.node.style.top = `${top}px`;
+    record.node.style.width = `${width}px`;
+    record.node.style.height = `${height}px`;
+  };
+
+  const positionLoaders = (tree: HTMLElement): void => {
+    const map = loadersByTree.get(tree);
+    if (!map) return;
+    for (const record of map.values()) positionRowLoader(tree, record);
+  };
+
+  /** Walk up from an event target to the workspace row it belongs to. */
+  const workspaceRowFrom = (target: EventTarget | null): HTMLElement | null => {
+    let cursor = target as Node | null;
+    while (cursor) {
+      if (cursor.nodeType === 1) {
+        const el = cursor as HTMLElement;
+        const key = el.getAttribute?.(ROW_KEY_ATTR);
+        if (typeof key === "string" && key.startsWith(WORKSPACE_ROW_PREFIX)) return el;
+      }
+      cursor = cursor.parentNode;
+    }
+    return null;
+  };
+
+  /** Suppress the overlay under the pointer so it never covers the chevron. */
+  const setHoveredLoader = (key: string | null): void => {
+    if (key === hoveredLoaderKey) return;
+    hoveredLoaderKey = key;
+    for (const map of loadersByTree.values()) {
+      for (const [loaderKey, record] of map) {
+        if (loaderKey === key) setAttr(record.node, HIDDEN_ATTR, "true");
+        else removeAttr(record.node, HIDDEN_ATTR);
+      }
+    }
+  };
+
+  const onPointerOver = (event: Event): void => {
+    const row = workspaceRowFrom(event.target);
+    const key = row?.getAttribute(ROW_KEY_ATTR) ?? null;
+    setHoveredLoader(key === null ? null : key.slice(WORKSPACE_ROW_PREFIX.length));
+  };
+
+  const onPointerOut = (event: Event): void => {
+    const from = workspaceRowFrom(event.target);
+    const to = workspaceRowFrom((event as MouseEvent).relatedTarget ?? null);
+    if (from !== null && from === to) return;
+    setHoveredLoader(null);
+  };
+
   // ── Headers ───────────────────────────────────────────────────────────────
   const renderHeader = (
     header: HTMLElement,
@@ -962,6 +1169,9 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     if (headerContentKey.get(header) === contentKey) return;
     headerContentKey.set(header, contentKey);
 
+    // The loader lives inside the chevron slot, so its React root must go
+    // before the slot is rebuilt.
+    unmountHeaderLoader(header);
     clearChildren(header);
     const arrow = createElement("span");
     arrow.className = WG_CLASS.arrow;
@@ -1067,19 +1277,44 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
 
   const positionRails = (tree: HTMLElement): void => {
     const map = railsByTree.get(tree);
-    if (!map) return;
-    for (const rail of map.values()) {
-      const source = railSources.get(rail);
-      if (source) positionRail(rail, source);
+    if (map) {
+      for (const rail of map.values()) {
+        const source = railSources.get(rail);
+        if (source) positionRail(rail, source);
+      }
     }
+    // Loader overlays ride the same measurement pass, so they track the
+    // official fold animation frame for frame.
+    positionLoaders(tree);
   };
 
   const positionAllRails = (): void => {
-    for (const tree of Array.from(railsByTree.keys())) positionRails(tree);
+    for (const tree of Array.from(new Set([...railsByTree.keys(), ...loadersByTree.keys()]))) positionRails(tree);
+  };
+
+  /**
+   * Re-measure the workdir overlays frame by frame. ResizeObserver only fires
+   * when a box changes size, while the official collapse/expand glides rows
+   * with transforms and height transitions; a bounded chase keeps the circle
+   * glued to its slot for the whole ~300ms window and then stops.
+   */
+  const chaseLoaders = (): void => {
+    if (nativeMount === null || loadersByTree.size === 0) return;
+    if (typeof requestAnimationFrame !== "function") return;
+    loaderFramesLeft = Math.max(loaderFramesLeft, 20);
+    if (loaderFrame !== null) return;
+    const step = (): void => {
+      loaderFrame = null;
+      positionAllRails();
+      loaderFramesLeft -= 1;
+      if (loaderFramesLeft > 0) loaderFrame = requestAnimationFrame(step);
+    };
+    loaderFrame = requestAnimationFrame(step);
   };
 
   const scheduleRails = (): void => {
     if (disposed || railFrame !== null) return;
+    chaseLoaders();
     if (typeof requestAnimationFrame !== "function") {
       positionAllRails();
       return;
@@ -1729,6 +1964,10 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       tree.setAttribute(TREE_ATTR, "true");
       layoutChanged = true;
     }
+    // Tell the stylesheet whether the shipped StateDot is available; the CSS
+    // ring only draws while this attribute is absent.
+    if (nativeMount !== null) setAttr(tree, NATIVE_ATTR, "true");
+    else removeAttr(tree, NATIVE_ATTR);
 
     const segmentByKey = new Map<string, TreeSegment>();
     for (const segment of segments) {
@@ -1797,6 +2036,10 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     blocks.sort((a, b) => a.slot - b.slot || a.rank - b.rank || a.tie - b.tie);
 
     const liveGroupIds = new Set<string>();
+    /** Rows that should carry a native overlay after this pass. */
+    const desiredLoaders = new Set<string>();
+    const wantsLoader = (key: string, row: HTMLElement): boolean =>
+      row.getAttribute?.("aria-expanded") === "false" && workspaceStatuses.get(key) === "ongoing";
     let cursor = 0;
     for (const block of blocks) {
       const base = cursor * GROUP_ORDER_STRIDE;
@@ -1810,6 +2053,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         removeAttr(segment.el, END_ATTR);
         if (setOrder(segment.el, base)) layoutChanged = true;
         orderEls.add(segment.el);
+        if (wantsLoader(segment.key, segment.row)) desiredLoaders.add(segment.key);
         cursor += 1;
         continue;
       }
@@ -1835,6 +2079,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         : null;
       if (groupStatus !== null) setAttr(header, STATUS_ATTR, groupStatus);
       else removeAttr(header, STATUS_ATTR);
+      syncHeaderLoader(header, isCollapsed, groupStatus);
 
       const rail = ensureRail(tree, group.id, color);
       railSources.set(rail, {
@@ -1852,6 +2097,9 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         orderEls.add(member.el);
         if (setAttr(member.el, MEMBER_ATTR, group.id)) layoutChanged = true;
         if (setAttr(member.el, COLOR_ATTR, color)) layoutChanged = true;
+        // A collapsed group hides its members, so their overlays must not
+        // float over rows nobody can see.
+        if (!isCollapsed && wantsLoader(member.key, member.row)) desiredLoaders.add(member.key);
         const hidden = isCollapsed ? setAttr(member.el, COLLAPSED_ATTR, "true") : removeAttr(member.el, COLLAPSED_ATTR);
         if (hidden) layoutChanged = true;
         const ends = isLast && !isCollapsed ? setAttr(member.el, END_ATTR, "true") : removeAttr(member.el, END_ATTR);
@@ -1886,13 +2134,26 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     for (const child of childElements(tree)) {
       if (child.hasAttribute?.(HEADER_ATTR)) continue;
       if (child.hasAttribute?.(RAIL_ATTR)) continue;
+      if (child.hasAttribute?.(LOADER_ATTR)) continue;
       if (segments.some((segment) => segment.el === child)) continue;
       // Non-segment children (empty state, drop indicators) stay at the bottom.
       if (setOrder(child as HTMLElement, (cursor + 1) * GROUP_ORDER_STRIDE)) layoutChanged = true;
       orderEls.add(child as HTMLElement);
     }
 
+    // Reconcile overlays once the group visibility is final: anything that
+    // left the ongoing state, expanded, or moved under a collapsed group is
+    // unmounted here, and only visible ongoing rows gain one.
+    for (const key of Array.from(loadersByTree.get(tree)?.keys() ?? [])) {
+      if (!desiredLoaders.has(key)) unmountRowLoader(tree, key);
+    }
+    for (const segment of segments) {
+      if (!desiredLoaders.has(segment.key)) continue;
+      mountRowLoader(tree, segment.key, segment.row);
+    }
+
     scheduleRails();
+    chaseLoaders();
   };
 
   const syncAll = (): void => {
@@ -1957,9 +2218,11 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
 
   const teardownTree = (tree: HTMLElement): void => {
     stopScrollAnchor();
+    clearTreeLoaders(tree);
     const map = headersByTree.get(tree);
     if (map) {
       for (const header of map.values()) {
+        unmountHeaderLoader(header);
         removeNode(header);
         headerContentKey.delete(header);
       }
@@ -1996,6 +2259,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       orderEls.delete(el);
     }
     tree.removeAttribute?.(TREE_ATTR);
+    tree.removeAttribute?.(NATIVE_ATTR);
     treeEls.delete(tree);
   };
 
@@ -2052,6 +2316,10 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   body.addEventListener("dragover", onDragOver, true);
   body.addEventListener("drop", onDrop, true);
   body.addEventListener("dragend", onDragEnd, true);
+  // A pointer resting on a row must hide its overlay before the official
+  // folder→chevron swap shows through.
+  body.addEventListener("mouseover", onPointerOver, true);
+  body.addEventListener("mouseout", onPointerOut, true);
 
   const observer = new MutationObserver(onMutations);
   observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
@@ -2066,6 +2334,9 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       stopScrollAnchor();
       if (railFrame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(railFrame);
       railFrame = null;
+      if (loaderFrame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(loaderFrame);
+      loaderFrame = null;
+      loaderFramesLeft = 0;
       resizeObserver?.disconnect();
       observer.disconnect();
       body.removeEventListener?.("click", onClick, true);
@@ -2077,10 +2348,23 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       body.removeEventListener?.("dragend", onDragEnd, true);
       closePanel();
       resetDrag();
+      body.removeEventListener?.("mouseover", onPointerOver, true);
+      body.removeEventListener?.("mouseout", onPointerOut, true);
       for (const map of headersByTree.values()) {
-        for (const header of map.values()) removeNode(header);
+        for (const header of map.values()) {
+          unmountHeaderLoader(header);
+          removeNode(header);
+        }
       }
       headersByTree.clear();
+      for (const map of loadersByTree.values()) {
+        for (const record of map.values()) {
+          record.unmount();
+          removeNode(record.node);
+        }
+      }
+      loadersByTree.clear();
+      headerLoaders.clear();
       for (const map of railsByTree.values()) {
         for (const rail of map.values()) removeNode(rail);
       }
@@ -2103,7 +2387,10 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       statusRows.clear();
       for (const el of orderEls) clearOrder(el);
       orderEls.clear();
-      for (const tree of treeEls) tree.removeAttribute?.(TREE_ATTR);
+      for (const tree of treeEls) {
+        tree.removeAttribute?.(TREE_ATTR);
+        tree.removeAttribute?.(NATIVE_ATTR);
+      }
       treeEls.clear();
       segmentByRow.clear();
       segmentByEl.clear();

@@ -103,6 +103,7 @@ export const SB_CLASS = Object.freeze({
 export const WG_CLASS = Object.freeze({
   header: "rs-wsg-header",
   arrow: "rs-wsg-arrow",
+  loader: "rs-wsg-loader",
   name: "rs-wsg-name",
   count: "rs-wsg-count",
   actions: "rs-wsg-actions",
@@ -307,6 +308,8 @@ export function buildSurfaceCss(): string {
   const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
   const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
   const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
+  /** The hand-drawn ring only draws while the native loader is unavailable. */
+  const wsgCssRing = `${wsgTree}:not([data-rs-wsg-native-loader="true"])`;
   const wsgRail = `${wsgTree} > [data-rs-wsg-rail]`;
   /** Any workspace row inside the tree, relative to the selected section. */
   const wsgRowDesc = `[data-row-key^="workspace:"]`;
@@ -465,7 +468,7 @@ export function buildSurfaceCss(): string {
       "  opacity: 0;",
     ),
     ...loaderRules(
-      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`,
+      `${wsgCssRing} > [data-rs-wsg-header][aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`,
     ),
     rule(
       `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
@@ -506,7 +509,7 @@ export function buildSurfaceCss(): string {
       "  opacity: 0;",
     ),
     ...loaderRules(
-      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child`,
+      `${wsgCssRing} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child`,
     ),
     rule(
       `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`,
@@ -535,6 +538,46 @@ export function buildSurfaceCss(): string {
       `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`,
       "  background: var(--dsw-alias-state-success-primary);",
     ),
+    // Native ongoing loader containers. One lives inside the chevron slot of a
+    // collapsed header, one is absolutely positioned over a collapsed workdir
+    // row's icon slot (the official row is never touched). Both hold a real
+    // official `StateDot`, so their ring is the shipped component's own.
+    // Only the header loader is centred by CSS inside the chevron slot. The
+    // workdir overlay is sized and placed by the controller; giving it
+    // `inset`/`margin: auto` here would centre it in the whole tree.
+    rule(
+      `.${WG_CLASS.arrow} > .${WG_CLASS.loader}`,
+      [
+        "  position: absolute;",
+        "  inset: 0;",
+        "  margin: auto;",
+        "  width: 14px;",
+        "  height: 14px;",
+        "  display: flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  pointer-events: none;",
+      ].join("\n"),
+    ),
+    rule(
+      `${wsgHeader}:hover > .${WG_CLASS.arrow} > .${WG_CLASS.loader},\n${wsgHeader}:focus-visible > .${WG_CLASS.arrow} > .${WG_CLASS.loader}`,
+      "  opacity: 0;",
+    ),
+    rule(
+      `[data-rs-wsg-loader]`,
+      [
+        "  position: absolute;",
+        // No inset, no auto margins and no transition: the controller owns
+        // left/top and re-measures every frame, so any CSS nudge would lag.
+        "  margin: 0;",
+        "  display: flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  pointer-events: none;",
+        "  z-index: 1;",
+      ].join("\n"),
+    ),
+    rule(`[data-rs-wsg-loader][data-rs-wsg-hidden="true"]`, "  opacity: 0;"),
     rule(
       `${wsgHeader} > .${WG_CLASS.name}`,
       [

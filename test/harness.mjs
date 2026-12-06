@@ -34,7 +34,7 @@ export function loadClient() {
 }
 
 /** Materialize the module with the two seeds the bundle requires. */
-export function materialize(registered, reactExtras = {}) {
+export function materialize(registered, reactExtras = {}, moduleExtras = {}) {
   return registered.factory((id) => {
     if (id === "react") {
       return {
@@ -43,6 +43,10 @@ export function materialize(registered, reactExtras = {}) {
       };
     }
     if (id === "@deepseek-ai/dsh-client-store") return { defineStore: (spec) => spec };
+    // Opt-in host modules: the native loader path asks for `react-dom/client`
+    // and the official primitives. Absent from this map, the factory's optional
+    // require throws and the plugin degrades to its CSS ring.
+    if (Object.prototype.hasOwnProperty.call(moduleExtras, id)) return moduleExtras[id];
     throw new Error(`client.js required "${id}", which is not a seed this plugin may use`);
   });
 }

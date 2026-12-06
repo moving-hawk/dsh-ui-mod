@@ -157,6 +157,42 @@ window.__ModuleLoader__.load({
     }
     const h = React.createElement;
 
+    // Optional native renderer. The shipped StateDot is the only way to spin
+    // exactly like a session row, but neither module is guaranteed: a profile
+    // may omit the primitives row and the tests inject fakes. When either
+    // require throws, the helper stays null and the CSS ring keeps working.
+    const mountNativeOngoingLoader = (() => {
+      let createRoot = null;
+      let StateDot = null;
+      try {
+        const domClient = require("react-dom/client");
+        if (domClient && typeof domClient.createRoot === "function") createRoot = domClient.createRoot;
+      } catch {
+        createRoot = null;
+      }
+      try {
+        const primitives = require("@deepseek-ai/dsh-client-ui-primitives/client");
+        if (primitives && typeof primitives.StateDot === "function") StateDot = primitives.StateDot;
+      } catch {
+        StateDot = null;
+      }
+      if (createRoot === null || StateDot === null) return null;
+      return (container) => {
+        const root = createRoot(container);
+        root.render(h(StateDot, { state: "ongoing", size: 14 }));
+        let live = true;
+        return () => {
+          if (!live) return;
+          live = false;
+          try {
+            root.unmount();
+          } catch {
+            // The host already detached the container.
+          }
+        };
+      };
+    })();
+
 ${body}
   },
 });

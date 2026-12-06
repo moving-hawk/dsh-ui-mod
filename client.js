@@ -27,6 +27,42 @@ window.__ModuleLoader__.load({
     }
     const h = React.createElement;
 
+    // Optional native renderer. The shipped StateDot is the only way to spin
+    // exactly like a session row, but neither module is guaranteed: a profile
+    // may omit the primitives row and the tests inject fakes. When either
+    // require throws, the helper stays null and the CSS ring keeps working.
+    const mountNativeOngoingLoader = (() => {
+      let createRoot = null;
+      let StateDot = null;
+      try {
+        const domClient = require("react-dom/client");
+        if (domClient && typeof domClient.createRoot === "function") createRoot = domClient.createRoot;
+      } catch {
+        createRoot = null;
+      }
+      try {
+        const primitives = require("@deepseek-ai/dsh-client-ui-primitives/client");
+        if (primitives && typeof primitives.StateDot === "function") StateDot = primitives.StateDot;
+      } catch {
+        StateDot = null;
+      }
+      if (createRoot === null || StateDot === null) return null;
+      return (container) => {
+        const root = createRoot(container);
+        root.render(h(StateDot, { state: "ongoing", size: 14 }));
+        let live = true;
+        return () => {
+          if (!live) return;
+          live = false;
+          try {
+            root.unmount();
+          } catch {
+            // The host already detached the container.
+          }
+        };
+      };
+    })();
+
     // Locale dictionaries, generated verbatim from locale/*.json.
     const LOCALE = {
       "zh": {
@@ -1196,6 +1232,7 @@ window.__ModuleLoader__.load({
     const WG_CLASS = Object.freeze({
         header: "rs-wsg-header",
         arrow: "rs-wsg-arrow",
+        loader: "rs-wsg-loader",
         name: "rs-wsg-name",
         count: "rs-wsg-count",
         actions: "rs-wsg-actions",
@@ -1319,6 +1356,8 @@ window.__ModuleLoader__.load({
         const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
         const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
         const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
+        /** The hand-drawn ring only draws while the native loader is unavailable. */
+        const wsgCssRing = `${wsgTree}:not([data-rs-wsg-native-loader="true"])`;
         const wsgRail = `${wsgTree} > [data-rs-wsg-rail]`;
         /** Any workspace row inside the tree, relative to the selected section. */
         const wsgRowDesc = `[data-row-key^="workspace:"]`;
@@ -1436,7 +1475,7 @@ window.__ModuleLoader__.load({
             "  transition: transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), 
         // Collapsed group status indicator inside the chevron slot (hidden on hover/focus-visible).
-        `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`, rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`, "  opacity: 0;"), ...loaderRules(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
+        `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`, rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`, "  opacity: 0;"), ...loaderRules(`${wsgCssRing} > [data-rs-wsg-header][aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
             "  content: \"\";",
             "  position: absolute;",
             "  inset: 0;",
@@ -1451,7 +1490,7 @@ window.__ModuleLoader__.load({
         // top-right notch; its top edge sits level with the glyph's highest pixel
         // (the icon is 16px centred in a 20px slot, so that edge is 2px down), so
         // the badge never pokes above the icon.
-        rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), ...loaderRules(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child`), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, [
+        rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), ...loaderRules(`${wsgCssRing} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child`), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, [
             "  content: \"\";",
             "  position: absolute;",
             "  right: -1px;",
@@ -1462,7 +1501,35 @@ window.__ModuleLoader__.load({
             "  border-radius: 999px;",
             "  border: 1.5px solid var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
             "  pointer-events: none;",
-        ].join("\n")), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-success-primary);"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
+        ].join("\n")), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-success-primary);"), 
+        // Native ongoing loader containers. One lives inside the chevron slot of a
+        // collapsed header, one is absolutely positioned over a collapsed workdir
+        // row's icon slot (the official row is never touched). Both hold a real
+        // official `StateDot`, so their ring is the shipped component's own.
+        // Only the header loader is centred by CSS inside the chevron slot. The
+        // workdir overlay is sized and placed by the controller; giving it
+        // `inset`/`margin: auto` here would centre it in the whole tree.
+        rule(`.${WG_CLASS.arrow} > .${WG_CLASS.loader}`, [
+            "  position: absolute;",
+            "  inset: 0;",
+            "  margin: auto;",
+            "  width: 14px;",
+            "  height: 14px;",
+            "  display: flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  pointer-events: none;",
+        ].join("\n")), rule(`${wsgHeader}:hover > .${WG_CLASS.arrow} > .${WG_CLASS.loader},\n${wsgHeader}:focus-visible > .${WG_CLASS.arrow} > .${WG_CLASS.loader}`, "  opacity: 0;"), rule(`[data-rs-wsg-loader]`, [
+            "  position: absolute;",
+            // No inset, no auto margins and no transition: the controller owns
+            // left/top and re-measures every frame, so any CSS nudge would lag.
+            "  margin: 0;",
+            "  display: flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  pointer-events: none;",
+            "  z-index: 1;",
+        ].join("\n")), rule(`[data-rs-wsg-loader][data-rs-wsg-hidden="true"]`, "  opacity: 0;"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
             "  flex: 0 1 auto;",
             "  min-width: 0;",
             "  overflow: hidden;",
@@ -3528,6 +3595,10 @@ window.__ModuleLoader__.load({
     const PICK_ATTR = "data-rs-wsg-pick";
     const DOT_ATTR = "data-rs-wsg-dot";
     const NAME_INPUT_ATTR = "data-rs-wsg-name-input";
+    const LOADER_ATTR = "data-rs-wsg-loader";
+    const NATIVE_ATTR = "data-rs-wsg-native-loader";
+    const HIDDEN_ATTR = "data-rs-wsg-hidden";
+    const LOADER_CLASS = "rs-wsg-loader";
     const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
     /** One flex-order step per rendered block; members sit inside one block. */
     const GROUP_ORDER_STRIDE = 1000;
@@ -3825,6 +3896,9 @@ window.__ModuleLoader__.load({
         let lastAnchor = { x: EDGE_MARGIN, y: EDGE_MARGIN };
         /** Pending `requestAnimationFrame` handle for rail measuring. */
         let railFrame = null;
+        /** Pending frame and remaining budget of the loader chase loop. */
+        let loaderFrame = null;
+        let loaderFramesLeft = 0;
         /** Disposer for an in-flight fold/expand scroll-anchoring loop. */
         let cancelScrollAnchor = null;
         let dragKey = null;
@@ -4185,6 +4259,201 @@ window.__ModuleLoader__.load({
             }
             return segments;
         };
+        // ── Native ongoing loader ─────────────────────────────────────────────────
+        // Optional upgrade path: when the host exposes `react-dom/client` and the
+        // primitives module, every collapsed ongoing indicator is an actual official
+        // `StateDot` rendered into a plugin-owned container, so the ring is
+        // pixel-identical and follows the shipped component automatically. The tree
+        // carries `data-rs-wsg-native-loader="true"` so the stylesheet drops its
+        // hand-drawn ring and keeps only the icon-hiding rules.
+        const nativeMount = typeof mountNativeOngoingLoader === "function" ? mountNativeOngoingLoader : null;
+        /** Group-header loaders, keyed by the header that owns the chevron slot. */
+        const headerLoaders = new Map();
+        /** Row overlays, one map per tree so teardown can clear them in one go. */
+        const loadersByTree = new Map();
+        /** Workspace key whose overlay is currently suppressed by a pointer. */
+        let hoveredLoaderKey = null;
+        const createLoaderNode = () => {
+            const node = createElement("span");
+            node.className = LOADER_CLASS;
+            node.setAttribute("aria-hidden", "true");
+            return node;
+        };
+        const mountHeaderLoader = (header) => {
+            if (nativeMount === null || headerLoaders.has(header))
+                return;
+            const arrow = childElements(header)[0] ?? null;
+            if (!arrow)
+                return;
+            const node = createLoaderNode();
+            arrow.appendChild(node);
+            headerLoaders.set(header, { node, row: null, unmount: nativeMount(node) });
+        };
+        const unmountHeaderLoader = (header) => {
+            const record = headerLoaders.get(header);
+            if (!record)
+                return;
+            headerLoaders.delete(header);
+            record.unmount();
+            removeNode(record.node);
+        };
+        const syncHeaderLoader = (header, isCollapsed, status) => {
+            if (nativeMount !== null && isCollapsed && status === "ongoing")
+                mountHeaderLoader(header);
+            else
+                unmountHeaderLoader(header);
+        };
+        const mountRowLoader = (tree, key, row) => {
+            if (nativeMount === null)
+                return;
+            let map = loadersByTree.get(tree);
+            if (!map) {
+                map = new Map();
+                loadersByTree.set(tree, map);
+            }
+            if (map.has(key))
+                return;
+            const node = createLoaderNode();
+            node.setAttribute(LOADER_ATTR, key);
+            tree.appendChild(node);
+            const record = { node, row, unmount: nativeMount(node) };
+            map.set(key, record);
+            positionRowLoader(tree, record);
+            if (hoveredLoaderKey === key)
+                setAttr(node, HIDDEN_ATTR, "true");
+        };
+        const unmountRowLoader = (tree, key) => {
+            const map = loadersByTree.get(tree);
+            const record = map?.get(key);
+            if (!map || !record)
+                return;
+            map.delete(key);
+            record.unmount();
+            removeNode(record.node);
+            if (map.size === 0)
+                loadersByTree.delete(tree);
+            if (hoveredLoaderKey === key)
+                hoveredLoaderKey = null;
+        };
+        const clearTreeLoaders = (tree) => {
+            const map = loadersByTree.get(tree);
+            if (!map)
+                return;
+            for (const [key, record] of Array.from(map.entries())) {
+                record.unmount();
+                removeNode(record.node);
+                map.delete(key);
+            }
+            loadersByTree.delete(tree);
+            hoveredLoaderKey = null;
+        };
+        /**
+         * Whether `el` is really painted: a row inside a clipped fold (an ancestor
+         * with `height: 0; overflow: hidden`) still reports a box, so the overlay
+         * would float over unrelated rows unless that ancestor is checked too.
+         */
+        const isRenderedInTree = (el, tree) => {
+            let cursor = el;
+            while (cursor !== null && cursor !== tree) {
+                if (typeof cursor.getClientRects === "function" && cursor.getClientRects().length === 0)
+                    return false;
+                if (typeof getComputedStyle === "function") {
+                    const style = getComputedStyle(cursor);
+                    if (style.visibility === "hidden" || style.display === "none")
+                        return false;
+                }
+                if (cursor !== el && cursor.clientHeight === 0 && cursor.scrollHeight > 0)
+                    return false;
+                cursor = cursor.parentElement;
+            }
+            return true;
+        };
+        /** Centre the overlay on the row's first icon slot, in tree coordinates. */
+        const positionRowLoader = (tree, record) => {
+            const row = record.row;
+            if (!row)
+                return;
+            const slot = childElements(row)[0] ?? row;
+            const treeRect = tree.getBoundingClientRect?.();
+            const slotRect = slot.getBoundingClientRect?.();
+            let left;
+            let top;
+            let width;
+            let height;
+            if (treeRect && slotRect) {
+                left = slotRect.left - treeRect.left;
+                top = slotRect.top - treeRect.top;
+                width = slotRect.width;
+                height = slotRect.height;
+            }
+            else {
+                left = num(slot.offsetLeft);
+                top = num(slot.offsetTop);
+                width = num(slot.offsetWidth);
+                height = num(slot.offsetHeight);
+            }
+            if (!record.node.style)
+                return;
+            // A row with no box (hidden tree, collapsed member, zero-height during a
+            // fold) must not park its overlay at the tree origin, and a row clipped by
+            // a folded ancestor must not float over its neighbours.
+            if ((width === 0 && height === 0) || !isRenderedInTree(slot, tree)) {
+                record.node.style.visibility = "hidden";
+                return;
+            }
+            record.node.style.visibility = "visible";
+            record.node.style.left = `${left}px`;
+            record.node.style.top = `${top}px`;
+            record.node.style.width = `${width}px`;
+            record.node.style.height = `${height}px`;
+        };
+        const positionLoaders = (tree) => {
+            const map = loadersByTree.get(tree);
+            if (!map)
+                return;
+            for (const record of map.values())
+                positionRowLoader(tree, record);
+        };
+        /** Walk up from an event target to the workspace row it belongs to. */
+        const workspaceRowFrom = (target) => {
+            let cursor = target;
+            while (cursor) {
+                if (cursor.nodeType === 1) {
+                    const el = cursor;
+                    const key = el.getAttribute?.(ROW_KEY_ATTR);
+                    if (typeof key === "string" && key.startsWith(WORKSPACE_ROW_PREFIX))
+                        return el;
+                }
+                cursor = cursor.parentNode;
+            }
+            return null;
+        };
+        /** Suppress the overlay under the pointer so it never covers the chevron. */
+        const setHoveredLoader = (key) => {
+            if (key === hoveredLoaderKey)
+                return;
+            hoveredLoaderKey = key;
+            for (const map of loadersByTree.values()) {
+                for (const [loaderKey, record] of map) {
+                    if (loaderKey === key)
+                        setAttr(record.node, HIDDEN_ATTR, "true");
+                    else
+                        removeAttr(record.node, HIDDEN_ATTR);
+                }
+            }
+        };
+        const onPointerOver = (event) => {
+            const row = workspaceRowFrom(event.target);
+            const key = row?.getAttribute(ROW_KEY_ATTR) ?? null;
+            setHoveredLoader(key === null ? null : key.slice(WORKSPACE_ROW_PREFIX.length));
+        };
+        const onPointerOut = (event) => {
+            const from = workspaceRowFrom(event.target);
+            const to = workspaceRowFrom(event.relatedTarget ?? null);
+            if (from !== null && from === to)
+                return;
+            setHoveredLoader(null);
+        };
         // ── Headers ───────────────────────────────────────────────────────────────
         const renderHeader = (header, group, count, isCollapsed) => {
             const color = group.color ?? DEFAULT_COLOR;
@@ -4203,6 +4472,9 @@ window.__ModuleLoader__.load({
             if (headerContentKey.get(header) === contentKey)
                 return;
             headerContentKey.set(header, contentKey);
+            // The loader lives inside the chevron slot, so its React root must go
+            // before the slot is rebuilt.
+            unmountHeaderLoader(header);
             clearChildren(header);
             const arrow = createElement("span");
             arrow.className = WG_CLASS.arrow;
@@ -4306,21 +4578,48 @@ window.__ModuleLoader__.load({
         };
         const positionRails = (tree) => {
             const map = railsByTree.get(tree);
-            if (!map)
-                return;
-            for (const rail of map.values()) {
-                const source = railSources.get(rail);
-                if (source)
-                    positionRail(rail, source);
+            if (map) {
+                for (const rail of map.values()) {
+                    const source = railSources.get(rail);
+                    if (source)
+                        positionRail(rail, source);
+                }
             }
+            // Loader overlays ride the same measurement pass, so they track the
+            // official fold animation frame for frame.
+            positionLoaders(tree);
         };
         const positionAllRails = () => {
-            for (const tree of Array.from(railsByTree.keys()))
+            for (const tree of Array.from(new Set([...railsByTree.keys(), ...loadersByTree.keys()])))
                 positionRails(tree);
+        };
+        /**
+         * Re-measure the workdir overlays frame by frame. ResizeObserver only fires
+         * when a box changes size, while the official collapse/expand glides rows
+         * with transforms and height transitions; a bounded chase keeps the circle
+         * glued to its slot for the whole ~300ms window and then stops.
+         */
+        const chaseLoaders = () => {
+            if (nativeMount === null || loadersByTree.size === 0)
+                return;
+            if (typeof requestAnimationFrame !== "function")
+                return;
+            loaderFramesLeft = Math.max(loaderFramesLeft, 20);
+            if (loaderFrame !== null)
+                return;
+            const step = () => {
+                loaderFrame = null;
+                positionAllRails();
+                loaderFramesLeft -= 1;
+                if (loaderFramesLeft > 0)
+                    loaderFrame = requestAnimationFrame(step);
+            };
+            loaderFrame = requestAnimationFrame(step);
         };
         const scheduleRails = () => {
             if (disposed || railFrame !== null)
                 return;
+            chaseLoaders();
             if (typeof requestAnimationFrame !== "function") {
                 positionAllRails();
                 return;
@@ -4949,6 +5248,12 @@ window.__ModuleLoader__.load({
                 tree.setAttribute(TREE_ATTR, "true");
                 layoutChanged = true;
             }
+            // Tell the stylesheet whether the shipped StateDot is available; the CSS
+            // ring only draws while this attribute is absent.
+            if (nativeMount !== null)
+                setAttr(tree, NATIVE_ATTR, "true");
+            else
+                removeAttr(tree, NATIVE_ATTR);
             const segmentByKey = new Map();
             for (const segment of segments) {
                 segmentByRow.set(segment.row, segment);
@@ -5009,6 +5314,9 @@ window.__ModuleLoader__.load({
             }
             blocks.sort((a, b) => a.slot - b.slot || a.rank - b.rank || a.tie - b.tie);
             const liveGroupIds = new Set();
+            /** Rows that should carry a native overlay after this pass. */
+            const desiredLoaders = new Set();
+            const wantsLoader = (key, row) => row.getAttribute?.("aria-expanded") === "false" && workspaceStatuses.get(key) === "ongoing";
             let cursor = 0;
             for (const block of blocks) {
                 const base = cursor * GROUP_ORDER_STRIDE;
@@ -5023,6 +5331,8 @@ window.__ModuleLoader__.load({
                     if (setOrder(segment.el, base))
                         layoutChanged = true;
                     orderEls.add(segment.el);
+                    if (wantsLoader(segment.key, segment.row))
+                        desiredLoaders.add(segment.key);
                     cursor += 1;
                     continue;
                 }
@@ -5049,6 +5359,7 @@ window.__ModuleLoader__.load({
                     setAttr(header, STATUS_ATTR, groupStatus);
                 else
                     removeAttr(header, STATUS_ATTR);
+                syncHeaderLoader(header, isCollapsed, groupStatus);
                 const rail = ensureRail(tree, group.id, color);
                 railSources.set(rail, {
                     header,
@@ -5068,6 +5379,10 @@ window.__ModuleLoader__.load({
                         layoutChanged = true;
                     if (setAttr(member.el, COLOR_ATTR, color))
                         layoutChanged = true;
+                    // A collapsed group hides its members, so their overlays must not
+                    // float over rows nobody can see.
+                    if (!isCollapsed && wantsLoader(member.key, member.row))
+                        desiredLoaders.add(member.key);
                     const hidden = isCollapsed ? setAttr(member.el, COLLAPSED_ATTR, "true") : removeAttr(member.el, COLLAPSED_ATTR);
                     if (hidden)
                         layoutChanged = true;
@@ -5106,6 +5421,8 @@ window.__ModuleLoader__.load({
                     continue;
                 if (child.hasAttribute?.(RAIL_ATTR))
                     continue;
+                if (child.hasAttribute?.(LOADER_ATTR))
+                    continue;
                 if (segments.some((segment) => segment.el === child))
                     continue;
                 // Non-segment children (empty state, drop indicators) stay at the bottom.
@@ -5113,7 +5430,20 @@ window.__ModuleLoader__.load({
                     layoutChanged = true;
                 orderEls.add(child);
             }
+            // Reconcile overlays once the group visibility is final: anything that
+            // left the ongoing state, expanded, or moved under a collapsed group is
+            // unmounted here, and only visible ongoing rows gain one.
+            for (const key of Array.from(loadersByTree.get(tree)?.keys() ?? [])) {
+                if (!desiredLoaders.has(key))
+                    unmountRowLoader(tree, key);
+            }
+            for (const segment of segments) {
+                if (!desiredLoaders.has(segment.key))
+                    continue;
+                mountRowLoader(tree, segment.key, segment.row);
+            }
             scheduleRails();
+            chaseLoaders();
         };
         const syncAll = () => {
             if (disposed)
@@ -5180,9 +5510,11 @@ window.__ModuleLoader__.load({
         };
         const teardownTree = (tree) => {
             stopScrollAnchor();
+            clearTreeLoaders(tree);
             const map = headersByTree.get(tree);
             if (map) {
                 for (const header of map.values()) {
+                    unmountHeaderLoader(header);
                     removeNode(header);
                     headerContentKey.delete(header);
                 }
@@ -5222,6 +5554,7 @@ window.__ModuleLoader__.load({
                 orderEls.delete(el);
             }
             tree.removeAttribute?.(TREE_ATTR);
+            tree.removeAttribute?.(NATIVE_ATTR);
             treeEls.delete(tree);
         };
         const scheduleSync = () => {
@@ -5277,6 +5610,10 @@ window.__ModuleLoader__.load({
         body.addEventListener("dragover", onDragOver, true);
         body.addEventListener("drop", onDrop, true);
         body.addEventListener("dragend", onDragEnd, true);
+        // A pointer resting on a row must hide its overlay before the official
+        // folder→chevron swap shows through.
+        body.addEventListener("mouseover", onPointerOver, true);
+        body.addEventListener("mouseout", onPointerOut, true);
         const observer = new MutationObserver(onMutations);
         observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
         syncAll();
@@ -5289,6 +5626,10 @@ window.__ModuleLoader__.load({
             if (railFrame !== null && typeof cancelAnimationFrame === "function")
                 cancelAnimationFrame(railFrame);
             railFrame = null;
+            if (loaderFrame !== null && typeof cancelAnimationFrame === "function")
+                cancelAnimationFrame(loaderFrame);
+            loaderFrame = null;
+            loaderFramesLeft = 0;
             resizeObserver?.disconnect();
             observer.disconnect();
             body.removeEventListener?.("click", onClick, true);
@@ -5300,11 +5641,23 @@ window.__ModuleLoader__.load({
             body.removeEventListener?.("dragend", onDragEnd, true);
             closePanel();
             resetDrag();
+            body.removeEventListener?.("mouseover", onPointerOver, true);
+            body.removeEventListener?.("mouseout", onPointerOut, true);
             for (const map of headersByTree.values()) {
-                for (const header of map.values())
+                for (const header of map.values()) {
+                    unmountHeaderLoader(header);
                     removeNode(header);
+                }
             }
             headersByTree.clear();
+            for (const map of loadersByTree.values()) {
+                for (const record of map.values()) {
+                    record.unmount();
+                    removeNode(record.node);
+                }
+            }
+            loadersByTree.clear();
+            headerLoaders.clear();
             for (const map of railsByTree.values()) {
                 for (const rail of map.values())
                     removeNode(rail);
@@ -5331,8 +5684,10 @@ window.__ModuleLoader__.load({
             for (const el of orderEls)
                 clearOrder(el);
             orderEls.clear();
-            for (const tree of treeEls)
+            for (const tree of treeEls) {
                 tree.removeAttribute?.(TREE_ATTR);
+                tree.removeAttribute?.(NATIVE_ATTR);
+            }
             treeEls.clear();
             segmentByRow.clear();
             segmentByEl.clear();

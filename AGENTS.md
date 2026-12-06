@@ -38,7 +38,7 @@
 
 ### 1.4 架构与工程不变量（Standing Orders）
 - **Pre-stable 演进原则（Foundation over Compatibility）**：本项目处于 Pre-stable 快速演进阶段，优先保证架构与数据模型正确，不保留无意义的兼容垫片或死代码。允许重命名内部模块、调整配置键名或清理历史兼容逻辑，但**必须在同一次变更内原子更新全部引用**（`src/schema.ts`、`cordis.patch.yml`、`locale/*.json`、`test/`、`docs/`、`README.md`）。
-- **零打包构建约束**：[`tools/build.mjs`](tools/build.mjs) 仅擦除类型并剥离顶层单行 `import`/`export`。`src/*.ts` 中的 `import` **必须为顶层单行**且显式保留 `.ts` 后缀（禁止多行 import、动态 import 或在函数体内写 import）；仅 `host.ts` 允许运行时依赖 `@deepseek-ai/schemastery`，Client 产物运行时仅允许向宿主 `require("react")` 与 `require("@deepseek-ai/dsh-client-store")`。
+- **零打包构建约束**：[`tools/build.mjs`](tools/build.mjs) 仅擦除类型并剥离顶层单行 `import`/`export`。`src/*.ts` 中的 `import` **必须为顶层单行**且显式保留 `.ts` 后缀（禁止多行 import、动态 import 或在函数体内写 import）；仅 `host.ts` 允许运行时依赖 `@deepseek-ai/schemastery`。Client 产物运行时**必需**的宿主模块只有 `react` 与 `@deepseek-ai/dsh-client-store`；**可选**模块只有 `react-dom/client` 与 `@deepseek-ai/dsh-client-ui-primitives/client`，且只能在生成工厂的 prelude 里 `try/catch` 加载，任一缺失必须静默降级、不得抛错。
 - **静态检查底线**：遵守 [`tsconfig.json`](tsconfig.json)（`strict`、`noUncheckedIndexedAccess`、`verbatimModuleSyntax`）与 [`eslint.config.mjs`](eslint.config.mjs)（禁用 `any`、强制 `consistent-type-imports`、`eqeqeq`、`prefer-const`），零错误零警告。
 - **构建产物同步**：严禁手改 `client.js` 或 `index.js`。凡修改 `src/` 或 `locale/`，提交前必须执行 `npm run build`，并将重新生成的 `client.js` / `index.js` 与源码一并提交。
 - **DSH 槽位与样式/DOM 约束**：

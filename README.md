@@ -82,9 +82,9 @@ npm run preview   # 生成静态预览 preview.html
 
 ## 测试状态
 
-- `npm run verify`：`tsc --noEmit` 0 错误、`eslint .` 0 警告、`build --check` 与 `src/` 同步、`node --test` 92 项全过。
+- `npm run verify`：`tsc --noEmit` 0 错误、`eslint .` 0 警告、`build --check` 与 `src/` 同步、`node --test` 94 项全过。
 - 覆盖 288 组页面底色/浮层/代码基线对比度、16 项 schema/patch/locale 一致性、旧配置映射，以及每个运行时功能的行为测试（含工作区分组的槽位锚定排序、整组色条测量与折叠/缩放跟随、折叠持久化、多选、右键归组、分组卡片的改名/改色/解散、工作区与整组两条拖拽路径、无损清理）。
-- 已知边界：HoverCard 模型行依赖官方 `data-session-panel-details`；宿主缺少 `uiConversation` 时不显示系统提示词。两者都只降级，不报错。
+- 已知边界：HoverCard 模型行依赖官方 `data-session-panel-details`；宿主缺少 `uiConversation` 时不显示系统提示词；宿主缺少 `react-dom/client` 或 `dsh-client-ui-primitives` 时，折叠行的运行态圆环退回纯 CSS 版本。三者都只降级，不报错。
 
 ## 版本
 

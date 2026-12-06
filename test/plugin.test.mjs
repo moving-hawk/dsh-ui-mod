@@ -3875,3 +3875,157 @@ test("workspaceGroups compensates scrollTop on fold/expand, aborts on user scrol
     globalThis.cancelAnimationFrame = prevCancelRaf;
   }
 });
+
+// ── Native ongoing loader (optional react-dom/client + primitives) ──────────
+test("native loader: mounts the shipped StateDot on collapsed headers and workdir overlays", async () => {
+  const containers = [];
+  const unmounted = [];
+  globalThis.mountNativeOngoingLoader = (container) => {
+    containers.push(container);
+    return () => unmounted.push(container);
+  };
+  let handle = null;
+  try {
+    const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
+    const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }, { key: "ws-2" }] });
+    dom.rows[0].setAttribute("aria-expanded", "false");
+    dom.rows[1].setAttribute("aria-expanded", "false");
+    dom.localStorage.setItem(GROUP_STORAGE_KEY, JSON.stringify(["g1"]));
+    let current = data;
+    handle = installWorkspaceGroups({
+      getData: () => current,
+      setData: (next) => {
+        current = next;
+        handle.refresh();
+      },
+      t: translate,
+    });
+
+    // The stylesheet only draws its own ring while this marker is absent.
+    assert.equal(dom.tree.getAttribute("data-rs-wsg-native-loader"), "true");
+
+    handle.setStatuses(new Map([["ws-1", "ongoing"], ["ws-2", "ongoing"]]));
+    await tick();
+    const header = headerOf(dom, "g1");
+    assert.equal(header.getAttribute("data-rs-wsg-status"), "ongoing");
+
+    // Group header: a loader node lives inside the chevron slot.
+    const arrow = header.children[0];
+    assert.equal(arrow.className.includes("rs-wsg-arrow"), true);
+    const headerLoader = arrow.children.find((child) => child.className === "rs-wsg-loader");
+    assert.ok(headerLoader, "collapsed header must mount the native loader");
+    assert.equal(headerLoader.getAttribute("aria-hidden"), "true");
+
+    // A member of the collapsed group is hidden with it, so it gets no overlay.
+    assert.equal(
+      dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-1"),
+      false,
+      "a member hidden by its collapsed group must not carry an overlay",
+    );
+
+    // Ungrouped collapsed ongoing row: absolutely positioned overlay, the
+    // official row itself untouched.
+    const overlay = dom.tree.children.find((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-2");
+    assert.ok(overlay, "collapsed ongoing row must get an overlay");
+    assert.equal(overlay.className, "rs-wsg-loader");
+    assert.equal(dom.rows[1].children.length, 0, "the official row must keep zero injected children");
+    assert.ok(overlay.style.left !== undefined && overlay.style.top !== undefined, "overlay must be positioned");
+    assert.equal(containers.length, 2, "one mount for the header plus one for the visible row");
+
+    // A pointer resting on the row suppresses its overlay (the chevron shows through).
+    dom.rows[1].dispatchEvent({ type: "mouseover" });
+    assert.equal(overlay.getAttribute("data-rs-wsg-hidden"), "true");
+    dom.rows[1].dispatchEvent({ type: "mouseout", relatedTarget: dom.body });
+    assert.equal(overlay.hasAttribute("data-rs-wsg-hidden"), false);
+
+    // Leaving the ongoing state unmounts the root and removes the node.
+    handle.setStatuses(new Map([["ws-1", "done"], ["ws-2", "done"]]));
+    await tick();
+    assert.equal(
+      dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-2"),
+      false,
+      "leaving ongoing must remove the overlay",
+    );
+    assert.equal(arrow.children.some((child) => child.className === "rs-wsg-loader"), false, "header loader too");
+
+    // dispose() unmounts every root exactly once and leaves no node behind.
+    handle();
+    handle = null;
+    assert.equal(dom.tree.children.some((child) => child.className === "rs-wsg-loader"), false);
+    assert.equal(dom.tree.hasAttribute("data-rs-wsg-native-loader"), false);
+    assert.deepEqual(
+      new Set(unmounted).size,
+      containers.length,
+      "every mounted root must be unmounted once",
+    );
+  } finally {
+    delete globalThis.mountNativeOngoingLoader;
+    if (handle !== null) handle();
+  }
+});
+
+test("native loader: the built bundle mounts through react-dom/client when both optional modules resolve", async () => {
+  const rendered = [];
+  const nativeClient = materialize(registered, {}, {
+    "react-dom/client": {
+      createRoot: (container) => ({
+        render: (vnode) => rendered.push({ container, vnode }),
+        unmount: () => {},
+      }),
+    },
+    "@deepseek-ai/dsh-client-ui-primitives/client": {
+      StateDot: (props) => ({ type: "StateDot", props }),
+    },
+  });
+
+  const run = (target, statusSnap) => {
+    const runtime = createRuntime({ workspaceGroups: true });
+    const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }] });
+    dom.rows[0].setAttribute("aria-expanded", "false");
+    const listeners = new Set();
+    const obs = (getSnap) => ({
+      getSnapshot: getSnap,
+      subscribe: (fn) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    });
+    const injectHost = createInjectHost(runtime.ctx, {
+      uiSession: { sessionStatus: obs(() => statusSnap) },
+      sessions: { list: obs(() => makeSessionsSnapshot([makeSessionSummary("s1", { cwd: "/w/1" })])) },
+      workspaces: { list: obs(() => makeWorkspacesSnapshot([makeWorkspaceView("ws-1", "/w/1", ["s1"])])) },
+    });
+    runtime.ctx.inject = (deps, cb) => injectHost.inject(deps, cb);
+    target.apply(runtime.ctx);
+    return { runtime, dom };
+  };
+
+  const ongoing = new Map([["s1", makeSessionStatus({ running: true })]]);
+  const nativeRun = run(nativeClient, ongoing);
+  await tick();
+  assert.equal(nativeRun.dom.tree.getAttribute("data-rs-wsg-native-loader"), "true");
+  assert.equal(
+    nativeRun.dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-1"),
+    true,
+    "the built bundle must mount the native overlay",
+  );
+  assert.ok(rendered.length > 0, "react-dom/client createRoot must receive the StateDot element");
+  assert.equal(rendered[0].vnode.type("x").type, "StateDot");
+  assert.equal(rendered[0].vnode.props.state, "ongoing");
+  for (const dispose of nativeRun.runtime.effects) if (typeof dispose === "function") dispose();
+
+  // Without the optional modules the factory falls back to the CSS ring.
+  const fallbackRun = run(client, ongoing);
+  await tick();
+  assert.equal(fallbackRun.dom.tree.hasAttribute("data-rs-wsg-native-loader"), false);
+  assert.equal(
+    fallbackRun.dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-1"),
+    false,
+    "no overlay without the optional modules",
+  );
+  for (const dispose of fallbackRun.runtime.effects) if (typeof dispose === "function") dispose();
+
+  // The stylesheet keeps the CSS ring behind a native-loader guard.
+  const plain = boot();
+  assert.match(plain.styles[0].textContent, /:not\(\[data-rs-wsg-native-loader="true"\]\)/);
+});
