@@ -1341,6 +1341,7 @@ window.__ModuleLoader__.load({
             // The rail elements are absolutely positioned children of the tree, so
             // the tree is their offsetParent.
             "  position: relative;",
+            "  overflow-anchor: none;",
         ].join("\n")), 
         // One continuous rail per group: the controller owns a single absolutely
         // positioned pill per visible group and animates `top`/`height`, so the
@@ -3663,6 +3664,42 @@ window.__ModuleLoader__.load({
     function num(value) {
         return typeof value === "number" && Number.isFinite(value) ? value : 0;
     }
+    /** True when `el` is a vertically scrollable container. */
+    function isScrollableY(el) {
+        if (typeof el.scrollTop !== "number")
+            return false;
+        let overflowY = "";
+        if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+            try {
+                const style = window.getComputedStyle(el);
+                overflowY = style?.overflowY || style?.overflow || "";
+            }
+            catch {
+                overflowY = "";
+            }
+        }
+        if (overflowY === "" && el.style) {
+            overflowY = el.style.overflowY || el.style.overflow || "";
+        }
+        if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay")
+            return true;
+        const scrollH = num(el.scrollHeight);
+        const clientH = num(el.clientHeight);
+        return clientH > 0 && scrollH > clientH && overflowY !== "hidden" && overflowY !== "clip";
+    }
+    /** Walk up from `el` to find the nearest vertically scrollable ancestor. */
+    function findScrollContainer(el) {
+        let cursor = el ? el.parentNode : null;
+        while (cursor) {
+            if (cursor.nodeType === 1) {
+                const candidate = cursor;
+                if (isScrollableY(candidate))
+                    return candidate;
+            }
+            cursor = cursor.parentNode;
+        }
+        return null;
+    }
     function readGroups(getData) {
         const normalized = normalizeWorkspaceGroupsData(getData());
         if (normalized === "")
@@ -3770,6 +3807,8 @@ window.__ModuleLoader__.load({
         let lastAnchor = { x: EDGE_MARGIN, y: EDGE_MARGIN };
         /** Pending `requestAnimationFrame` handle for rail measuring. */
         let railFrame = null;
+        /** Disposer for an in-flight fold/expand scroll-anchoring loop. */
+        let cancelScrollAnchor = null;
         let dragKey = null;
         let dragGroupId = null;
         let dropEl = null;
@@ -3942,7 +3981,103 @@ window.__ModuleLoader__.load({
             el.addEventListener?.("transitionend", onEnd);
             timer = setTimeout(finish, FOLD_CLEANUP_MS);
         };
-        const toggleGroup = (groupId) => {
+        const stopScrollAnchor = () => {
+            const cancel = cancelScrollAnchor;
+            cancelScrollAnchor = null;
+            if (cancel)
+                cancel();
+        };
+        /**
+         * Keep the clicked group header pinned at its pre-toggle viewport Y while
+         * the fold/expand layout and `max-height` transition run. Aborts immediately
+         * if the user scrolls manually so the plugin never fights the scrollbar.
+         */
+        const startScrollAnchor = (header, anchorTop, container) => {
+            stopScrollAnchor();
+            if (disposed || typeof header.getBoundingClientRect !== "function")
+                return;
+            let stopped = false;
+            let rafId = null;
+            let timer = null;
+            let expectedScrollTop = container.scrollTop;
+            const startedAt = Date.now();
+            const onUserScroll = () => {
+                stop();
+            };
+            const stop = () => {
+                if (stopped)
+                    return;
+                stopped = true;
+                if (rafId !== null && typeof cancelAnimationFrame === "function") {
+                    cancelAnimationFrame(rafId);
+                }
+                rafId = null;
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
+                container.removeEventListener?.("wheel", onUserScroll, true);
+                container.removeEventListener?.("touchmove", onUserScroll, true);
+                if (cancelScrollAnchor === stop)
+                    cancelScrollAnchor = null;
+            };
+            const compensate = () => {
+                if (stopped || disposed)
+                    return;
+                if (Math.abs(container.scrollTop - expectedScrollTop) > 0.5) {
+                    stop();
+                    return;
+                }
+                const delta = header.getBoundingClientRect().top - anchorTop;
+                if (Math.abs(delta) > 0.5) {
+                    container.scrollTop += delta;
+                    expectedScrollTop = container.scrollTop;
+                }
+            };
+            cancelScrollAnchor = stop;
+            container.addEventListener?.("wheel", onUserScroll, { passive: true, capture: true });
+            container.addEventListener?.("touchmove", onUserScroll, { passive: true, capture: true });
+            compensate();
+            const step = () => {
+                rafId = null;
+                if (stopped || disposed)
+                    return;
+                compensate();
+                if (stopped)
+                    return;
+                if (Date.now() - startedAt >= FOLD_CLEANUP_MS) {
+                    stop();
+                    return;
+                }
+                if (typeof requestAnimationFrame === "function") {
+                    rafId = requestAnimationFrame(step);
+                }
+                else {
+                    stop();
+                }
+            };
+            if (typeof requestAnimationFrame === "function") {
+                rafId = requestAnimationFrame(step);
+            }
+            timer = setTimeout(() => {
+                compensate();
+                stop();
+            }, FOLD_CLEANUP_MS);
+        };
+        const findHeaderForGroup = (groupId) => {
+            for (const map of headersByTree.values()) {
+                const header = map.get(groupId);
+                if (header)
+                    return header;
+            }
+            return null;
+        };
+        const toggleGroup = (groupId, anchorHeader) => {
+            const header = anchorHeader ?? findHeaderForGroup(groupId);
+            const scrollContainer = header ? findScrollContainer(header) : null;
+            const anchorTop = header && scrollContainer && typeof header.getBoundingClientRect === "function"
+                ? header.getBoundingClientRect().top
+                : null;
             const collapsing = !collapsed.has(groupId);
             for (const map of railsByTree.values()) {
                 const rail = map.get(groupId);
@@ -3963,6 +4098,9 @@ window.__ModuleLoader__.load({
             writeCollapsed(next);
             layoutChanged = true;
             syncAll();
+            if (header && scrollContainer && anchorTop !== null) {
+                startScrollAnchor(header, anchorTop, scrollContainer);
+            }
         };
         // ── Selection ─────────────────────────────────────────────────────────────
         const setSelected = (key, on) => {
@@ -4468,7 +4606,7 @@ window.__ModuleLoader__.load({
                     return;
                 }
                 if (groupId !== "")
-                    toggleGroup(groupId);
+                    toggleGroup(groupId, header);
                 return;
             }
             const row = closestAttr(element, ROW_KEY_ATTR);
@@ -4562,7 +4700,7 @@ window.__ModuleLoader__.load({
             event.stopPropagation?.();
             const groupId = header.getAttribute(HEADER_ATTR);
             if (groupId)
-                toggleGroup(groupId);
+                toggleGroup(groupId, header);
         };
         // ── Drag and drop ─────────────────────────────────────────────────────────
         const clearDropMarker = () => {
@@ -5023,6 +5161,7 @@ window.__ModuleLoader__.load({
                 options.onLayoutChange?.();
         };
         const teardownTree = (tree) => {
+            stopScrollAnchor();
             const map = headersByTree.get(tree);
             if (map) {
                 for (const header of map.values()) {
@@ -5128,6 +5267,7 @@ window.__ModuleLoader__.load({
                 return;
             disposed = true;
             scheduled = false;
+            stopScrollAnchor();
             if (railFrame !== null && typeof cancelAnimationFrame === "function")
                 cancelAnimationFrame(railFrame);
             railFrame = null;

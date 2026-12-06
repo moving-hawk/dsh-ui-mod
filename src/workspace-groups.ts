@@ -439,6 +439,40 @@ function num(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+/** True when `el` is a vertically scrollable container. */
+function isScrollableY(el: HTMLElement): boolean {
+  if (typeof el.scrollTop !== "number") return false;
+  let overflowY = "";
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    try {
+      const style = window.getComputedStyle(el);
+      overflowY = style?.overflowY || style?.overflow || "";
+    } catch {
+      overflowY = "";
+    }
+  }
+  if (overflowY === "" && el.style) {
+    overflowY = el.style.overflowY || el.style.overflow || "";
+  }
+  if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return true;
+  const scrollH = num(el.scrollHeight);
+  const clientH = num(el.clientHeight);
+  return clientH > 0 && scrollH > clientH && overflowY !== "hidden" && overflowY !== "clip";
+}
+
+/** Walk up from `el` to find the nearest vertically scrollable ancestor. */
+function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let cursor: Node | null = el ? el.parentNode : null;
+  while (cursor) {
+    if (cursor.nodeType === 1) {
+      const candidate = cursor as HTMLElement;
+      if (isScrollableY(candidate)) return candidate;
+    }
+    cursor = cursor.parentNode;
+  }
+  return null;
+}
+
 function readGroups(getData: () => string): WorkspaceGroupDef[] {
   const normalized = normalizeWorkspaceGroupsData(getData());
   if (normalized === "") return [];
@@ -550,6 +584,8 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let lastAnchor: { x: number; y: number } = { x: EDGE_MARGIN, y: EDGE_MARGIN };
   /** Pending `requestAnimationFrame` handle for rail measuring. */
   let railFrame: number | null = null;
+  /** Disposer for an in-flight fold/expand scroll-anchoring loop. */
+  let cancelScrollAnchor: (() => void) | null = null;
 
   let dragKey: string | null = null;
   let dragGroupId: string | null = null;
@@ -726,7 +762,107 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     timer = setTimeout(finish, FOLD_CLEANUP_MS);
   };
 
-  const toggleGroup = (groupId: string): void => {
+  const stopScrollAnchor = (): void => {
+    const cancel = cancelScrollAnchor;
+    cancelScrollAnchor = null;
+    if (cancel) cancel();
+  };
+
+  /**
+   * Keep the clicked group header pinned at its pre-toggle viewport Y while
+   * the fold/expand layout and `max-height` transition run. Aborts immediately
+   * if the user scrolls manually so the plugin never fights the scrollbar.
+   */
+  const startScrollAnchor = (header: HTMLElement, anchorTop: number, container: HTMLElement): void => {
+    stopScrollAnchor();
+    if (disposed || typeof header.getBoundingClientRect !== "function") return;
+
+    let stopped = false;
+    let rafId: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let expectedScrollTop = container.scrollTop;
+    const startedAt = Date.now();
+
+    const onUserScroll = (): void => {
+      stop();
+    };
+
+    const stop = (): void => {
+      if (stopped) return;
+      stopped = true;
+      if (rafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+      rafId = null;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      container.removeEventListener?.("wheel", onUserScroll, true);
+      container.removeEventListener?.("touchmove", onUserScroll, true);
+      if (cancelScrollAnchor === stop) cancelScrollAnchor = null;
+    };
+
+    const compensate = (): void => {
+      if (stopped || disposed) return;
+      if (Math.abs(container.scrollTop - expectedScrollTop) > 0.5) {
+        stop();
+        return;
+      }
+      const delta = header.getBoundingClientRect().top - anchorTop;
+      if (Math.abs(delta) > 0.5) {
+        container.scrollTop += delta;
+        expectedScrollTop = container.scrollTop;
+      }
+    };
+
+    cancelScrollAnchor = stop;
+    container.addEventListener?.("wheel", onUserScroll, { passive: true, capture: true });
+    container.addEventListener?.("touchmove", onUserScroll, { passive: true, capture: true });
+
+    compensate();
+
+    const step = (): void => {
+      rafId = null;
+      if (stopped || disposed) return;
+      compensate();
+      if (stopped) return;
+      if (Date.now() - startedAt >= FOLD_CLEANUP_MS) {
+        stop();
+        return;
+      }
+      if (typeof requestAnimationFrame === "function") {
+        rafId = requestAnimationFrame(step);
+      } else {
+        stop();
+      }
+    };
+
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(step);
+    }
+    timer = setTimeout(() => {
+      compensate();
+      stop();
+    }, FOLD_CLEANUP_MS);
+  };
+
+  const findHeaderForGroup = (groupId: string): HTMLElement | null => {
+    for (const map of headersByTree.values()) {
+      const header = map.get(groupId);
+      if (header) return header;
+    }
+    return null;
+  };
+
+  const toggleGroup = (groupId: string, anchorHeader?: HTMLElement): void => {
+    const header = anchorHeader ?? findHeaderForGroup(groupId);
+    const scrollContainer = header ? findScrollContainer(header) : null;
+    const anchorTop =
+      header && scrollContainer && typeof header.getBoundingClientRect === "function"
+        ? header.getBoundingClientRect().top
+        : null;
+
     const collapsing = !collapsed.has(groupId);
     for (const map of railsByTree.values()) {
       const rail = map.get(groupId);
@@ -742,6 +878,10 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     writeCollapsed(next);
     layoutChanged = true;
     syncAll();
+
+    if (header && scrollContainer && anchorTop !== null) {
+      startScrollAnchor(header, anchorTop, scrollContainer);
+    }
   };
 
   // ── Selection ─────────────────────────────────────────────────────────────
@@ -1273,7 +1413,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         openCard(groupId === "" ? null : groupId, header);
         return;
       }
-      if (groupId !== "") toggleGroup(groupId);
+      if (groupId !== "") toggleGroup(groupId, header);
       return;
     }
     const row = closestAttr(element, ROW_KEY_ATTR);
@@ -1360,7 +1500,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     event.preventDefault?.();
     event.stopPropagation?.();
     const groupId = header.getAttribute(HEADER_ATTR);
-    if (groupId) toggleGroup(groupId);
+    if (groupId) toggleGroup(groupId, header);
   };
 
   // ── Drag and drop ─────────────────────────────────────────────────────────
@@ -1816,6 +1956,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   };
 
   const teardownTree = (tree: HTMLElement): void => {
+    stopScrollAnchor();
     const map = headersByTree.get(tree);
     if (map) {
       for (const header of map.values()) {
@@ -1922,6 +2063,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       if (disposed) return;
       disposed = true;
       scheduled = false;
+      stopScrollAnchor();
       if (railFrame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(railFrame);
       railFrame = null;
       resizeObserver?.disconnect();

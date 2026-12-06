@@ -336,6 +336,7 @@ export function buildSurfaceCss(): string {
         // The rail elements are absolutely positioned children of the tree, so
         // the tree is their offsetParent.
         "  position: relative;",
+        "  overflow-anchor: none;",
       ].join("\n"),
     ),
     // One continuous rail per group: the controller owns a single absolutely

@@ -212,8 +212,8 @@ test("workspace group rails reuse the six accents and no longer inject a row but
     assert.match(css, new RegExp(`html\\[data-rs-workspace-groups="on"\\] \\[data-rs-wsg-color="${id}"\\]`));
     assert.match(css, new RegExp(`--dsh-rs-wsg-bar: var\\(--dsh-rs-wsg-${id}\\)`));
   }
-  // The tree is the containing block of the absolutely positioned rails.
-  assert.match(css, /\[data-rs-wsg-tree="true"\] \{\s*display: flex;\s*flex-direction: column;\s*min-width: 0;\s*position: relative;/);
+  // The tree is the containing block of the absolutely positioned rails and disables browser scroll anchoring.
+  assert.match(css, /\[data-rs-wsg-tree="true"\] \{\s*display: flex;\s*flex-direction: column;\s*min-width: 0;\s*position: relative;\s*overflow-anchor: none;/);
   // One rail element per group: a 2.5px pill on the leading edge, no indent and
   // no spliced pseudo-element on the sections themselves.
   assert.match(
@@ -3747,4 +3747,105 @@ test("collapsed status optional host injection degrades silently when absent and
   assert.equal(unsubCount, 6, "teardown unsubscribes exactly the live set once");
   assert.equal(fiberDisposals, 1, "teardown must dispose the injected Fiber handle exactly once");
   assert.equal(dom.rows[0].hasAttribute("data-rs-wsg-status"), false);
+});
+
+test("workspaceGroups compensates scrollTop on fold/expand, aborts on user scroll, and cleans up on dispose", () => {
+  const dom = installWorkspaceGroupsDom({
+    workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }],
+  });
+
+  // Wrap the tree in a scrollable ancestor container.
+  const scrollContainer = globalThis.document.createElement("div");
+  scrollContainer.style.overflowY = "auto";
+  scrollContainer.scrollTop = 200;
+  scrollContainer.scrollHeight = 1000;
+  scrollContainer.clientHeight = 400;
+  dom.tree.parentNode.removeChild(dom.tree);
+  scrollContainer.appendChild(dom.tree);
+  dom.body.appendChild(scrollContainer);
+
+  const listeners = new Map();
+  let removedListeners = 0;
+  scrollContainer.addEventListener = (type, fn) => {
+    let set = listeners.get(type);
+    if (!set) {
+      set = new Set();
+      listeners.set(type, set);
+    }
+    set.add(fn);
+  };
+  scrollContainer.removeEventListener = (type, fn) => {
+    const set = listeners.get(type);
+    if (set && set.delete(fn)) removedListeners += 1;
+  };
+
+  let nextFrameId = 1;
+  const frames = new Map();
+  let cancelledFrames = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (cb) => {
+    const id = nextFrameId++;
+    frames.set(id, cb);
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id) => {
+    if (frames.delete(id)) cancelledFrames += 1;
+  };
+
+  try {
+    const data = JSON.stringify([{ id: "g1", name: "Core", color: "blue", workspaces: ["ws-1", "ws-2"] }]);
+    const handle = installWorkspaceGroups({
+      getData: () => data,
+      setData: () => {},
+      t: (k) => k,
+    });
+    try {
+      const header = dom.tree.querySelector('[data-rs-wsg-header="g1"]');
+      assert.ok(header, "group header must be mounted");
+
+      // Simulate header shifting downward by +60px once collapsed (e.g. due to scroll clamping).
+      let currentTop = 120;
+      header.getBoundingClientRect = () => {
+        const collapsedShift = header.getAttribute("aria-expanded") === "false" ? 60 : 0;
+        const compensated = scrollContainer.scrollTop - 200;
+        return { top: currentTop + collapsedShift - compensated, left: 0, width: 200, height: 28 };
+      };
+
+      // Trigger fold via click on header.
+      header.dispatchEvent({ type: "click" });
+      assert.equal(header.getAttribute("aria-expanded"), "false");
+      assert.equal(scrollContainer.scrollTop, 260, "scrollTop must be compensated by +60 immediately after fold");
+
+      // Simulate further shift during animation frame (+20px).
+      currentTop = 140;
+      const pending = Array.from(frames.entries());
+      frames.clear();
+      for (const [, cb] of pending) cb(16);
+      assert.equal(scrollContainer.scrollTop, 280, "scrollTop must continue compensating during rAF loop");
+
+      // Simulate user wheel scroll: must abort anchoring immediately.
+      for (const fn of Array.from(listeners.get("wheel") ?? [])) fn();
+      assert.ok(removedListeners >= 2, "wheel and touchmove listeners must be removed on user scroll");
+      currentTop = 200;
+      const afterWheel = Array.from(frames.entries());
+      frames.clear();
+      for (const [, cb] of afterWheel) cb(32);
+      assert.equal(scrollContainer.scrollTop, 280, "must not adjust scrollTop after user scroll");
+
+      // Start another toggle (expand) and verify dispose() cancels pending rAF and removes listeners.
+      removedListeners = 0;
+      cancelledFrames = 0;
+      header.dispatchEvent({ type: "click" });
+      assert.ok(frames.size > 0, "expand should schedule rAF compensation");
+      handle();
+      assert.ok(cancelledFrames > 0, "dispose must cancel pending scroll-anchor rAF");
+      assert.ok(removedListeners >= 2, "dispose must remove wheel and touchmove listeners");
+    } finally {
+      handle();
+    }
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
 });
