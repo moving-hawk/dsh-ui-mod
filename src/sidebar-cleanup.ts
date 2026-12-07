@@ -170,7 +170,7 @@ function hasRelevantSidebarNavMutation(records: MutationRecord[]): boolean {
 
 /**
  * Mark hidden top sidebar panel items (and the `<nav>` container when every
- * item is hidden) with `data-rs-hidden-panel="true"`, without wrapping or
+ * item is hidden) with `data-ui-mod-hidden-panel="true"`, without wrapping or
  * reparenting React-owned DOM nodes.
  */
 export function installSidebarPanelHider({

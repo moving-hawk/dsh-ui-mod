@@ -41,9 +41,9 @@ declare const React: { createElement: CreateElement; useState?: ReactUseState; u
 declare const storeModule: { defineStore(spec: unknown): unknown };
 declare const LOCALE: LocaleDictionaries;
 
-const NAMESPACE = "reading-surface";
+const NAMESPACE = "ui-mod";
 const SOURCE = "dsh-ui-mod";
-const LOCALE_NS = "settings.readingSurface";
+const LOCALE_NS = "settings.uiMod";
 const ROW_ORDER = 10.8;
 const SECTION_ORDER = 17;
 

@@ -9,7 +9,7 @@ import { SB_CLASS } from "./styles.ts";
 import type { ClientContext, ComponentHooks, CreateElement, RenderFactorySlot, SidebarPanels, SidebarRightTabActions, StoredSlotEntry, Translate, UseSidebarRightTabInfo } from "./types.ts";
 
 export const SETTINGS_TAB_ID = "dsh-ui-mod:settings";
-export const SETTINGS_TAB_KIND = "reading-surface-settings";
+export const SETTINGS_TAB_KIND = "ui-mod-settings";
 
 interface SettingsSectionItem {
   readonly id: string;
@@ -146,7 +146,7 @@ export function createSidebarPanels(h: CreateElement, hooks: ComponentHooks = {}
                   className: isActive ? `${SB_CLASS.navBtn} ${SB_CLASS.navBtnOn}` : SB_CLASS.navBtn,
                   "aria-pressed": isActive,
                   "aria-current": isActive ? "page" : undefined,
-                  "data-rs-section-id": section.id,
+                  "data-ui-mod-section-id": section.id,
                   onClick: () => setSelectedId(section.id),
                 },
                 section.label,
@@ -169,7 +169,7 @@ export function createSidebarPanels(h: CreateElement, hooks: ComponentHooks = {}
 
     return h(
       "div",
-      { className: SB_CLASS.root, "data-rs-sidebar-tab": "settings" },
+      { className: SB_CLASS.root, "data-ui-mod-sidebar-tab": "settings" },
       nav,
       h("div", { className: SB_CLASS.body }, bodyContent),
     );

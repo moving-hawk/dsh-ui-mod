@@ -85,6 +85,18 @@ test("module shape: id, services and the reduced API", () => {
   }
 });
 
+test("identity: config namespace, locale namespace and patch row follow the installed convention", () => {
+  const runtime = boot();
+  assert.deepEqual(runtime.configFormNamespaces, ["ui-mod"]);
+  assert.deepEqual(runtime.localeNamespaces, ["settings.uiMod"]);
+
+  const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
+  assert.match(patch, /- id: ui-mod\b/);
+  assert.match(patch, /name: 'dsh-ui-mod'/);
+  assert.doesNotMatch(patch, /reading-surface/);
+  assert.doesNotMatch(fs.readFileSync(path.join(BUNDLE, "icon.svg"), "utf8"), /Reading surface/);
+});
+
 test("requires nothing outside the two documented seeds", () => {
   assert.ok(materialize(registered).apply);
 });
@@ -133,10 +145,10 @@ test("harness rejects one store handle under two scopes", () => {
 // ── Settings UI ─────────────────────────────────────────────────────────────
 test("quick row keeps the three surface/accent choices with dots", () => {
   const { html } = renderSlot(boot(), "settings.general.item");
-  assert.equal((html.match(/class="rs-group"/g) ?? []).length, 3);
+  assert.equal((html.match(/class="ui-mod-group"/g) ?? []).length, 3);
   for (const key of ["light", "dark", "accent"]) assert.ok(html.includes(`>${key}<`));
-  assert.ok(html.includes("rs-dot-light-mist"));
-  assert.ok(html.includes("rs-dot-dark-soft"));
+  assert.ok(html.includes("ui-mod-dot-light-mist"));
+  assert.ok(html.includes("ui-mod-dot-dark-soft"));
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
@@ -153,7 +165,7 @@ test("fine-tune page has sixteen fields, four groups, reset and preview", () => 
   const sidebar = html.indexOf(">group.sidebar<");
   assert.ok(appearance >= 0 && reading > appearance && enhancement > reading && sidebar > enhancement);
   assert.ok(!html.includes("<details"), "no leftover advanced section");
-  assert.ok(html.includes("rs-reset") && html.includes("rs-preview"));
+  assert.ok(html.includes("ui-mod-reset") && html.includes("ui-mod-preview"));
 });
 
 test("selected accent chip and surface labels reflect the settings", () => {
@@ -161,14 +173,14 @@ test("selected accent chip and surface labels reflect the settings", () => {
   const accentStart = html.indexOf(">accent<");
   const accent = html.slice(accentStart, accentStart + 900);
   assert.match(accent, /accent\.emerald/);
-  assert.match(accent, /rs-segMark/);
+  assert.match(accent, /ui-mod-segMark/);
   assert.ok(html.includes("light.sage"));
 });
 
 test("live preview still shows heading, body, bold, link, code, quote and table", () => {
   const { html } = renderSlot(boot(), "settings.section");
-  const preview = html.slice(html.indexOf('class="rs-preview"'));
-  for (const marker of ["<h3", "<strong", "rs-previewLink", "<blockquote", "<code", "<pre", "<table", "<th"]) {
+  const preview = html.slice(html.indexOf('class="ui-mod-preview"'));
+  for (const marker of ["<h3", "<strong", "ui-mod-previewLink", "<blockquote", "<code", "<pre", "<table", "<th"]) {
     assert.ok(preview.includes(marker), `missing ${marker}`);
   }
 });
@@ -183,52 +195,52 @@ test("defaults publish mist/soft, bubbles, input depth and reasoning", () => {
   assert.equal(tokens["--dsw-specific-input-major"].dark, "#23262D");
   assert.equal(tokens["--dsw-specific-bubble"].light, "#F0F4FD");
   assert.equal(tokens["--dsw-specific-bubble"].dark, "#1E2635");
-  assert.equal(tokens["--dsh-rs-accent-wash"].light, "#F0F4FD");
-  assert.equal(runtime.attributes.get("data-rs-reasoning-scroll"), "medium");
-  assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
-  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
+  assert.equal(tokens["--dsh-ui-mod-accent-wash"].light, "#F0F4FD");
+  assert.equal(runtime.attributes.get("data-ui-mod-reasoning-scroll"), "medium");
+  assert.equal(runtime.attributes.get("data-ui-mod-composer-height"), "default");
+  assert.equal(runtime.attributes.get("data-ui-mod-hide-new-session"), "on");
 });
 
 test("neutral accent turns structure grey and drops the blue", () => {
   const neutral = lastTokens(boot({ accent: "neutral" }));
-  assert.equal(neutral["--dsh-rs-accent"].light, "#6B7280");
+  assert.equal(neutral["--dsh-ui-mod-accent"].light, "#6B7280");
   assert.equal(neutral["--dsw-specific-bubble"].light, "#F2F3F5");
-  assert.notEqual(neutral["--dsh-rs-accent"].light, lastTokens(boot({ accent: "blue" }))["--dsh-rs-accent"].light);
+  assert.notEqual(neutral["--dsh-ui-mod-accent"].light, lastTokens(boot({ accent: "blue" }))["--dsh-ui-mod-accent"].light);
 });
 
 test("workspace group rails reuse the six accents and no longer inject a row button", () => {
   const tokens = lastTokens(boot());
   for (const id of ACCENT_IDS) {
-    assert.ok(tokens[`--dsh-rs-wsg-${id}`], `missing ${id} rail token`);
-    assert.ok(tokens[`--dsh-rs-wsg-${id}-wash`], `missing ${id} wash token`);
+    assert.ok(tokens[`--dsh-ui-mod-workspace-group-${id}`], `missing ${id} rail token`);
+    assert.ok(tokens[`--dsh-ui-mod-workspace-group-${id}-wash`], `missing ${id} wash token`);
   }
-  assert.equal(tokens["--dsh-rs-wsg-teal"].light, "#146F76");
-  assert.equal(tokens["--dsh-rs-wsg-teal"].dark, "#5FC7C0");
+  assert.equal(tokens["--dsh-ui-mod-workspace-group-teal"].light, "#146F76");
+  assert.equal(tokens["--dsh-ui-mod-workspace-group-teal"].dark, "#5FC7C0");
   // Group colour is group data, not chrome: a neutral page accent keeps them.
-  assert.deepEqual(lastTokens(boot({ accent: "neutral" }))["--dsh-rs-wsg-blue"], tokens["--dsh-rs-wsg-blue"]);
+  assert.deepEqual(lastTokens(boot({ accent: "neutral" }))["--dsh-ui-mod-workspace-group-blue"], tokens["--dsh-ui-mod-workspace-group-blue"]);
 
   const css = boot().styles[0].textContent;
   for (const id of ACCENT_IDS) {
-    assert.match(css, new RegExp(`html\\[data-rs-workspace-groups="on"\\] \\[data-rs-wsg-color="${id}"\\]`));
-    assert.match(css, new RegExp(`--dsh-rs-wsg-bar: var\\(--dsh-rs-wsg-${id}\\)`));
+    assert.match(css, new RegExp(`html\\[data-ui-mod-workspace-groups="on"\\] \\[data-ui-mod-workspace-group-color="${id}"\\]`));
+    assert.match(css, new RegExp(`--dsh-ui-mod-workspace-group-bar: var\\(--dsh-ui-mod-workspace-group-${id}\\)`));
   }
   // The tree is the containing block of the absolutely positioned rails and disables browser scroll anchoring.
-  assert.match(css, /\[data-rs-wsg-tree="true"\] \{\s*display: flex;\s*flex-direction: column;\s*min-width: 0;\s*position: relative;\s*overflow-anchor: none;/);
+  assert.match(css, /\[data-ui-mod-workspace-group-tree="true"\] \{\s*display: flex;\s*flex-direction: column;\s*min-width: 0;\s*position: relative;\s*overflow-anchor: none;/);
   // One rail element per group: a 2.5px pill on the leading edge, no indent and
   // no spliced pseudo-element on the sections themselves.
   assert.match(
     css,
-    /\[data-rs-wsg-rail\] \{\s*position: absolute;\s*left: 2px;\s*width: 2\.5px;\s*border-radius: 999px;[\s\S]{0,400}transition: top var\(--dsh-rs-fold-duration, 180ms\) var\(--dsh-rs-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\), height var\(--dsh-rs-fold-duration, 180ms\) var\(--dsh-rs-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\), opacity var\(--dsh-rs-fold-duration, 180ms\) var\(--dsh-rs-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\);/,
+    /\[data-ui-mod-workspace-group-rail\] \{\s*position: absolute;\s*left: 2px;\s*width: 2\.5px;\s*border-radius: 999px;[\s\S]{0,400}transition: top var\(--dsh-ui-mod-fold-duration, 180ms\) var\(--dsh-ui-mod-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\), height var\(--dsh-ui-mod-fold-duration, 180ms\) var\(--dsh-ui-mod-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\), opacity var\(--dsh-ui-mod-fold-duration, 180ms\) var\(--dsh-ui-mod-fold-ease, cubic-bezier\(0\.2, 0, 0, 1\)\);/,
   );
-  assert.ok(!css.includes("[data-rs-wsg-color]::before"), "the spliced per-section rail is gone");
+  assert.ok(!css.includes("[data-ui-mod-workspace-group-color]::before"), "the spliced per-section rail is gone");
   // Groups are separated by whitespace only — no hairline under a group.
-  assert.match(css, /\[data-rs-wsg-end="true"\] \{\s*margin-bottom: 6px;\s*\}/);
-  assert.ok(!/\[data-rs-wsg-end="true"\][\s\S]{0,160}border-bottom/.test(css), "the group end keeps no border");
+  assert.match(css, /\[data-ui-mod-workspace-group-end="true"\] \{\s*margin-bottom: 6px;\s*\}/);
+  assert.ok(!/\[data-ui-mod-workspace-group-end="true"\][\s\S]{0,160}border-bottom/.test(css), "the group end keeps no border");
   // The header keeps the official row radius instead of a drawn box.
-  assert.match(css, /\[data-rs-wsg-header\] \{[\s\S]{0,400}border-radius: 6px;/);
-  assert.ok(!/\[data-rs-wsg-header\] \{[\s\S]{0,400}border: /.test(css), "the folded header draws no box");
-  assert.ok(!css.includes("rs-wsg-assign"), "the workspace row no longer gets an injected button");
-  assert.ok(!css.includes("rs-wsg-popover"), "the old popover stylesheet is gone");
+  assert.match(css, /\[data-ui-mod-workspace-group-header\] \{[\s\S]{0,400}border-radius: 6px;/);
+  assert.ok(!/\[data-ui-mod-workspace-group-header\] \{[\s\S]{0,400}border: /.test(css), "the folded header draws no box");
+  assert.ok(!css.includes("ui-mod-workspace-group-assign"), "the workspace row no longer gets an injected button");
+  assert.ok(!css.includes("ui-mod-workspace-group-popover"), "the old popover stylesheet is gone");
 });
 
 test("input surfaces sit one step above the page base", () => {
@@ -252,13 +264,13 @@ test("choosing settings writes through and republishes tokens", async () => {
   face.choose("accent", "plum");
   await tick();
   assert.deepEqual(runtime.writes.at(-1), ["accent", "plum"]);
-  assert.equal(lastTokens(runtime)["--dsh-rs-accent"].light, "#6E4FA8");
+  assert.equal(lastTokens(runtime)["--dsh-ui-mod-accent"].light, "#6E4FA8");
   face.choose("reasoningScroll", "tall");
   await tick();
-  assert.equal(runtime.attributes.get("data-rs-reasoning-scroll"), "tall");
+  assert.equal(runtime.attributes.get("data-ui-mod-reasoning-scroll"), "tall");
   face.choose("composerHeight", "compact");
   await tick();
-  assert.equal(runtime.attributes.get("data-rs-composer-height"), "compact");
+  assert.equal(runtime.attributes.get("data-ui-mod-composer-height"), "compact");
   face.choose("subagentModel", false);
   await tick();
   assert.equal(runtime.settings.subagentModel, false);
@@ -328,7 +340,7 @@ test("reset writes only differing fields and returns to defaults", async () => {
   await tick();
   assert.deepEqual(runtime.writes.map(([field]) => field).sort(), ["accent", "ink"]);
   for (const [field, value] of runtime.writes) assert.equal(value, DEFAULTS[field]);
-  assert.equal(lastTokens(runtime)["--dsh-rs-accent"].light, "#4176E6");
+  assert.equal(lastTokens(runtime)["--dsh-ui-mod-accent"].light, "#4176E6");
   assert.equal(state.atDefaults, true);
 });
 
@@ -339,20 +351,20 @@ test("refused and failed writes revert to the accepted state", async () => {
     page.face.choose("accent", "amber");
     await tick();
     await tick();
-    assert.equal(lastTokens(runtime)["--dsh-rs-accent"].light, "#4176E6");
+    assert.equal(lastTokens(runtime)["--dsh-ui-mod-accent"].light, "#4176E6");
     assert.match(renderSlot(runtime, "settings.section").html, /role="alert"/);
   }
 });
 
 test("teardown removes stylesheet, scroll attributes and listeners", () => {
   const runtime = boot();
-  assert.equal(runtime.attributes.get("data-rs-composer-height"), "default");
-  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
+  assert.equal(runtime.attributes.get("data-ui-mod-composer-height"), "default");
+  assert.equal(runtime.attributes.get("data-ui-mod-hide-new-session"), "on");
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.styles.length, 0);
-  assert.ok(!runtime.attributes.has("data-rs-reasoning-scroll"));
-  assert.ok(!runtime.attributes.has("data-rs-composer-height"));
-  assert.ok(!runtime.attributes.has("data-rs-hide-new-session"));
+  assert.ok(!runtime.attributes.has("data-ui-mod-reasoning-scroll"));
+  assert.ok(!runtime.attributes.has("data-ui-mod-composer-height"));
+  assert.ok(!runtime.attributes.has("data-ui-mod-hide-new-session"));
   assert.equal(runtime.slots["settings.launcher"], undefined);
   assert.equal(runtime.slots["sidebar.session.action"], undefined);
   assert.equal(runtime.slots["conversation.input.model.label"], undefined);
@@ -468,8 +480,8 @@ test("icon.svg is well-formed XML", () => {
 // ── CSS ─────────────────────────────────────────────────────────────────────
 test("surface CSS keeps the strong reading defaults without switches", () => {
   const css = boot().styles[0].textContent;
-  assert.match(css, /--dsh-rs-heading-ink/);
-  assert.match(css, /--dsh-rs-strong-ink/);
+  assert.match(css, /--dsh-ui-mod-heading-ink/);
+  assert.match(css, /--dsh-ui-mod-strong-ink/);
   assert.match(css, /font-weight: 700/);
   assert.match(css, /scroll-margin-top: 20px/);
   assert.match(css, /nth-child\(even\)/);
@@ -478,24 +490,24 @@ test("surface CSS keeps the strong reading defaults without switches", () => {
   const codeCardRule = css.match(/\.md-code-block \{([^}]*)\}/);
   assert.equal(codeCardRule, null, "the code card must fall through to the shipped rule");
   assert.ok(!/\.md-code-block[^-]/.test(css), "no chat code-card selector may survive in the sheet");
-  assert.ok(!css.includes("--dsh-rs-rule"), "the retired edge token must not come back");
-  assert.match(css, /--dsh-rs-accent-wash/);
-  assert.match(css, /\.rs-group \{[\s\S]{0,200}flex-wrap: wrap/);
-  assert.match(css, /\.rs-groupText \{[\s\S]{0,200}flex: 1 1 200px/);
-  assert.match(css, /\.rs-dot \{[\s\S]{0,200}box-shadow: 0 0 0 1px var\(--dsw-alias-border-l4\)/);
-  assert.ok(!css.includes("data-rs-chrome"));
-  assert.ok(!css.includes("data-rs-shell"));
-  assert.ok(!css.includes("data-rs-tint"));
+  assert.ok(!css.includes("--dsh-ui-mod-rule"), "the retired edge token must not come back");
+  assert.match(css, /--dsh-ui-mod-accent-wash/);
+  assert.match(css, /\.ui-mod-group \{[\s\S]{0,200}flex-wrap: wrap/);
+  assert.match(css, /\.ui-mod-groupText \{[\s\S]{0,200}flex: 1 1 200px/);
+  assert.match(css, /\.ui-mod-dot \{[\s\S]{0,200}box-shadow: 0 0 0 1px var\(--dsw-alias-border-l4\)/);
+  assert.ok(!css.includes("data-ui-mod-chrome"));
+  assert.ok(!css.includes("data-ui-mod-shell"));
+  assert.ok(!css.includes("data-ui-mod-tint"));
 });
 
 test("surface CSS caps reasoning at 240/360/520 and off emits nothing", () => {
   const css = boot().styles[0].textContent;
-  assert.match(css, /html\[data-rs-reasoning-scroll="compact"\][\s\S]{0,180}max-height: 240px/);
-  assert.match(css, /html\[data-rs-reasoning-scroll="medium"\][\s\S]{0,180}max-height: 360px/);
-  assert.match(css, /html\[data-rs-reasoning-scroll="tall"\][\s\S]{0,180}max-height: 520px/);
+  assert.match(css, /html\[data-ui-mod-reasoning-scroll="compact"\][\s\S]{0,180}max-height: 240px/);
+  assert.match(css, /html\[data-ui-mod-reasoning-scroll="medium"\][\s\S]{0,180}max-height: 360px/);
+  assert.match(css, /html\[data-ui-mod-reasoning-scroll="tall"\][\s\S]{0,180}max-height: 520px/);
   assert.ok(css.includes("overscroll-behavior-y: auto"), "inner scroll must chain to the outer step group");
   assert.ok(!css.includes("overscroll-behavior: contain"), "contain would lock the scroll chain");
-  assert.ok(!css.includes('data-rs-reasoning-scroll="off"'));
+  assert.ok(!css.includes('data-ui-mod-reasoning-scroll="off"'));
 });
 
 test("composer height overrides the official seat only for non-default levels", () => {
@@ -508,12 +520,12 @@ test("composer height overrides the official seat only for non-default levels", 
     assert.match(
       css,
       new RegExp(
-        `html\\[data-rs-composer-height="${level}"\\] \\[data-composer-seat\\] \\{\\s*--dsh-composer-text-max-height: ${height}px;`,
+        `html\\[data-ui-mod-composer-height="${level}"\\] \\[data-composer-seat\\] \\{\\s*--dsh-composer-text-max-height: ${height}px;`,
       ),
       `missing ${level} composer rule`,
     );
   }
-  assert.ok(!css.includes('data-rs-composer-height="default"'), "default must keep the official 336px");
+  assert.ok(!css.includes('data-ui-mod-composer-height="default"'), "default must keep the official 336px");
 });
 
 test("scrollbars use the official custom-property protocol, never native overrides", () => {
@@ -522,17 +534,17 @@ test("scrollbars use the official custom-property protocol, never native overrid
   assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
   assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
 
-  const inner = css.slice(css.indexOf("html:is([data-rs-reasoning-scroll"));
+  const inner = css.slice(css.indexOf("html:is([data-ui-mod-reasoning-scroll"));
   assert.match(inner, /--dsh-scrollbar-width: 4px/);
   assert.match(inner, /--dsh-scrollbar-thumb-border: 0px/);
   assert.match(inner, /--dsh-scrollbar-track-margin: 4px/);
   assert.match(
     inner,
-    /--dsh-scrollbar-thumb: color-mix\(in srgb, var\(--dsh-rs-accent\) 28%, var\(--dsw-alias-scrollbar-bg-l2\)\)/,
+    /--dsh-scrollbar-thumb: color-mix\(in srgb, var\(--dsh-ui-mod-accent\) 28%, var\(--dsw-alias-scrollbar-bg-l2\)\)/,
   );
   assert.match(
     inner,
-    /--dsh-scrollbar-thumb-hover: color-mix\(in srgb, var\(--dsh-rs-accent\) 55%, var\(--dsw-alias-scrollbar-hover-l2\)\)/,
+    /--dsh-scrollbar-thumb-hover: color-mix\(in srgb, var\(--dsh-ui-mod-accent\) 55%, var\(--dsw-alias-scrollbar-hover-l2\)\)/,
   );
   assert.match(inner, /padding-right: 8px/);
 
@@ -547,20 +559,20 @@ test("scrollbars use the official custom-property protocol, never native overrid
 
 test("component CSS includes namespaced surface dots, input badge and hover row", () => {
   const css = boot().styles[0].textContent;
-  for (const name of ["mist", "paper", "sage"]) assert.ok(css.includes(`.rs-dot-light-${name}`));
-  for (const name of ["soft", "midnight", "dusk"]) assert.ok(css.includes(`.rs-dot-dark-${name}`));
-  for (const [name] of Object.entries(ACCENT_SWATCHES)) assert.ok(css.includes(`.rs-dot-${name}`));
-  assert.match(css, /\.rs-subagentBadge \{[\s\S]{0,500}height: 28px/);
-  assert.match(css, /\.rs-hoverModel \{[\s\S]{0,200}--dsw-alias-hovercard-label-secondary/);
-  assert.match(css, /\.rs-model-label \{[\s\S]{0,200}display: inline-flex/);
-  assert.match(css, /\.rs-model-provider \{[\s\S]{0,200}--dsw-alias-label-tertiary/);
-  assert.match(css, /\.rs-model-sep \{[\s\S]{0,200}opacity: 0\.55/);
-  assert.match(css, /\.rs-model-name \{[\s\S]{0,200}text-overflow: ellipsis/);
-  assert.match(css, /\.rs-model-badge \{[\s\S]{0,300}border-radius: 999px/);
-  assert.match(css, /\.rs-model-menu \{[\s\S]{0,300}flex-direction: column/);
-  assert.match(css, /\.rs-model-menu-name \{[\s\S]{0,200}font-size: 12\.5px/);
-  assert.match(css, /\.rs-model-menu-provider \{[\s\S]{0,200}font-size: 11px/);
-  assert.match(css, /button:has\(\[data-rs-model-placement="menu"\]\) \{[\s\S]{0,200}min-height: 44px/);
+  for (const name of ["mist", "paper", "sage"]) assert.ok(css.includes(`.ui-mod-dot-light-${name}`));
+  for (const name of ["soft", "midnight", "dusk"]) assert.ok(css.includes(`.ui-mod-dot-dark-${name}`));
+  for (const [name] of Object.entries(ACCENT_SWATCHES)) assert.ok(css.includes(`.ui-mod-dot-${name}`));
+  assert.match(css, /\.ui-mod-subagentBadge \{[\s\S]{0,500}height: 28px/);
+  assert.match(css, /\.ui-mod-hoverModel \{[\s\S]{0,200}--dsw-alias-hovercard-label-secondary/);
+  assert.match(css, /\.ui-mod-model-label \{[\s\S]{0,200}display: inline-flex/);
+  assert.match(css, /\.ui-mod-model-provider \{[\s\S]{0,200}--dsw-alias-label-tertiary/);
+  assert.match(css, /\.ui-mod-model-sep \{[\s\S]{0,200}opacity: 0\.55/);
+  assert.match(css, /\.ui-mod-model-name \{[\s\S]{0,200}text-overflow: ellipsis/);
+  assert.match(css, /\.ui-mod-model-badge \{[\s\S]{0,300}border-radius: 999px/);
+  assert.match(css, /\.ui-mod-model-menu \{[\s\S]{0,300}flex-direction: column/);
+  assert.match(css, /\.ui-mod-model-menu-name \{[\s\S]{0,200}font-size: 12\.5px/);
+  assert.match(css, /\.ui-mod-model-menu-provider \{[\s\S]{0,200}font-size: 11px/);
+  assert.match(css, /button:has\(\[data-ui-mod-model-placement="menu"\]\) \{[\s\S]{0,200}min-height: 44px/);
   assert.ok(css.includes(":focus-visible"));
   assert.ok(css.includes("@media (max-width: 560px)"));
 });
@@ -642,7 +654,7 @@ test("badge renders provider/model and effort in the official input position", (
   const { html } = renderBadge(boot(), SUBAGENT_SESSION, { next: SUBAGENT_ROUTE });
   assert.ok(html.includes("openai/gpt-6.1-sol"));
   assert.ok(html.includes(">high<"));
-  assert.match(html, /class="rs-subagentBadge"/);
+  assert.match(html, /class="ui-mod-subagentBadge"/);
   assert.ok(html.includes('title="openai/gpt-6.1-sol · high"'));
   assert.ok(!html.includes("<button"));
 });
@@ -763,29 +775,29 @@ test("multi-session bridges isolate routes so unmounting session B keeps session
 
   const unmountA = mountBridge("sess-a", sessionsA);
   const unmountB = mountBridge("sess-b", sessionsB);
-  assert.match(dom.card.querySelector("[data-rs-hover-model]").textContent, /deepseek-v4\.1-flash/);
+  assert.match(dom.card.querySelector("[data-ui-mod-hover-model]").textContent, /deepseek-v4\.1-flash/);
 
   unmountB();
   assert.ok(
-    dom.card.querySelector("[data-rs-hover-model]"),
+    dom.card.querySelector("[data-ui-mod-hover-model]"),
     "unmounting session B must not clear session A routes",
   );
-  assert.match(dom.card.querySelector("[data-rs-hover-model]").textContent, /deepseek-v4\.1-flash/);
+  assert.match(dom.card.querySelector("[data-ui-mod-hover-model]").textContent, /deepseek-v4\.1-flash/);
 
   unmountA();
-  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
+  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
 });
 
 test("hover models inject, disambiguate, respect native text and clean up", async () => {
   const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
   const dispose = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
-  assert.equal(dom.card.querySelector("[data-rs-hover-model]").textContent, "模型：opencode-go/deepseek-v4.1-flash · high");
+  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]").textContent, "模型：opencode-go/deepseek-v4.1-flash · high");
   dispose();
-  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
+  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
 
   const sibling = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-b" });
   const disposeSibling = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
-  assert.match(sibling.card.querySelector("[data-rs-hover-model]").textContent, /anthropic\/opus-5\.5/);
+  assert.match(sibling.card.querySelector("[data-ui-mod-hover-model]").textContent, /anthropic\/opus-5\.5/);
   disposeSibling();
 
   const native = installHoverCardDom({
@@ -794,7 +806,7 @@ test("hover models inject, disambiguate, respect native text and clean up", asyn
     status: "运行中 · opencode-go/deepseek-v4.1-flash",
   });
   const disposeNative = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
-  assert.equal(native.card.querySelector("[data-rs-hover-model]"), null);
+  assert.equal(native.card.querySelector("[data-ui-mod-hover-model]"), null);
   disposeNative();
 });
 
@@ -806,13 +818,13 @@ test("hover models update rendered prefix when dynamic label getter changes", ()
     label: () => currentLabel,
   });
   assert.equal(
-    dom.card.querySelector("[data-rs-hover-model]").textContent,
+    dom.card.querySelector("[data-ui-mod-hover-model]").textContent,
     "模型：opencode-go/deepseek-v4.1-flash · high",
   );
   currentLabel = "Model: ";
   dispose.refresh();
   assert.equal(
-    dom.card.querySelector("[data-rs-hover-model]").textContent,
+    dom.card.querySelector("[data-ui-mod-hover-model]").textContent,
     "Model: opencode-go/deepseek-v4.1-flash · high",
   );
   dispose();
@@ -856,20 +868,20 @@ test("hover row follows the toggle and teardown", async () => {
   const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
   client.apply(runtime.ctx);
   renderBridge(runtime);
-  assert.ok(dom.card.querySelector("[data-rs-hover-model]"));
+  assert.ok(dom.card.querySelector("[data-ui-mod-hover-model]"));
 
   const settingsPage = renderSlot(runtime, "settings.section");
   settingsPage.face.choose("subagentModel", false);
   await tick();
-  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
+  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
 
   settingsPage.face.choose("subagentModel", true);
   await tick();
   renderBridge(runtime);
-  assert.ok(dom.card.querySelector("[data-rs-hover-model]"));
+  assert.ok(dom.card.querySelector("[data-ui-mod-hover-model]"));
 
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.equal(dom.card.querySelector("[data-rs-hover-model]"), null);
+  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
 });
 
 // ── WCAG ────────────────────────────────────────────────────────────────────
@@ -926,21 +938,21 @@ test("contrast: 288 combinations clear body, bubble and plate floors", () => {
       ["dark", combo.dark],
     ]) {
       const background = pageBase(tokens, preset, scheme);
-      for (const name of [...INK_TOKENS, "--dsw-alias-link", "--dsh-rs-quote-ink"]) {
+      for (const name of [...INK_TOKENS, "--dsw-alias-link", "--dsh-ui-mod-quote-ink"]) {
         const ink = concrete(tokens, name, scheme);
         const ratio = contrastRatio(ink, background);
         assert.ok(ratio >= 4.5, `${name} on page (${JSON.stringify(combo)}/${scheme}) is ${ratio.toFixed(2)}`);
       }
-      for (const plate of ["--dsw-specific-bubble", "--dsw-specific-bubble-highlight", "--dsh-rs-accent-wash"]) {
+      for (const plate of ["--dsw-specific-bubble", "--dsw-specific-bubble-highlight", "--dsh-ui-mod-accent-wash"]) {
         const bg = concrete(tokens, plate, scheme);
         const primary = concrete(tokens, "--dsw-alias-label-primary", scheme);
         const ratio = contrastRatio(primary, bg);
         assert.ok(ratio >= 4.5, `primary on ${plate} (${JSON.stringify(combo)}/${scheme}) is ${ratio.toFixed(2)}`);
       }
-      const inlineInk = concrete(tokens, "--dsh-rs-inline-ink", scheme);
+      const inlineInk = concrete(tokens, "--dsh-ui-mod-inline-ink", scheme);
       const inlinePlate = concrete(tokens, "--dsw-alias-markdown-inline-code", scheme);
       assert.ok(contrastRatio(inlineInk, inlinePlate) >= 4.5, `inline code (${JSON.stringify(combo)})`);
-      const bannerInk = concrete(tokens, "--dsh-rs-banner-ink", scheme);
+      const bannerInk = concrete(tokens, "--dsh-ui-mod-banner-ink", scheme);
       const bannerPlate = concrete(tokens, "--dsw-alias-markdown-code-block-banner", scheme);
       assert.ok(contrastRatio(bannerInk, bannerPlate) >= 4.5, `banner (${JSON.stringify(combo)})`);
     }
@@ -973,8 +985,8 @@ test("contrast: the accent clears 3:1 and dividers stay subordinate", () => {
         ["dark", combo.dark],
       ]) {
         const background = pageBase(tokens, preset, scheme);
-        const accentRatio = contrastRatio(concrete(tokens, "--dsh-rs-accent", scheme), background);
-        const dividerRatio = contrastRatio(concrete(tokens, "--dsh-rs-divider", scheme), background);
+        const accentRatio = contrastRatio(concrete(tokens, "--dsh-ui-mod-accent", scheme), background);
+        const dividerRatio = contrastRatio(concrete(tokens, "--dsh-ui-mod-divider", scheme), background);
         assert.ok(accentRatio >= 3, `accent (${accent}/${preset}/${scheme}) is ${accentRatio.toFixed(2)}`);
         assert.ok(dividerRatio >= 1.5 && dividerRatio < accentRatio);
       }
@@ -1010,7 +1022,7 @@ test("sidebar tab: registers settings tab and guide, cleans up on teardown witho
 
   assert.deepEqual([...runtime.sidebarTabs.keys()], ["dsh-ui-mod:settings"]);
   const settingsTab = runtime.sidebarTabs.get("dsh-ui-mod:settings");
-  assert.equal(settingsTab.kind, "reading-surface-settings");
+  assert.equal(settingsTab.kind, "ui-mod-settings");
   assert.equal(settingsTab.priority, "extension");
   assert.equal(settingsTab.guide[0].order, 80);
 
@@ -1056,15 +1068,15 @@ test("sidebar settings tab: orders sections, switches active section and forward
   }));
 
   const html1 = mounted.html;
-  const idxGeneral = html1.indexOf('data-rs-section-id="general"');
-  const idxModels = html1.indexOf('data-rs-section-id="models"');
-  const idxReading = html1.indexOf('data-rs-section-id="dsh-ui-mod"');
+  const idxGeneral = html1.indexOf('data-ui-mod-section-id="general"');
+  const idxModels = html1.indexOf('data-ui-mod-section-id="models"');
+  const idxReading = html1.indexOf('data-ui-mod-section-id="dsh-ui-mod"');
   assert.ok(idxGeneral >= 0 && idxModels > idxGeneral && idxReading > idxModels, "sections must sort ascending by order");
   assert.equal(factoryCalls.at(-1).name, "settings.section.view");
   assert.equal(factoryCalls.at(-1).props.id, "general");
 
   // Switch to the models section.
-  const modelsBtn = findElement(mounted.tree, (node) => node.props?.["data-rs-section-id"] === "models");
+  const modelsBtn = findElement(mounted.tree, (node) => node.props?.["data-ui-mod-section-id"] === "models");
   assert.ok(modelsBtn);
   modelsBtn.props.onClick();
   assert.equal(factoryCalls.at(-1).props.id, "models");
@@ -1090,7 +1102,7 @@ test("sidebarDirectSettings dynamically registers/unregisters settings.launcher 
     },
     t: translate,
   });
-  assert.match(wideRender.html, /class="rs-direct-settings"/);
+  assert.match(wideRender.html, /class="ui-mod-direct-settings"/);
   assert.ok(wideRender.html.includes("设置"));
   const btn = findElement(wideRender.tree, (node) => node.type === "button");
   assert.ok(btn);
@@ -1104,7 +1116,7 @@ test("sidebarDirectSettings dynamically registers/unregisters settings.launcher 
     t: translate,
   });
   assert.ok(collapsedRender.html.includes("data-collapsed"));
-  assert.ok(!collapsedRender.html.includes("rs-direct-settings-label"));
+  assert.ok(!collapsedRender.html.includes("ui-mod-direct-settings-label"));
 
   const { face } = renderSlot(runtime, "settings.section");
   face.choose("sidebarDirectSettings", false);
@@ -1117,16 +1129,16 @@ test("sidebarDirectSettings dynamically registers/unregisters settings.launcher 
   assert.ok(runtime.slots["settings.launcher"]);
 });
 
-test("hideSidebarNewSession toggles sidebar.session.action HOC and data-rs-hide-new-session attribute", async () => {
+test("hideSidebarNewSession toggles sidebar.session.action HOC and data-ui-mod-hide-new-session attribute", async () => {
   const runtime = boot();
-  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
+  assert.equal(runtime.attributes.get("data-ui-mod-hide-new-session"), "on");
   assert.ok(runtime.slots["sidebar.session.action"]);
   const css = runtime.styles[0].textContent;
   assert.match(
     css,
-    /html\[data-rs-hide-new-session="on"\] \[data-slot="sidebar"\] div:has\(> \[data-slot="sidebar\.session\.action"\]\)/,
+    /html\[data-ui-mod-hide-new-session="on"\] \[data-slot="sidebar"\] div:has\(> \[data-slot="sidebar\.session\.action"\]\)/,
   );
-  assert.match(css, /\[data-rs-hidden-panel="true"\]\s*\{\s*display: none !important;/);
+  assert.match(css, /\[data-ui-mod-hidden-panel="true"\]\s*\{\s*display: none !important;/);
 
   const rendered = renderSlot(runtime, "sidebar.session.action", { wide: true });
   assert.equal(rendered.html, "");
@@ -1134,12 +1146,12 @@ test("hideSidebarNewSession toggles sidebar.session.action HOC and data-rs-hide-
   const { face } = renderSlot(runtime, "settings.section");
   face.choose("hideSidebarNewSession", false);
   await tick();
-  assert.equal(runtime.attributes.has("data-rs-hide-new-session"), false);
+  assert.equal(runtime.attributes.has("data-ui-mod-hide-new-session"), false);
   assert.equal(runtime.slots["sidebar.session.action"], undefined);
 
   face.choose("hideSidebarNewSession", true);
   await tick();
-  assert.equal(runtime.attributes.get("data-rs-hide-new-session"), "on");
+  assert.equal(runtime.attributes.get("data-ui-mod-hide-new-session"), "on");
   assert.ok(runtime.slots["sidebar.session.action"]);
 });
 
@@ -1165,9 +1177,9 @@ test("hiddenSidebarPanels normalizes, toggles, discovers panels and persists cho
   );
   const { html, tree, face } = renderSlot(runtime, "settings.section", { t: translate });
   // Ordered by `order` ascending (plugins=10 before schedules=20) with `more` at the end.
-  const pluginsIdx = html.indexOf('data-rs-panel-id="plugins"');
-  const schedulesIdx = html.indexOf('data-rs-panel-id="schedules"');
-  const moreIdx = html.indexOf('data-rs-panel-id="more"');
+  const pluginsIdx = html.indexOf('data-ui-mod-panel-id="plugins"');
+  const schedulesIdx = html.indexOf('data-ui-mod-panel-id="schedules"');
+  const moreIdx = html.indexOf('data-ui-mod-panel-id="more"');
   assert.ok(pluginsIdx >= 0 && schedulesIdx > pluginsIdx && moreIdx > schedulesIdx);
 
   const expandTree = (node) => {
@@ -1179,7 +1191,7 @@ test("hiddenSidebarPanels normalizes, toggles, discovers panels and persists cho
     }
     return { ...node, children: (node.children ?? []).map(expandTree) };
   };
-  const schedulesChip = findElement(expandTree(tree), (node) => node.props?.["data-rs-panel-id"] === "schedules");
+  const schedulesChip = findElement(expandTree(tree), (node) => node.props?.["data-ui-mod-panel-id"] === "schedules");
   assert.ok(schedulesChip);
   schedulesChip.props.onClick();
   await tick();
@@ -1193,7 +1205,7 @@ test("hiddenSidebarPanels normalizes, toggles, discovers panels and persists cho
   // Empty panellist still shows the synthetic "more" chip.
   const emptyRuntime = boot({}, { sidebarPanels: [] });
   const emptySection = renderSlot(emptyRuntime, "settings.section", { t: translate });
-  assert.ok(emptySection.html.includes('data-rs-panel-id="more"'));
+  assert.ok(emptySection.html.includes('data-ui-mod-panel-id="more"'));
 });
 
 test("installSidebarPanelHider marks hidden items and nav, reacts to mutations, and cleans up", async () => {
@@ -1205,34 +1217,34 @@ test("installSidebarPanelHider marks hidden items and nav, reacts to mutations, 
   let spec = { hideMore: false, hiddenLabels: new Set(["Automation tasks"]) };
   const dispose = installSidebarPanelHider({ getHiddenSpecs: () => spec });
 
-  assert.equal(plugins.wrapper.getAttribute("data-rs-hidden-panel"), null);
-  assert.equal(schedules.wrapper.getAttribute("data-rs-hidden-panel"), "true");
-  assert.equal(more.wrapper.getAttribute("data-rs-hidden-panel"), null);
-  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(plugins.wrapper.getAttribute("data-ui-mod-hidden-panel"), null);
+  assert.equal(schedules.wrapper.getAttribute("data-ui-mod-hidden-panel"), "true");
+  assert.equal(more.wrapper.getAttribute("data-ui-mod-hidden-panel"), null);
+  assert.equal(dom.nav.getAttribute("data-ui-mod-hidden-panel"), null);
 
   // Hiding all items also hides <nav>.
   spec = { hideMore: true, hiddenLabels: new Set(["Plugins", "Automation tasks"]) };
   dispose.refresh();
-  assert.equal(plugins.wrapper.getAttribute("data-rs-hidden-panel"), "true");
-  assert.equal(schedules.wrapper.getAttribute("data-rs-hidden-panel"), "true");
-  assert.equal(more.wrapper.getAttribute("data-rs-hidden-panel"), "true");
-  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), "true");
+  assert.equal(plugins.wrapper.getAttribute("data-ui-mod-hidden-panel"), "true");
+  assert.equal(schedules.wrapper.getAttribute("data-ui-mod-hidden-panel"), "true");
+  assert.equal(more.wrapper.getAttribute("data-ui-mod-hidden-panel"), "true");
+  assert.equal(dom.nav.getAttribute("data-ui-mod-hidden-panel"), "true");
 
   // Newly added item via MutationObserver gets marked after microtask flush.
   const review = dom.addPanelItem({ label: "Code review" });
   spec = { hideMore: true, hiddenLabels: new Set(["Plugins", "Automation tasks", "Code review"]) };
   dom.notify([{ target: dom.nav, addedNodes: [review.wrapper], removedNodes: [] }]);
   await tick();
-  assert.equal(review.wrapper.getAttribute("data-rs-hidden-panel"), "true");
-  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), "true");
+  assert.equal(review.wrapper.getAttribute("data-ui-mod-hidden-panel"), "true");
+  assert.equal(dom.nav.getAttribute("data-ui-mod-hidden-panel"), "true");
 
   // Dispose strips all attributes and disconnects observer.
   dispose();
-  assert.equal(plugins.wrapper.getAttribute("data-rs-hidden-panel"), null);
-  assert.equal(schedules.wrapper.getAttribute("data-rs-hidden-panel"), null);
-  assert.equal(more.wrapper.getAttribute("data-rs-hidden-panel"), null);
-  assert.equal(review.wrapper.getAttribute("data-rs-hidden-panel"), null);
-  assert.equal(dom.nav.getAttribute("data-rs-hidden-panel"), null);
+  assert.equal(plugins.wrapper.getAttribute("data-ui-mod-hidden-panel"), null);
+  assert.equal(schedules.wrapper.getAttribute("data-ui-mod-hidden-panel"), null);
+  assert.equal(more.wrapper.getAttribute("data-ui-mod-hidden-panel"), null);
+  assert.equal(review.wrapper.getAttribute("data-ui-mod-hidden-panel"), null);
+  assert.equal(dom.nav.getAttribute("data-ui-mod-hidden-panel"), null);
   assert.equal(dom.observers[0].disconnected, true);
 });
 
@@ -1922,13 +1934,13 @@ test("stepAutoAccordion auto-supports future unknown tools in [data-chat-flow-ki
   }
 });
 
-test("stepAutoAccordion ignores non-step flow kinds (rs-system-prompt, turn-tail) even with aria-expanded and shimmer", async () => {
+test("stepAutoAccordion ignores non-step flow kinds (ui-mod-system-prompt, turn-tail) even with aria-expanded and shimmer", async () => {
   const dom = installStepAccordionDom();
   const group = dom.addGroup({ turn: "15", expanded: false, shimmer: true });
   const think = dom.addStep({ parent: group.contentEl, variant: "think", state: "running", expanded: false });
 
   const sysPromptNode = dom.createElement("div");
-  sysPromptNode.setAttribute("data-chat-flow-kind", "rs-system-prompt");
+  sysPromptNode.setAttribute("data-chat-flow-kind", "ui-mod-system-prompt");
   sysPromptNode.setAttribute("data-chat-turn", "15");
   const sysBtn = dom.createElement("button");
   sysBtn.setAttribute("aria-expanded", "false");
@@ -1981,17 +1993,17 @@ test("stepAutoAccordion ignores non-step flow kinds (rs-system-prompt, turn-tail
 test("showSystemPrompt: boots cleanly without uiConversation (regression guard)", () => {
   const runtime = boot();
   assert.equal(runtime.uiConversationDefs.size, 0);
-  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), false);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:ui-mod-system-prompt"), false);
 });
 
 test("showSystemPrompt: registers definitions and slot without root store, hot-toggles and cleans up", async () => {
   const runtime = boot({}, { uiConversation: true });
   assert.deepEqual([...runtime.uiConversationDefs.keys()].sort(), [
-    "rs-system-prompt-msg",
-    "rs-system-prompt-req",
+    "ui-mod-system-prompt-msg",
+    "ui-mod-system-prompt-req",
   ]);
-  const slotEntry = runtime.keyedSlots.get("conversation.chat.node:rs-system-prompt");
-  assert.ok(slotEntry, "conversation.chat.node:rs-system-prompt must be registered");
+  const slotEntry = runtime.keyedSlots.get("conversation.chat.node:ui-mod-system-prompt");
+  assert.ok(slotEntry, "conversation.chat.node:ui-mod-system-prompt must be registered");
   assert.equal(slotEntry.options.store, undefined, "session-scope slot must never share root store");
   assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
 
@@ -2001,28 +2013,28 @@ test("showSystemPrompt: registers definitions and slot without root store, hot-t
   await tick();
   assert.equal(runtime.settings.showSystemPrompt, false);
   assert.equal(runtime.uiConversationDefs.size, 0);
-  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), false);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:ui-mod-system-prompt"), false);
 
   // Turning it back on restores everything.
   face.choose("showSystemPrompt", true);
   await tick();
   assert.equal(runtime.settings.showSystemPrompt, true);
   assert.deepEqual([...runtime.uiConversationDefs.keys()].sort(), [
-    "rs-system-prompt-msg",
-    "rs-system-prompt-req",
+    "ui-mod-system-prompt-msg",
+    "ui-mod-system-prompt-req",
   ]);
-  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), true);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:ui-mod-system-prompt"), true);
 
   // Teardown disposes definitions and slot.
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.uiConversationDefs.size, 0);
-  assert.equal(runtime.keyedSlots.has("conversation.chat.node:rs-system-prompt"), false);
+  assert.equal(runtime.keyedSlots.has("conversation.chat.node:ui-mod-system-prompt"), false);
 });
 
 test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, deduplicates and skips updates", () => {
   const runtime = boot({}, { uiConversation: true });
-  const msgDef = runtime.uiConversationDefs.get("rs-system-prompt-msg");
-  const reqDef = runtime.uiConversationDefs.get("rs-system-prompt-req");
+  const msgDef = runtime.uiConversationDefs.get("ui-mod-system-prompt-msg");
+  const reqDef = runtime.uiConversationDefs.get("ui-mod-system-prompt-req");
 
   const turnLoc = {
     kind: "step",
@@ -2064,7 +2076,7 @@ test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, d
     state: state1,
     current: new Map(),
   });
-  assert.equal(node1.kind, "rs-system-prompt");
+  assert.equal(node1.kind, "ui-mod-system-prompt");
   assert.equal(node1.groupTree, "turn");
   assert.equal(node1.visibility, "visible");
   assert.equal(node1.anchorSeq, 0.5);
@@ -2084,7 +2096,7 @@ test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, d
     reqMatch1,
     {
       previous: (kind) =>
-        kind === "rs-system-prompt-msg"
+        kind === "ui-mod-system-prompt-msg"
           ? { key: "k1", kind, id: "4", startSeq: 4, state: state1, matches: [startMatch1] }
           : undefined,
     },
@@ -2127,7 +2139,7 @@ test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, d
     updateMatch,
     {
       previous: (kind) =>
-        kind === "rs-system-prompt-msg"
+        kind === "ui-mod-system-prompt-msg"
           ? { key: "k1", kind, id: "4", startSeq: 4, state: state1, matches: [startMatch1] }
           : undefined,
     },
@@ -2157,7 +2169,7 @@ test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, d
     current: new Map([["chat", node1]]),
   });
   assert.equal(hiddenNode.visibility, "hidden");
-  assert.equal(hiddenNode.kind, "rs-system-prompt");
+  assert.equal(hiddenNode.kind, "ui-mod-system-prompt");
 
   // 4. Fallback via request/header when system/message was a non-append replacement.
   const replacedSysEvent = {
@@ -2199,7 +2211,7 @@ test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, d
     reqMatch1,
     {
       previous: (kind) =>
-        kind === "rs-system-prompt-msg"
+        kind === "ui-mod-system-prompt-msg"
           ? { key: "k0", kind, id: "0", startSeq: 0, state: replacedState, matches: [replacedMatch] }
           : undefined,
     },
@@ -2213,7 +2225,7 @@ test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, d
     state: fallbackReqState,
     current: new Map(),
   });
-  assert.equal(fallbackNode.kind, "rs-system-prompt");
+  assert.equal(fallbackNode.kind, "ui-mod-system-prompt");
   assert.equal(fallbackNode.groupTree, "turn");
   assert.equal(fallbackNode.visibility, "visible");
   assert.equal(fallbackNode.anchorSeq, 0.5);
@@ -2232,7 +2244,7 @@ test("showSystemPrompt: extracts initial system prompt, anchors before Turn 1, d
     reqMatch2,
     {
       previous: (kind) =>
-        kind === "rs-system-prompt-req"
+        kind === "ui-mod-system-prompt-req"
           ? { key: "r-fb", kind, id: "5", startSeq: 5, state: fallbackReqState, matches: [reqMatch1] }
           : undefined,
     },
@@ -2257,7 +2269,7 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
   const runtime = createRuntime({}, { uiConversation: true });
   hookedClient.apply(runtime.ctx);
 
-  const slotEntry = runtime.keyedSlots.get("conversation.chat.node:rs-system-prompt");
+  const slotEntry = runtime.keyedSlots.get("conversation.chat.node:ui-mod-system-prompt");
   assert.ok(slotEntry);
 
   const promptText = "Line 1: System rules\nLine 2: Keep output concise.";
@@ -2272,20 +2284,20 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
   assert.ok(!mounted.html.includes('data-open="true"'), "must start collapsed");
   const collapsedWrap = findElement(
     mounted.tree,
-    (el) => el.type === "div" && el.props?.className === "rs-sysprompt-collapse",
+    (el) => el.type === "div" && el.props?.className === "ui-mod-system-prompt-collapse",
   );
   assert.ok(collapsedWrap);
   assert.equal(collapsedWrap.props["aria-hidden"], "true");
   const collapsedCopy = findElement(
     mounted.tree,
-    (el) => el.type === "button" && el.props?.["data-rs-system-prompt-copy"] === "true",
+    (el) => el.type === "button" && el.props?.["data-ui-mod-system-prompt-copy"] === "true",
   );
   assert.ok(collapsedCopy);
   assert.equal(collapsedCopy.props.tabIndex, -1);
 
   const toggleBtn = findElement(
     mounted.tree,
-    (el) => el.type === "button" && el.props?.["data-rs-system-prompt-toggle"] === "true",
+    (el) => el.type === "button" && el.props?.["data-ui-mod-system-prompt-toggle"] === "true",
   );
   assert.ok(toggleBtn);
   assert.equal(toggleBtn.props["aria-expanded"], false);
@@ -2293,16 +2305,16 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
   // Click to expand.
   toggleBtn.props.onClick();
   assert.ok(mounted.html.includes('data-open="true"'));
-  assert.ok(mounted.html.includes('data-rs-system-prompt-body="true"'));
-  assert.ok(mounted.html.includes(`<pre class="rs-sysprompt-pre">${promptText}</pre>`));
+  assert.ok(mounted.html.includes('data-ui-mod-system-prompt-body="true"'));
+  assert.ok(mounted.html.includes(`<pre class="ui-mod-system-prompt-pre">${promptText}</pre>`));
   const expandedWrap = findElement(
     mounted.tree,
-    (el) => el.type === "div" && el.props?.className === "rs-sysprompt-collapse",
+    (el) => el.type === "div" && el.props?.className === "ui-mod-system-prompt-collapse",
   );
   assert.equal(expandedWrap.props["aria-hidden"], undefined);
   const expandedToggle = findElement(
     mounted.tree,
-    (el) => el.type === "button" && el.props?.["data-rs-system-prompt-toggle"] === "true",
+    (el) => el.type === "button" && el.props?.["data-ui-mod-system-prompt-toggle"] === "true",
   );
   assert.equal(expandedToggle.props["aria-expanded"], true);
 
@@ -2322,7 +2334,7 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
   try {
     const copyBtn = findElement(
       mounted.tree,
-      (el) => el.type === "button" && el.props?.["data-rs-system-prompt-copy"] === "true",
+      (el) => el.type === "button" && el.props?.["data-ui-mod-system-prompt-copy"] === "true",
     );
     assert.ok(copyBtn);
     copyBtn.props.onClick();
@@ -2339,13 +2351,13 @@ test("SystemPromptView defaults collapsed, expands full text, copies to clipboar
   const css = runtime.styles[0].textContent;
   assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
   assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
-  assert.match(css, /--dsh-rs-fold-duration: 180ms;/);
-  assert.match(css, /--dsh-rs-fold-ease: cubic-bezier\(0\.2, 0, 0, 1\);/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*--dsh-rs-fold-duration: 0ms;/);
-  assert.match(css, /\.rs-sysprompt-collapse \{[\s\S]{0,400}grid-template-rows: 0fr;/);
-  assert.match(css, /\.rs-sysprompt\[data-open="true"\] > \.rs-sysprompt-collapse \{[\s\S]{0,400}grid-template-rows: 1fr;/);
-  assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}max-height: 280px/);
-  assert.match(css, /\.rs-sysprompt-pre \{[\s\S]{0,600}--dsh-scrollbar-width: 4px/);
+  assert.match(css, /--dsh-ui-mod-fold-duration: 180ms;/);
+  assert.match(css, /--dsh-ui-mod-fold-ease: cubic-bezier\(0\.2, 0, 0, 1\);/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*--dsh-ui-mod-fold-duration: 0ms;/);
+  assert.match(css, /\.ui-mod-system-prompt-collapse \{[\s\S]{0,400}grid-template-rows: 0fr;/);
+  assert.match(css, /\.ui-mod-system-prompt\[data-open="true"\] > \.ui-mod-system-prompt-collapse \{[\s\S]{0,400}grid-template-rows: 1fr;/);
+  assert.match(css, /\.ui-mod-system-prompt-pre \{[\s\S]{0,600}max-height: 280px/);
+  assert.match(css, /\.ui-mod-system-prompt-pre \{[\s\S]{0,600}--dsh-scrollbar-width: 4px/);
 });
 
 // ── Main Composer Model Provider Label (showModelProvider) ──────────────────
@@ -2397,11 +2409,11 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
   });
   assert.equal(
     triggerRender.html,
-    '<span class="rs-model-label" data-rs-model-placement="trigger" data-rs-model-provider="openrouter" title="OpenRouter / DeepSeek-R1">' +
-      '<span class="rs-model-badge" data-tone="accent">New</span>' +
-      '<span class="rs-model-provider">OpenRouter</span>' +
-      '<span class="rs-model-sep" aria-hidden="true">/</span>' +
-      '<span class="rs-model-name">DeepSeek-R1</span>' +
+    '<span class="ui-mod-model-label" data-ui-mod-model-placement="trigger" data-ui-mod-model-provider="openrouter" title="OpenRouter / DeepSeek-R1">' +
+      '<span class="ui-mod-model-badge" data-tone="accent">New</span>' +
+      '<span class="ui-mod-model-provider">OpenRouter</span>' +
+      '<span class="ui-mod-model-sep" aria-hidden="true">/</span>' +
+      '<span class="ui-mod-model-name">DeepSeek-R1</span>' +
       "</span>",
   );
 
@@ -2414,15 +2426,15 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
   });
   assert.equal(
     menuRender.html,
-    '<span class="rs-model-menu" data-rs-model-placement="menu" data-rs-model-provider="siliconflow" title="siliconflow / deepseek-ai/DeepSeek-V3">' +
-      '<span class="rs-model-menu-name">' +
-      '<span class="rs-model-name">deepseek-ai/DeepSeek-V3</span>' +
-      '<span class="rs-model-badge">极速</span>' +
+    '<span class="ui-mod-model-menu" data-ui-mod-model-placement="menu" data-ui-mod-model-provider="siliconflow" title="siliconflow / deepseek-ai/DeepSeek-V3">' +
+      '<span class="ui-mod-model-menu-name">' +
+      '<span class="ui-mod-model-name">deepseek-ai/DeepSeek-V3</span>' +
+      '<span class="ui-mod-model-badge">极速</span>' +
       "</span>" +
-      '<span class="rs-model-menu-provider">siliconflow</span>' +
+      '<span class="ui-mod-model-menu-provider">siliconflow</span>' +
       "</span>",
   );
-  assert.ok(!menuRender.html.includes("rs-model-sep"));
+  assert.ok(!menuRender.html.includes("ui-mod-model-sep"));
 
   // Localized badge fallback to en / first non-empty string when zh is absent.
   const menuEnBadge = renderSlot(runtime, "conversation.input.model.label", {
@@ -2430,14 +2442,14 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
     model: { id: "qwen-2.5", name: "Qwen 2.5", badge: { text: { jp: "推奨", en: "Pro" } } },
     placement: "menu",
   });
-  assert.ok(menuEnBadge.html.includes('<span class="rs-model-badge">Pro</span>'));
+  assert.ok(menuEnBadge.html.includes('<span class="ui-mod-model-badge">Pro</span>'));
 
   const menuFirstNonEmptyBadge = renderSlot(runtime, "conversation.input.model.label", {
     provider: { id: "together", name: "Together AI" },
     model: { id: "qwen-2.5", name: "Qwen 2.5", badge: { text: { zh: "  ", fr: "Nouveau" } } },
     placement: "menu",
   });
-  assert.ok(menuFirstNonEmptyBadge.html.includes('<span class="rs-model-badge">Nouveau</span>'));
+  assert.ok(menuFirstNonEmptyBadge.html.includes('<span class="ui-mod-model-badge">Nouveau</span>'));
 
   // Option placement omits provider (options are already grouped under provider headings) and appends optional badge.
   const optionRender = renderSlot(runtime, "conversation.input.model.label", {
@@ -2448,7 +2460,7 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
   });
   assert.equal(
     optionRender.html,
-    '<span class="rs-model-label"><span class="rs-model-name">DeepSeek-R1</span><span class="rs-model-badge">Beta</span></span>',
+    '<span class="ui-mod-model-label"><span class="ui-mod-model-name">DeepSeek-R1</span><span class="ui-mod-model-badge">Beta</span></span>',
   );
 
   // Option without badge renders only modelName without provider.
@@ -2459,7 +2471,7 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
   });
   assert.equal(
     plainOptionRender.html,
-    '<span class="rs-model-label"><span class="rs-model-name">DeepSeek-R1</span></span>',
+    '<span class="ui-mod-model-label"><span class="ui-mod-model-name">DeepSeek-R1</span></span>',
   );
 
   // Empty provider in trigger falls back to rendering modelName only.
@@ -2470,7 +2482,7 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
   });
   assert.equal(
     emptyProviderTrigger.html,
-    '<span class="rs-model-label"><span class="rs-model-name">Local Model</span></span>',
+    '<span class="ui-mod-model-label"><span class="ui-mod-model-name">Local Model</span></span>',
   );
 });
 
@@ -2517,35 +2529,35 @@ function childWithAttr(el, attr) {
 }
 
 function headersOf(dom) {
-  return dom.tree.children.filter((child) => child.hasAttribute?.("data-rs-wsg-header"));
+  return dom.tree.children.filter((child) => child.hasAttribute?.("data-ui-mod-workspace-group-header"));
 }
 
 function headerOf(dom, groupId) {
-  return headersOf(dom).find((header) => header.getAttribute("data-rs-wsg-header") === groupId) ?? null;
+  return headersOf(dom).find((header) => header.getAttribute("data-ui-mod-workspace-group-header") === groupId) ?? null;
 }
 
 function menuOf(dom) {
-  return dom.body.children.find((child) => child.hasAttribute?.("data-rs-wsg-menu")) ?? null;
+  return dom.body.children.find((child) => child.hasAttribute?.("data-ui-mod-workspace-group-menu")) ?? null;
 }
 
 function cardOf(dom) {
-  return dom.body.children.find((child) => child.hasAttribute?.("data-rs-wsg-card")) ?? null;
+  return dom.body.children.find((child) => child.hasAttribute?.("data-ui-mod-workspace-group-card")) ?? null;
 }
 
 function panelAction(panel, action) {
-  return panel?.querySelector?.(`[data-rs-wsg-action="${action}"]`) ?? null;
+  return panel?.querySelector?.(`[data-ui-mod-workspace-group-action="${action}"]`) ?? null;
 }
 
 function selectedSections(dom) {
-  return dom.sections.filter((section) => section.getAttribute("data-rs-wsg-selected") === "true");
+  return dom.sections.filter((section) => section.getAttribute("data-ui-mod-workspace-group-selected") === "true");
 }
 
 function railsOf(dom) {
-  return dom.tree.children.filter((child) => child.hasAttribute?.("data-rs-wsg-rail"));
+  return dom.tree.children.filter((child) => child.hasAttribute?.("data-ui-mod-workspace-group-rail"));
 }
 
 function railOf(dom, groupId) {
-  return railsOf(dom).find((rail) => rail.getAttribute("data-rs-wsg-rail") === groupId) ?? null;
+  return railsOf(dom).find((rail) => rail.getAttribute("data-ui-mod-workspace-group-rail") === groupId) ?? null;
 }
 
 /** Give a group a measurable layout: header at `top`, members stacked below. */
@@ -2556,7 +2568,7 @@ function layoutGroup(dom, groupId, { top = 0, headerHeight = 28, memberHeight = 
   header.offsetHeight = headerHeight;
   let cursor = top + headerHeight;
   for (const section of dom.sections) {
-    if (section.getAttribute("data-rs-wsg-member") !== groupId) continue;
+    if (section.getAttribute("data-ui-mod-workspace-group-member") !== groupId) continue;
     section.offsetTop = cursor;
     section.offsetHeight = memberHeight;
     cursor += memberHeight;
@@ -2627,7 +2639,7 @@ test("workspace groups order sections, add colour rails and never touch the offi
   );
   const { dom } = mount;
   const [ws1, ws2, ws3] = dom.sections;
-  assert.equal(dom.tree.getAttribute("data-rs-wsg-tree"), "true");
+  assert.equal(dom.tree.getAttribute("data-ui-mod-workspace-group-tree"), "true");
 
   const headers = headersOf(dom);
   assert.equal(headers.length, 2, "only non-empty groups get a header");
@@ -2637,33 +2649,33 @@ test("workspace groups order sections, add colour rails and never touch the offi
   assert.equal(headerOf(dom, "g1").style.order, "2000");
 
   // Members sit inside their group's block; ungrouped rows keep tree order.
-  assert.equal(ws2.getAttribute("data-rs-wsg-member"), "g1");
+  assert.equal(ws2.getAttribute("data-ui-mod-workspace-group-member"), "g1");
   assert.equal(ws2.style.order, "2001");
-  assert.equal(ws1.getAttribute("data-rs-wsg-member"), "g2");
+  assert.equal(ws1.getAttribute("data-ui-mod-workspace-group-member"), "g2");
   assert.equal(ws1.style.order, "1");
-  assert.equal(ws3.hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(ws3.hasAttribute("data-ui-mod-workspace-group-member"), false);
   assert.equal(ws3.style.order, "4000", "the ungrouped workspace keeps its own slot");
 
   // Colour comes from the group and defaults to blue; nothing is indented.
-  assert.equal(ws2.getAttribute("data-rs-wsg-color"), "teal");
-  assert.equal(ws1.getAttribute("data-rs-wsg-color"), "blue");
-  assert.equal(ws3.hasAttribute("data-rs-wsg-color"), false);
-  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-color"), "teal");
+  assert.equal(ws2.getAttribute("data-ui-mod-workspace-group-color"), "teal");
+  assert.equal(ws1.getAttribute("data-ui-mod-workspace-group-color"), "blue");
+  assert.equal(ws3.hasAttribute("data-ui-mod-workspace-group-color"), false);
+  assert.equal(headerOf(dom, "g1").getAttribute("data-ui-mod-workspace-group-color"), "teal");
   for (const section of dom.sections) {
     assert.equal(section.style.padding, undefined);
     assert.equal(section.style.marginInlineStart, undefined);
   }
 
   // The expanded group marks its last member as the group end.
-  assert.equal(ws2.getAttribute("data-rs-wsg-end"), "true");
-  assert.equal(ws1.getAttribute("data-rs-wsg-end"), "true");
-  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-end"), false);
+  assert.equal(ws2.getAttribute("data-ui-mod-workspace-group-end"), "true");
+  assert.equal(ws1.getAttribute("data-ui-mod-workspace-group-end"), "true");
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-ui-mod-workspace-group-end"), false);
 
   const g1Header = headerOf(dom, "g1");
   assert.equal(g1Header.getAttribute("role"), "button");
   assert.equal(g1Header.getAttribute("tabindex"), "0");
   assert.equal(g1Header.getAttribute("aria-expanded"), "true");
-  assert.equal(childWithAttr(g1Header, "data-rs-wsg-count").textContent, "1");
+  assert.equal(childWithAttr(g1Header, "data-ui-mod-workspace-group-count").textContent, "1");
   assert.equal(g1Header.children[1].textContent, "甲组");
   // The chevron is a plugin-owned SVG, and the only header action is `···`.
   assert.ok(g1Header.querySelector("svg"), "header carries the collapse chevron");
@@ -2672,27 +2684,27 @@ test("workspace groups order sections, add colour rails and never touch the offi
 
   // The official row is left untouched: no injected button, no extra children.
   for (const row of dom.rows) {
-    assert.equal(childWithAttr(row, "data-rs-wsg-assign-btn"), null);
+    assert.equal(childWithAttr(row, "data-ui-mod-workspace-group-assign-btn"), null);
     assert.equal(row.children.length, 0);
   }
   for (const nested of dom.nestedRows) {
-    assert.equal(nested.hasAttribute("data-rs-wsg-member"), false);
+    assert.equal(nested.hasAttribute("data-ui-mod-workspace-group-member"), false);
     assert.equal(nested.style.order, undefined);
   }
 
   // Flat list and search tree are untouched.
-  assert.equal(dom.flatList.hasAttribute("data-rs-wsg-tree"), false);
-  assert.equal(dom.searchTree.hasAttribute("data-rs-wsg-tree"), false);
-  assert.equal(dom.searchTree.children[0].hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(dom.flatList.hasAttribute("data-ui-mod-workspace-group-tree"), false);
+  assert.equal(dom.searchTree.hasAttribute("data-ui-mod-workspace-group-tree"), false);
+  assert.equal(dom.searchTree.children[0].hasAttribute("data-ui-mod-workspace-group-member"), false);
 
   // Ungrouped sections and empty-state children never receive a header.
-  assert.equal(childWithAttr(dom.tree, "data-rs-wsg-header") !== null, true);
+  assert.equal(childWithAttr(dom.tree, "data-ui-mod-workspace-group-header") !== null, true);
 
   // One absolutely positioned rail per visible group, coloured by the group.
   const rails = railsOf(dom);
   assert.equal(rails.length, 2, "one rail per visible group");
-  assert.equal(railOf(dom, "g1").getAttribute("data-rs-wsg-color"), "teal");
-  assert.equal(railOf(dom, "g2").getAttribute("data-rs-wsg-color"), "blue");
+  assert.equal(railOf(dom, "g1").getAttribute("data-ui-mod-workspace-group-color"), "teal");
+  assert.equal(railOf(dom, "g2").getAttribute("data-ui-mod-workspace-group-color"), "blue");
   assert.equal(railOf(dom, "g1").getAttribute("aria-hidden"), "true");
   assert.equal(railOf(dom, "empty"), null, "collapsed-away groups own no rail");
   // The rail is the drag handle target: the header itself is draggable.
@@ -2712,24 +2724,24 @@ test("workspace group collapse hides members, marks the group end and survives a
   headerOf(dom, "g1").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "false");
-  assert.equal(ws1.getAttribute("data-rs-wsg-collapsed"), "true");
-  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-end"), "true");
-  assert.equal(ws1.hasAttribute("data-rs-wsg-end"), false);
-  assert.equal(ws2.hasAttribute("data-rs-wsg-collapsed"), false);
+  assert.equal(ws1.getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
+  assert.equal(headerOf(dom, "g1").getAttribute("data-ui-mod-workspace-group-end"), "true");
+  assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-end"), false);
+  assert.equal(ws2.hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
   assert.deepEqual(JSON.parse(dom.storage.get(GROUP_STORAGE_KEY)), ["g1"]);
 
   // Second activation expands again and clears storage.
   headerOf(dom, "g1").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true");
-  assert.equal(ws1.hasAttribute("data-rs-wsg-collapsed"), false);
-  assert.equal(ws1.getAttribute("data-rs-wsg-end"), "true");
+  assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
+  assert.equal(ws1.getAttribute("data-ui-mod-workspace-group-end"), "true");
   assert.deepEqual(JSON.parse(dom.storage.get(GROUP_STORAGE_KEY)), []);
 
   // Keyboard activation works on the focused header.
   headerOf(dom, "g2").dispatchEvent({ type: "keydown", key: "Enter" });
   await tick();
-  assert.equal(ws2.getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.equal(ws2.getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
 
   // A reinstall reads the persisted collapse state during its first sync.
   const seeded = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }, { key: "ws-2" }] });
@@ -2745,8 +2757,8 @@ test("workspace group collapse hides members, marks the group end and survives a
     t: translate,
   });
   assert.equal(headerOf(seeded, "g2").getAttribute("aria-expanded"), "false");
-  assert.equal(seeded.sections[1].getAttribute("data-rs-wsg-collapsed"), "true");
-  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-collapsed"), false);
+  assert.equal(seeded.sections[1].getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
+  assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
   handle();
   mount.handle();
 });
@@ -2759,7 +2771,7 @@ test("shift-click selects workspace rows and a right click groups the selection"
   // Shift-click toggles a silent selection instead of expanding the workspace.
   ws2Row.dispatchEvent({ type: "click", shiftKey: true });
   await tick();
-  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-selected"), "true");
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-selected"), "true");
   assert.equal(selectedSections(dom).length, 1);
   ws3Row.dispatchEvent({ type: "click", ctrlKey: true });
   await tick();
@@ -2767,7 +2779,7 @@ test("shift-click selects workspace rows and a right click groups the selection"
   ws3Row.dispatchEvent({ type: "click", shiftKey: true });
   await tick();
   assert.equal(selectedSections(dom).length, 1);
-  assert.equal(dom.sections[2].hasAttribute("data-rs-wsg-selected"), false);
+  assert.equal(dom.sections[2].hasAttribute("data-ui-mod-workspace-group-selected"), false);
 
   // Right click on a selected row opens the minimal menu on document.body.
   rightClick(ws2Row);
@@ -2778,8 +2790,8 @@ test("shift-click selects workspace rows and a right click groups the selection"
   assert.ok(panelAction(menu, "new-group"), "menu offers New group");
   const assign = panelAction(menu, "assign");
   assert.ok(assign, "menu lists the existing groups");
-  assert.equal(assign.getAttribute("data-rs-wsg-pick"), "g1");
-  assert.equal(childWithAttr(assign, "data-rs-wsg-dot").getAttribute("data-rs-wsg-dot"), "teal");
+  assert.equal(assign.getAttribute("data-ui-mod-workspace-group-pick"), "g1");
+  assert.equal(childWithAttr(assign, "data-ui-mod-workspace-group-dot").getAttribute("data-ui-mod-workspace-group-dot"), "teal");
   assert.equal(panelAction(menu, "remove"), null, "nothing to remove for an ungrouped selection");
 
   panelAction(menu, "assign").dispatchEvent({ type: "click" });
@@ -2787,7 +2799,7 @@ test("shift-click selects workspace rows and a right click groups the selection"
   assert.deepEqual(JSON.parse(mount.getData()), [
     { id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1", "ws-2"] },
   ]);
-  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-member"), "g1");
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-member"), "g1");
   assert.equal(dom.sections[1].style.order, "2");
   assert.equal(selectedSections(dom).length, 0, "selection clears after grouping");
   assert.equal(menuOf(dom), null, "menu closes after a choice");
@@ -2802,7 +2814,7 @@ test("shift-click selects workspace rows and a right click groups the selection"
   assert.deepEqual(JSON.parse(mount.getData()), [
     { id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1"] },
   ]);
-  assert.equal(dom.sections[1].hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-member"), false);
 
   // Escape and an outside click both drop the selection.
   ws3Row.dispatchEvent({ type: "click", metaKey: true });
@@ -2828,7 +2840,7 @@ test("right-clicking an unselected workspace targets just that row", async () =>
 
   rightClick(ws2Row);
   assert.equal(selectedSections(dom).length, 1);
-  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-selected"), "true");
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-selected"), "true");
 
   // New group… reuses the same card with no dissolve action.
   panelAction(menuOf(dom), "new-group").dispatchEvent({ type: "click" });
@@ -2836,13 +2848,13 @@ test("right-clicking an unselected workspace targets just that row", async () =>
   assert.ok(card, "the card replaces the menu");
   assert.equal(menuOf(dom), null);
   assert.equal(panelAction(card, "dissolve"), null, "a new group cannot be dissolved yet");
-  assert.equal(card.querySelector(".rs-wsg-cardTitle").textContent, "新建分组");
-  assert.equal(card.querySelectorAll('[data-rs-wsg-action="color"]').length, 6);
+  assert.equal(card.querySelector(".ui-mod-workspace-group-cardTitle").textContent, "新建分组");
+  assert.equal(card.querySelectorAll('[data-ui-mod-workspace-group-action="color"]').length, 6);
 
-  childWithAttr(card, "data-rs-wsg-name-input").value = "新组";
-  card.querySelector('[data-rs-wsg-dot="amber"]').dispatchEvent({ type: "click" });
-  assert.equal(card.querySelector('[data-rs-wsg-dot="amber"]').getAttribute("data-rs-wsg-dot-on"), "true");
-  assert.equal(card.querySelector('[data-rs-wsg-dot="blue"]').getAttribute("aria-pressed"), "false");
+  childWithAttr(card, "data-ui-mod-workspace-group-name-input").value = "新组";
+  card.querySelector('[data-ui-mod-workspace-group-dot="amber"]').dispatchEvent({ type: "click" });
+  assert.equal(card.querySelector('[data-ui-mod-workspace-group-dot="amber"]').getAttribute("data-ui-mod-workspace-group-dot-on"), "true");
+  assert.equal(card.querySelector('[data-ui-mod-workspace-group-dot="blue"]').getAttribute("aria-pressed"), "false");
   panelAction(card, "save").dispatchEvent({ type: "click" });
   await tick();
   const created = JSON.parse(mount.getData());
@@ -2850,8 +2862,8 @@ test("right-clicking an unselected workspace targets just that row", async () =>
   assert.equal(created[0].name, "新组");
   assert.equal(created[0].color, "amber");
   assert.deepEqual(created[0].workspaces, ["ws-2"]);
-  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-member"), created[0].id);
-  assert.equal(dom.sections[1].getAttribute("data-rs-wsg-color"), "amber");
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-member"), created[0].id);
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-color"), "amber");
   assert.equal(selectedSections(dom).length, 0);
   assert.equal(cardOf(dom), null);
   mount.handle();
@@ -2865,20 +2877,20 @@ test("the header card edits colour and name and can dissolve the group", async (
   rightClick(headerOf(dom, "g1"));
   let card = cardOf(dom);
   assert.ok(card);
-  assert.equal(card.querySelector(".rs-wsg-cardTitle").textContent, "分组设置");
+  assert.equal(card.querySelector(".ui-mod-workspace-group-cardTitle").textContent, "分组设置");
   assert.ok(panelAction(card, "dissolve"), "an existing group can be dissolved");
-  assert.equal(childWithAttr(card, "data-rs-wsg-name-input").value, "甲组");
-  assert.equal(card.querySelector('[data-rs-wsg-dot="teal"]').getAttribute("data-rs-wsg-dot-on"), "true");
+  assert.equal(childWithAttr(card, "data-ui-mod-workspace-group-name-input").value, "甲组");
+  assert.equal(card.querySelector('[data-ui-mod-workspace-group-dot="teal"]').getAttribute("data-ui-mod-workspace-group-dot-on"), "true");
 
-  card.querySelector('[data-rs-wsg-dot="plum"]').dispatchEvent({ type: "click" });
-  childWithAttr(card, "data-rs-wsg-name-input").value = "改名";
+  card.querySelector('[data-ui-mod-workspace-group-dot="plum"]').dispatchEvent({ type: "click" });
+  childWithAttr(card, "data-ui-mod-workspace-group-name-input").value = "改名";
   panelAction(card, "save").dispatchEvent({ type: "click" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData()), [
     { id: "g1", name: "改名", color: "plum", workspaces: ["ws-1"] },
   ]);
-  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-color"), "plum");
-  assert.equal(dom.sections[0].getAttribute("data-rs-wsg-color"), "plum");
+  assert.equal(headerOf(dom, "g1").getAttribute("data-ui-mod-workspace-group-color"), "plum");
+  assert.equal(dom.sections[0].getAttribute("data-ui-mod-workspace-group-color"), "plum");
   assert.equal(headerOf(dom, "g1").children[1].textContent, "改名");
   assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true", "editing never collapses");
 
@@ -2887,7 +2899,7 @@ test("the header card edits colour and name and can dissolve the group", async (
   card = cardOf(dom);
   assert.ok(card, "··· opens the card");
   // Cancel keeps the stored value.
-  childWithAttr(card, "data-rs-wsg-name-input").value = "丢弃";
+  childWithAttr(card, "data-ui-mod-workspace-group-name-input").value = "丢弃";
   panelAction(card, "cancel").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(cardOf(dom), null);
@@ -2899,9 +2911,9 @@ test("the header card edits colour and name and can dissolve the group", async (
   await tick();
   assert.equal(mount.getData(), "", "the empty blob is the canonical no-group state");
   assert.equal(headerOf(dom, "g1"), null);
-  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-member"), false);
-  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-color"), false);
-  assert.equal(dom.sections[0].hasAttribute("data-rs-wsg-end"), false);
+  assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-member"), false);
+  assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-color"), false);
+  assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-end"), false);
   assert.equal(dom.sections[0].style.order, "0", "a dissolved group returns its rows to tree order");
   assert.equal(railOf(dom, "g1"), null, "the rail goes with the group");
   mount.handle();
@@ -2918,18 +2930,18 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   // Drop into the group from the header.
   ws2Row.dispatchEvent({ type: "dragstart" });
   headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 5 });
-  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-drop"), "into");
+  assert.equal(headerOf(dom, "g1").getAttribute("data-ui-mod-workspace-group-drop"), "into");
   headerOf(dom, "g1").dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-2"]);
-  assert.equal(ws2.getAttribute("data-rs-wsg-member"), "g1");
+  assert.equal(ws2.getAttribute("data-ui-mod-workspace-group-member"), "g1");
   assert.equal(ws2.style.order, "2");
-  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-drop"), false, "marker clears on drop");
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-ui-mod-workspace-group-drop"), false, "marker clears on drop");
 
   // Drop on the lower half of a member inserts after it.
   ws3Row.dispatchEvent({ type: "dragstart" });
   ws1.dispatchEvent({ type: "dragover", clientY: 18 });
-  assert.equal(ws1.getAttribute("data-rs-wsg-drop"), "after");
+  assert.equal(ws1.getAttribute("data-ui-mod-workspace-group-drop"), "after");
   ws1.dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-3", "ws-2"]);
@@ -2939,7 +2951,7 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   // Drop on the upper half inserts before it.
   ws2Row.dispatchEvent({ type: "dragstart" });
   ws3.dispatchEvent({ type: "dragover", clientY: 2 });
-  assert.equal(ws3.getAttribute("data-rs-wsg-drop"), "before");
+  assert.equal(ws3.getAttribute("data-ui-mod-workspace-group-drop"), "before");
   ws3.dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-2", "ws-3"]);
@@ -2947,11 +2959,11 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   // Dropping a grouped workspace on an ungrouped row takes it out again.
   ws1.dispatchEvent({ type: "dragstart" });
   ws4Row.dispatchEvent({ type: "dragover", clientY: 2 });
-  assert.equal(ws4.getAttribute("data-rs-wsg-drop"), "before");
+  assert.equal(ws4.getAttribute("data-ui-mod-workspace-group-drop"), "before");
   ws4Row.dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
-  assert.equal(ws1.hasAttribute("data-rs-wsg-member"), false);
+  assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-member"), false);
   assert.equal(ws1.style.order, "0", "the freed workspace returns to its tree slot");
   assert.equal(ws4.style.order, "4000", "the remaining ungrouped row keeps its tree slot");
   assert.equal(ws2.style.order, "1001");
@@ -2960,9 +2972,9 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   // `dragend` clears a pending marker without touching the data.
   ws3Row.dispatchEvent({ type: "dragstart" });
   ws1.dispatchEvent({ type: "dragover", clientY: 2 });
-  assert.equal(ws1.hasAttribute("data-rs-wsg-drop"), true);
+  assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-drop"), true);
   ws3Row.dispatchEvent({ type: "dragend" });
-  assert.equal(ws1.hasAttribute("data-rs-wsg-drop"), false);
+  assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-drop"), false);
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
   mount.handle();
 });
@@ -2976,7 +2988,7 @@ test("the colour rail is one measured pill per group and follows collapse and re
   const [ws1, ws2] = dom.sections;
   const rail = railOf(dom, "g1");
   assert.ok(rail, "the group owns a rail element");
-  assert.equal(rail.getAttribute("data-rs-wsg-color"), "teal");
+  assert.equal(rail.getAttribute("data-ui-mod-workspace-group-color"), "teal");
   assert.equal(rail.style.opacity, "0", "a fresh rail fades in after its first measure");
 
   layoutGroup(dom, "g1", { top: 10, headerHeight: 28, memberHeight: 56 });
@@ -3033,7 +3045,7 @@ test("dragging a group header moves the whole group before another group or an u
   // Drop the whole group after the last ungrouped workspace.
   headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
   ws4.dispatchEvent({ type: "dragover", clientY: 18 });
-  assert.equal(ws4.getAttribute("data-rs-wsg-drop"), "after");
+  assert.equal(ws4.getAttribute("data-ui-mod-workspace-group-drop"), "after");
   ws4.dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(
@@ -3046,13 +3058,13 @@ test("dragging a group header moves the whole group before another group or an u
   assert.equal(headerOf(dom, "g2").style.order, "4000");
   assert.equal(ws3.style.order, "4001");
   assert.equal(ws4.style.order, "3000", "the ungrouped row keeps its own slot");
-  assert.equal(ws4.hasAttribute("data-rs-wsg-drop"), false, "marker clears on drop");
+  assert.equal(ws4.hasAttribute("data-ui-mod-workspace-group-drop"), false, "marker clears on drop");
 
   // Dropping on another group adopts its slot and its array position.
   headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
   headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 18 });
   assert.equal(
-    dom.sections[0].getAttribute("data-rs-wsg-drop"),
+    dom.sections[0].getAttribute("data-ui-mod-workspace-group-drop"),
     "after",
     "an `after` marker sits under the group's last member",
   );
@@ -3069,7 +3081,7 @@ test("dragging a group header moves the whole group before another group or an u
   // A group dropped onto itself clears the marker and changes nothing.
   headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
   headerOf(dom, "g2").dispatchEvent({ type: "dragover", clientY: 5 });
-  assert.equal(headerOf(dom, "g2").hasAttribute("data-rs-wsg-drop"), false);
+  assert.equal(headerOf(dom, "g2").hasAttribute("data-ui-mod-workspace-group-drop"), false);
   headerOf(dom, "g2").dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData()).map((group) => group.id), ["g1", "g2"]);
@@ -3087,7 +3099,7 @@ test("a new group keeps the position of its first selected workspace", async () 
   await tick();
   rightClick(dom.rows[1]);
   panelAction(menuOf(dom), "new-group").dispatchEvent({ type: "click" });
-  childWithAttr(cardOf(dom), "data-rs-wsg-name-input").value = "中段";
+  childWithAttr(cardOf(dom), "data-ui-mod-workspace-group-name-input").value = "中段";
   panelAction(cardOf(dom), "save").dispatchEvent({ type: "click" });
   await tick();
 
@@ -3136,7 +3148,7 @@ test("workspace groups report layout changes and keep the session rows intact", 
 
   headerOf(dom, "g1").dispatchEvent({ type: "click" });
   await tick();
-  assert.equal(section.getAttribute("data-rs-wsg-collapsed"), "true");
+  assert.equal(section.getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
   assert.equal(section.querySelectorAll('[data-row-key^="session:"]').length, 9);
   assert.ok(mount.layoutCalls() > callsBefore, "grouping changes trigger onLayoutChange");
   mount.handle();
@@ -3153,23 +3165,23 @@ test("workspace groups dispose removes every node, attribute and inline order", 
   assert.ok(menuOf(dom));
   const header = headerOf(dom, "g1");
   assert.ok(header);
-  assert.ok(dom.sections[1].hasAttribute("data-rs-wsg-selected"));
+  assert.ok(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-selected"));
 
   mount.handle();
 
-  assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
+  assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-tree"), false);
   assert.equal(menuOf(dom), null);
   assert.equal(headerOf(dom, "g1"), null);
   assert.equal(railsOf(dom).length, 0, "every rail is removed");
   assert.equal(dom.resizeObservers.some((observer) => !observer.disconnected), false, "the resize observer is disconnected");
   assert.equal(dom.pendingFrames.size, 0, "no rail frame is left scheduled");
   for (const section of dom.sections) {
-    assert.equal(section.hasAttribute("data-rs-wsg-member"), false);
-    assert.equal(section.hasAttribute("data-rs-wsg-collapsed"), false);
-    assert.equal(section.hasAttribute("data-rs-wsg-color"), false);
-    assert.equal(section.hasAttribute("data-rs-wsg-end"), false);
-    assert.equal(section.hasAttribute("data-rs-wsg-selected"), false);
-    assert.equal(section.hasAttribute("data-rs-wsg-drop"), false);
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-member"), false);
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-color"), false);
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-end"), false);
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-selected"), false);
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-drop"), false);
     assert.deepEqual(Object.keys(section.style), []);
   }
   for (const nested of dom.nestedRows) assert.deepEqual(Object.keys(nested.style), []);
@@ -3180,38 +3192,38 @@ test("workspace groups dispose removes every node, attribute and inline order", 
   assert.equal(cardOf(dom), null);
 });
 
-test("workspaceGroups hot-toggles data-rs-workspace-groups and the controller", async () => {
+test("workspaceGroups hot-toggles data-ui-mod-workspace-groups and the controller", async () => {
   const runtime = createRuntime();
   const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }, { key: "ws-2" }] });
   client.apply(runtime.ctx);
 
-  assert.equal(dom.documentElement.getAttribute("data-rs-workspace-groups"), "on");
-  assert.equal(dom.tree.getAttribute("data-rs-wsg-tree"), "true");
+  assert.equal(dom.documentElement.getAttribute("data-ui-mod-workspace-groups"), "on");
+  assert.equal(dom.tree.getAttribute("data-ui-mod-workspace-group-tree"), "true");
 
   const { face } = renderSlot(runtime, "settings.section");
   face.choose("workspaceGroups", false);
   await tick();
   assert.equal(runtime.settings.workspaceGroups, false);
-  assert.equal(dom.documentElement.hasAttribute("data-rs-workspace-groups"), false);
-  assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
+  assert.equal(dom.documentElement.hasAttribute("data-ui-mod-workspace-groups"), false);
+  assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-tree"), false);
   assert.equal(headersOf(dom).length, 0);
 
   face.choose("workspaceGroups", true);
   await tick();
-  assert.equal(dom.documentElement.getAttribute("data-rs-workspace-groups"), "on");
-  assert.equal(dom.tree.getAttribute("data-rs-wsg-tree"), "true");
+  assert.equal(dom.documentElement.getAttribute("data-ui-mod-workspace-groups"), "on");
+  assert.equal(dom.tree.getAttribute("data-ui-mod-workspace-group-tree"), "true");
 
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.equal(dom.documentElement.hasAttribute("data-rs-workspace-groups"), false);
-  assert.equal(dom.tree.hasAttribute("data-rs-wsg-tree"), false);
+  assert.equal(dom.documentElement.hasAttribute("data-ui-mod-workspace-groups"), false);
+  assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-tree"), false);
 });
 
 test("workspace group fold animation transitions smoothly without initial flash and cleans up on dispose", async () => {
   const runtime = createRuntime();
   client.apply(runtime.ctx);
   const css = runtime.styles[0].textContent;
-  assert.doesNotMatch(css, /\[data-rs-wsg-member\]\[data-rs-wsg-collapsed="true"\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /\[data-rs-wsg-member\]\[data-rs-wsg-collapsed="true"\]\s*\{[\s\S]*max-height: 0;/);
+  assert.doesNotMatch(css, /\[data-ui-mod-workspace-group-member\]\[data-ui-mod-workspace-group-collapsed="true"\]\s*\{[^}]*display:\s*none/);
+  assert.match(css, /\[data-ui-mod-workspace-group-member\]\[data-ui-mod-workspace-group-collapsed="true"\]\s*\{[\s\S]*max-height: 0;/);
 
   const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
   const seeded = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }] });
@@ -3221,30 +3233,30 @@ test("workspace group fold animation transitions smoothly without initial flash 
   const handle = installWorkspaceGroups({ getData: () => data, setData: () => {}, t: translate });
 
   // Initially collapsed group must not animate on mount.
-  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-collapsed"), "true");
-  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-animating"), false);
+  assert.equal(seeded.sections[0].getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
+  assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-animating"), false);
   assert.equal(seeded.sections[0].style.maxHeight, undefined);
 
   // Expanding sets animating + target maxHeight, then clears maxHeight on transitionend.
   headerOf(seeded, "g1").dispatchEvent({ type: "click" });
   await tick();
-  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-collapsed"), false);
-  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-animating"), "true");
+  assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
+  assert.equal(seeded.sections[0].getAttribute("data-ui-mod-workspace-group-animating"), "true");
   assert.equal(seeded.sections[0].style.maxHeight, "32px");
 
   seeded.sections[0].dispatchEvent({ type: "transitionend", propertyName: "max-height" });
-  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-animating"), false);
+  assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-animating"), false);
   assert.equal(seeded.sections[0].style.maxHeight, undefined);
 
   // Collapsing starts animation; dispose mid-animation cleans up every attribute and inline style.
   headerOf(seeded, "g1").dispatchEvent({ type: "click" });
   await tick();
-  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-collapsed"), "true");
-  assert.equal(seeded.sections[0].getAttribute("data-rs-wsg-animating"), "true");
+  assert.equal(seeded.sections[0].getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
+  assert.equal(seeded.sections[0].getAttribute("data-ui-mod-workspace-group-animating"), "true");
 
   handle();
-  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-collapsed"), false);
-  assert.equal(seeded.sections[0].hasAttribute("data-rs-wsg-animating"), false);
+  assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
+  assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-animating"), false);
   assert.deepEqual(Object.keys(seeded.sections[0].style), []);
 });
 
@@ -3542,13 +3554,13 @@ test("regression: real host WorkspaceSnapshot / WorkspaceView and SessionPending
   assert.equal(fabricatedMap.size, 0);
 });
 
-test("collapsed group and workdir rows receive data-rs-wsg-status only while collapsed and clean up on dispose", async () => {
+test("collapsed group and workdir rows receive data-ui-mod-workspace-group-status only while collapsed and clean up on dispose", async () => {
   const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1", "ws-2"] }]);
   const mount = mountWorkspaceGroups(data, { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }] });
   const { dom, handle } = mount;
   const [ws1Row, ws2Row, ws3Row] = dom.rows;
 
-  // Initially expanded: neither group header nor workdir rows carry data-rs-wsg-status.
+  // Initially expanded: neither group header nor workdir rows carry data-ui-mod-workspace-group-status.
   handle.setStatuses(
     new Map([
       ["ws-1", "done"],
@@ -3556,66 +3568,66 @@ test("collapsed group and workdir rows receive data-rs-wsg-status only while col
       ["ws-3", "ongoing"],
     ]),
   );
-  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-status"), false);
-  assert.equal(ws1Row.hasAttribute("data-rs-wsg-status"), false);
-  assert.equal(ws3Row.hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-ui-mod-workspace-group-status"), false);
+  assert.equal(ws1Row.hasAttribute("data-ui-mod-workspace-group-status"), false);
+  assert.equal(ws3Row.hasAttribute("data-ui-mod-workspace-group-status"), false);
 
   // Collapsing the group marks the header with the highest-priority member status (error > done).
   headerOf(dom, "g1").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "false");
-  assert.equal(headerOf(dom, "g1").getAttribute("data-rs-wsg-status"), "error");
+  assert.equal(headerOf(dom, "g1").getAttribute("data-ui-mod-workspace-group-status"), "error");
 
   // Expanding the group removes the status attribute.
   headerOf(dom, "g1").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true");
-  assert.equal(headerOf(dom, "g1").hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-ui-mod-workspace-group-status"), false);
 
   // Collapsing an official workdir row (aria-expanded="false") marks the row without injecting children.
   ws3Row.setAttribute("aria-expanded", "false");
   ws2Row.setAttribute("aria-expanded", "false");
   handle.refresh();
-  assert.equal(ws3Row.getAttribute("data-rs-wsg-status"), "ongoing");
-  assert.equal(ws2Row.getAttribute("data-rs-wsg-status"), "error");
+  assert.equal(ws3Row.getAttribute("data-ui-mod-workspace-group-status"), "ongoing");
+  assert.equal(ws2Row.getAttribute("data-ui-mod-workspace-group-status"), "error");
   assert.equal(ws3Row.children.length, 0, "never inject child DOM into official workspace rows");
 
   // Expanding the workdir row removes the status attribute.
   ws3Row.setAttribute("aria-expanded", "true");
   handle.refresh();
-  assert.equal(ws3Row.hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(ws3Row.hasAttribute("data-ui-mod-workspace-group-status"), false);
 
   // Dispose removes all remaining status attributes.
   handle();
-  assert.equal(ws2Row.hasAttribute("data-rs-wsg-status"), false);
-  assert.equal(ws3Row.hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(ws2Row.hasAttribute("data-ui-mod-workspace-group-status"), false);
+  assert.equal(ws3Row.hasAttribute("data-ui-mod-workspace-group-status"), false);
 
   // Verify stylesheet rules for collapsed status indicators and reduced-motion fallback.
   const runtime = createRuntime();
   client.apply(runtime.ctx);
   const css = runtime.styles[0].textContent;
-  assert.match(css, /@keyframes dsh-rs-wsg-spin/);
-  assert.match(css, /\[data-rs-wsg-header\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
-  assert.match(css, /\[data-row-key\^="workspace:"\]\[aria-expanded="false"\]\[data-rs-wsg-status="ongoing"\]/);
+  assert.match(css, /@keyframes dsh-ui-mod-workspace-group-spin/);
+  assert.match(css, /\[data-ui-mod-workspace-group-header\]\[aria-expanded="false"\]\[data-ui-mod-workspace-group-status="ongoing"\]/);
+  assert.match(css, /\[data-row-key\^="workspace:"\]\[aria-expanded="false"\]\[data-ui-mod-workspace-group-status="ongoing"\]/);
   // The ongoing loader copies the official StateDot look: a translucent full
   // track plus one masked conic arc, not a two-coloured border ring.
-  for (const scope of ["\\[data-rs-wsg-header\\].*?\\.rs-wsg-arrow", "\\[data-row-key\\^=\"workspace:\"\\].*?span:first-child"]) {
+  for (const scope of ["\\[data-ui-mod-workspace-group-header\\].*?\\.ui-mod-workspace-group-arrow", "\\[data-row-key\\^=\"workspace:\"\\].*?span:first-child"]) {
     const track = css.match(new RegExp(`${scope}::before \\{([^}]*)\\}`));
     assert.ok(track, `the ongoing track must be emitted for ${scope}`);
     assert.match(track[1], /width: calc\(14px - 2 \* calc\(14px \/ 16\)\)/);
     assert.match(track[1], /border: 1\.05px solid currentColor/);
     assert.match(track[1], /opacity: 0\.25/);
   }
-  const arc = css.match(/\[data-row-key\^="workspace:"\][^{]*\[data-rs-wsg-status="ongoing"\][^{]*> span:first-child::after \{([^}]*)\}/);
+  const arc = css.match(/\[data-row-key\^="workspace:"\][^{]*\[data-ui-mod-workspace-group-status="ongoing"\][^{]*> span:first-child::after \{([^}]*)\}/);
   assert.ok(arc, "the spinning arc must be emitted on the workdir slot");
   assert.match(arc[1], /conic-gradient\(transparent 0deg 236deg, currentColor 236deg 360deg\)/);
   assert.match(arc[1], /-webkit-mask-image: radial-gradient/);
   assert.match(arc[1], /mask-image: radial-gradient/);
-  assert.match(arc[1], /animation: dsh-rs-wsg-spin 1\.5s linear infinite/);
+  assert.match(arc[1], /animation: dsh-ui-mod-workspace-group-spin 1\.5s linear infinite/);
   assert.ok(!css.includes("border-top-color: var(--dsw-alias-label-tertiary)"), "the retired two-border ring must not return");
   // The solid dot parks in the folder glyph's empty top-right notch, with its
   // top edge level with the glyph's highest pixel (2px into the 20px slot).
-  const rowDot = css.match(/\[data-row-key\^="workspace:"\][^{]*\[data-rs-wsg-status="done"\][^{]*> span:first-child::after \{([^}]*)\}/);
+  const rowDot = css.match(/\[data-row-key\^="workspace:"\][^{]*\[data-ui-mod-workspace-group-status="done"\][^{]*> span:first-child::after \{([^}]*)\}/);
   assert.ok(rowDot, "the solid workdir status dot rule must be emitted");
   assert.match(rowDot[1], /top: 2px/);
   assert.match(rowDot[1], /right: -1px/);
@@ -3664,25 +3676,25 @@ test("setStatuses coalesces the sync pass and short-circuits identical status ma
   row.setAttribute("aria-expanded", "false");
 
   handle.setStatuses(new Map([["ws-1", "done"]]));
-  assert.equal(row.hasAttribute("data-rs-wsg-status"), false, "status writes are coalesced into a microtask");
+  assert.equal(row.hasAttribute("data-ui-mod-workspace-group-status"), false, "status writes are coalesced into a microtask");
   await tick();
-  assert.equal(row.getAttribute("data-rs-wsg-status"), "done");
+  assert.equal(row.getAttribute("data-ui-mod-workspace-group-status"), "done");
 
   // A freshly built map with identical content must not cost another DOM pass.
-  row.removeAttribute("data-rs-wsg-status");
+  row.removeAttribute("data-ui-mod-workspace-group-status");
   handle.setStatuses(new Map([["ws-1", "done"]]));
   await tick();
-  assert.equal(row.hasAttribute("data-rs-wsg-status"), false, "equal status maps must short-circuit");
+  assert.equal(row.hasAttribute("data-ui-mod-workspace-group-status"), false, "equal status maps must short-circuit");
 
   // A genuine change still syncs.
   handle.setStatuses(new Map([["ws-1", "error"]]));
   await tick();
-  assert.equal(row.getAttribute("data-rs-wsg-status"), "error");
+  assert.equal(row.getAttribute("data-ui-mod-workspace-group-status"), "error");
 
   // Shrinking the map is a change too, and clears the stale attribute.
   handle.setStatuses(new Map());
   await tick();
-  assert.equal(row.hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(row.hasAttribute("data-ui-mod-workspace-group-status"), false);
 });
 
 test("collapsed status optional host injection degrades silently when absent and unsubscribes on teardown", async () => {
@@ -3740,18 +3752,18 @@ test("collapsed status optional host injection degrades silently when absent and
   client.apply(runtime.ctx);
   // setStatuses coalesces into a microtask, so the DOM settles one tick later.
   await tick();
-  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "done");
+  assert.equal(dom.rows[0].getAttribute("data-ui-mod-workspace-group-status"), "done");
   assert.equal(statusListeners.size, 1, "one subscription per observable");
 
   statusSnap = new Map([["s1", makeSessionStatus({ pendingInteraction: makePendingInteraction("s1", "question") })]]);
   for (const fn of statusListeners) fn();
   await tick();
-  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "warning");
+  assert.equal(dom.rows[0].getAttribute("data-ui-mod-workspace-group-status"), "warning");
 
   statusSnap = new Map([["s1", makeSessionStatus({ running: true })]]);
   for (const fn of statusListeners) fn();
   await tick();
-  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "ongoing");
+  assert.equal(dom.rows[0].getAttribute("data-ui-mod-workspace-group-status"), "ongoing");
 
   // A service reload disposes the injected context, then runs the callback
   // again: the previous subscriptions must be gone, not stacked.
@@ -3765,14 +3777,14 @@ test("collapsed status optional host injection degrades silently when absent and
   statusSnap = new Map([["s1", makeSessionStatus({ completionUnread: true })]]);
   for (const fn of statusListeners) fn();
   await tick();
-  assert.equal(dom.rows[0].getAttribute("data-rs-wsg-status"), "done");
+  assert.equal(dom.rows[0].getAttribute("data-ui-mod-workspace-group-status"), "done");
 
   // Plugin teardown must release the retained outer ctx.inject disposer.
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(statusListeners.size, 0, "teardown must release the injected subscriptions");
   assert.equal(unsubCount, 6, "teardown unsubscribes exactly the live set once");
   assert.equal(fiberDisposals, 1, "teardown must dispose the injected Fiber handle exactly once");
-  assert.equal(dom.rows[0].hasAttribute("data-rs-wsg-status"), false);
+  assert.equal(dom.rows[0].hasAttribute("data-ui-mod-workspace-group-status"), false);
 });
 
 test("workspaceGroups compensates scrollTop on fold/expand, aborts on user scroll, and cleans up on dispose", () => {
@@ -3827,7 +3839,7 @@ test("workspaceGroups compensates scrollTop on fold/expand, aborts on user scrol
       t: (k) => k,
     });
     try {
-      const header = dom.tree.querySelector('[data-rs-wsg-header="g1"]');
+      const header = dom.tree.querySelector('[data-ui-mod-workspace-group-header="g1"]');
       assert.ok(header, "group header must be mounted");
 
       // Simulate header shifting downward by +60px once collapsed (e.g. due to scroll clamping).
@@ -3902,57 +3914,57 @@ test("native loader: mounts the shipped StateDot on collapsed headers and workdi
     });
 
     // The stylesheet only draws its own ring while this marker is absent.
-    assert.equal(dom.tree.getAttribute("data-rs-wsg-native-loader"), "true");
+    assert.equal(dom.tree.getAttribute("data-ui-mod-workspace-group-native-loader"), "true");
 
     handle.setStatuses(new Map([["ws-1", "ongoing"], ["ws-2", "ongoing"]]));
     await tick();
     const header = headerOf(dom, "g1");
-    assert.equal(header.getAttribute("data-rs-wsg-status"), "ongoing");
+    assert.equal(header.getAttribute("data-ui-mod-workspace-group-status"), "ongoing");
 
     // Group header: a loader node lives inside the chevron slot.
     const arrow = header.children[0];
-    assert.equal(arrow.className.includes("rs-wsg-arrow"), true);
-    const headerLoader = arrow.children.find((child) => child.className === "rs-wsg-loader");
+    assert.equal(arrow.className.includes("ui-mod-workspace-group-arrow"), true);
+    const headerLoader = arrow.children.find((child) => child.className === "ui-mod-workspace-group-loader");
     assert.ok(headerLoader, "collapsed header must mount the native loader");
     assert.equal(headerLoader.getAttribute("aria-hidden"), "true");
 
     // A member of the collapsed group is hidden with it, so it gets no overlay.
     assert.equal(
-      dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-1"),
+      dom.tree.children.some((child) => child.getAttribute?.("data-ui-mod-workspace-group-loader") === "ws-1"),
       false,
       "a member hidden by its collapsed group must not carry an overlay",
     );
 
     // Ungrouped collapsed ongoing row: absolutely positioned overlay, the
     // official row itself untouched.
-    const overlay = dom.tree.children.find((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-2");
+    const overlay = dom.tree.children.find((child) => child.getAttribute?.("data-ui-mod-workspace-group-loader") === "ws-2");
     assert.ok(overlay, "collapsed ongoing row must get an overlay");
-    assert.equal(overlay.className, "rs-wsg-loader");
+    assert.equal(overlay.className, "ui-mod-workspace-group-loader");
     assert.equal(dom.rows[1].children.length, 0, "the official row must keep zero injected children");
     assert.ok(overlay.style.left !== undefined && overlay.style.top !== undefined, "overlay must be positioned");
     assert.equal(containers.length, 2, "one mount for the header plus one for the visible row");
 
     // A pointer resting on the row suppresses its overlay (the chevron shows through).
     dom.rows[1].dispatchEvent({ type: "mouseover" });
-    assert.equal(overlay.getAttribute("data-rs-wsg-hidden"), "true");
+    assert.equal(overlay.getAttribute("data-ui-mod-workspace-group-hidden"), "true");
     dom.rows[1].dispatchEvent({ type: "mouseout", relatedTarget: dom.body });
-    assert.equal(overlay.hasAttribute("data-rs-wsg-hidden"), false);
+    assert.equal(overlay.hasAttribute("data-ui-mod-workspace-group-hidden"), false);
 
     // Leaving the ongoing state unmounts the root and removes the node.
     handle.setStatuses(new Map([["ws-1", "done"], ["ws-2", "done"]]));
     await tick();
     assert.equal(
-      dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-2"),
+      dom.tree.children.some((child) => child.getAttribute?.("data-ui-mod-workspace-group-loader") === "ws-2"),
       false,
       "leaving ongoing must remove the overlay",
     );
-    assert.equal(arrow.children.some((child) => child.className === "rs-wsg-loader"), false, "header loader too");
+    assert.equal(arrow.children.some((child) => child.className === "ui-mod-workspace-group-loader"), false, "header loader too");
 
     // dispose() unmounts every root exactly once and leaves no node behind.
     handle();
     handle = null;
-    assert.equal(dom.tree.children.some((child) => child.className === "rs-wsg-loader"), false);
-    assert.equal(dom.tree.hasAttribute("data-rs-wsg-native-loader"), false);
+    assert.equal(dom.tree.children.some((child) => child.className === "ui-mod-workspace-group-loader"), false);
+    assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-native-loader"), false);
     assert.deepEqual(
       new Set(unmounted).size,
       containers.length,
@@ -4003,9 +4015,9 @@ test("native loader: the built bundle mounts through react-dom/client when both 
   const ongoing = new Map([["s1", makeSessionStatus({ running: true })]]);
   const nativeRun = run(nativeClient, ongoing);
   await tick();
-  assert.equal(nativeRun.dom.tree.getAttribute("data-rs-wsg-native-loader"), "true");
+  assert.equal(nativeRun.dom.tree.getAttribute("data-ui-mod-workspace-group-native-loader"), "true");
   assert.equal(
-    nativeRun.dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-1"),
+    nativeRun.dom.tree.children.some((child) => child.getAttribute?.("data-ui-mod-workspace-group-loader") === "ws-1"),
     true,
     "the built bundle must mount the native overlay",
   );
@@ -4017,9 +4029,9 @@ test("native loader: the built bundle mounts through react-dom/client when both 
   // Without the optional modules the factory falls back to the CSS ring.
   const fallbackRun = run(client, ongoing);
   await tick();
-  assert.equal(fallbackRun.dom.tree.hasAttribute("data-rs-wsg-native-loader"), false);
+  assert.equal(fallbackRun.dom.tree.hasAttribute("data-ui-mod-workspace-group-native-loader"), false);
   assert.equal(
-    fallbackRun.dom.tree.children.some((child) => child.getAttribute?.("data-rs-wsg-loader") === "ws-1"),
+    fallbackRun.dom.tree.children.some((child) => child.getAttribute?.("data-ui-mod-workspace-group-loader") === "ws-1"),
     false,
     "no overlay without the optional modules",
   );
@@ -4027,5 +4039,5 @@ test("native loader: the built bundle mounts through react-dom/client when both 
 
   // The stylesheet keeps the CSS ring behind a native-loader guard.
   const plain = boot();
-  assert.match(plain.styles[0].textContent, /:not\(\[data-rs-wsg-native-loader="true"\]\)/);
+  assert.match(plain.styles[0].textContent, /:not\(\[data-ui-mod-workspace-group-native-loader="true"\]\)/);
 });

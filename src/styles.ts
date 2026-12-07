@@ -5,7 +5,7 @@
  * shipped Markdown sheet hardcodes `strong { font-weight: 600 }`, headings
  * inherit the body ink token, and stripes/borders/`::marker` have no token at
  * all. Those rules are scoped to the Markdown container and switched by
- * `<html data-rs-*>` attributes, so disabling the plugin simply removes them
+ * `<html data-ui-mod-*>` attributes, so disabling the plugin simply removes them
  * and the shipped look returns.
  *
  * `buildUiCss()` styles only the Settings entries. It uses the host's
@@ -25,15 +25,15 @@ import { ACCENT_IDS } from "./schema.ts";
 
 /** `<html>` attributes that switch the rule-driven layers on. */
 export const ATTR = Object.freeze({
-  reasoningScroll: "data-rs-reasoning-scroll",
-  composerHeight: "data-rs-composer-height",
-  workspaceGroups: "data-rs-workspace-groups",
-  hideNewSession: "data-rs-hide-new-session",
-  hiddenPanel: "data-rs-hidden-panel",
+  reasoningScroll: "data-ui-mod-reasoning-scroll",
+  composerHeight: "data-ui-mod-composer-height",
+  workspaceGroups: "data-ui-mod-workspace-groups",
+  hideNewSession: "data-ui-mod-hide-new-session",
+  hiddenPanel: "data-ui-mod-hidden-panel",
 } as const);
 
 /** Markdown containers this plugin may style: the real transcript and the preview. */
-const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .rs-previewBody)';
+const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .ui-mod-previewBody)';
 
 /** The expanded reasoning body the official UI renders. */
 const REASONING_BODY = '[data-variant="think"][data-expanded] [data-slot="conversation.chat.reasoning.body"]';
@@ -44,103 +44,103 @@ const COMPOSER_SEAT = "[data-composer-seat]";
 
 /** The class names the Settings components render. */
 export const CLASS = Object.freeze({
-  page: "rs-page",
-  head: "rs-head",
-  lead: "rs-lead",
-  reset: "rs-reset",
-  section: "rs-section",
-  sectionTitle: "rs-sectionTitle",
-  group: "rs-group",
-  groupText: "rs-groupText",
-  title: "rs-title",
-  desc: "rs-desc",
-  control: "rs-control",
-  seg: "rs-seg",
-  segBtn: "rs-segBtn",
-  segBtnOn: "rs-segBtnOn",
-  segMark: "rs-segMark",
-  dot: "rs-dot",
-  switch: "rs-switch",
-  switchOn: "rs-switchOn",
-  switchTrack: "rs-switchTrack",
-  switchKnob: "rs-switchKnob",
-  switchText: "rs-switchText",
-  notice: "rs-notice",
-  subagentBadge: "rs-subagentBadge",
-  subagentText: "rs-subagentText",
-  subagentEffort: "rs-subagentEffort",
-  hoverModel: "rs-hoverModel",
-  hoverModelLabel: "rs-hoverModelLabel",
-  hoverModelValue: "rs-hoverModelValue",
-  modelLabel: "rs-model-label",
-  modelProvider: "rs-model-provider",
-  modelSep: "rs-model-sep",
-  modelName: "rs-model-name",
-  modelBadge: "rs-model-badge",
-  modelMenu: "rs-model-menu",
-  modelMenuName: "rs-model-menu-name",
-  modelMenuProvider: "rs-model-menu-provider",
-  preview: "rs-preview",
-  previewLabel: "rs-previewLabel",
-  previewBody: "rs-previewBody",
-  previewLink: "rs-previewLink",
-  directSettings: "rs-direct-settings",
-  directSettingsIcon: "rs-direct-settings-icon",
-  directSettingsLabel: "rs-direct-settings-label",
+  page: "ui-mod-page",
+  head: "ui-mod-head",
+  lead: "ui-mod-lead",
+  reset: "ui-mod-reset",
+  section: "ui-mod-section",
+  sectionTitle: "ui-mod-sectionTitle",
+  group: "ui-mod-group",
+  groupText: "ui-mod-groupText",
+  title: "ui-mod-title",
+  desc: "ui-mod-desc",
+  control: "ui-mod-control",
+  seg: "ui-mod-seg",
+  segBtn: "ui-mod-segBtn",
+  segBtnOn: "ui-mod-segBtnOn",
+  segMark: "ui-mod-segMark",
+  dot: "ui-mod-dot",
+  switch: "ui-mod-switch",
+  switchOn: "ui-mod-switchOn",
+  switchTrack: "ui-mod-switchTrack",
+  switchKnob: "ui-mod-switchKnob",
+  switchText: "ui-mod-switchText",
+  notice: "ui-mod-notice",
+  subagentBadge: "ui-mod-subagentBadge",
+  subagentText: "ui-mod-subagentText",
+  subagentEffort: "ui-mod-subagentEffort",
+  hoverModel: "ui-mod-hoverModel",
+  hoverModelLabel: "ui-mod-hoverModelLabel",
+  hoverModelValue: "ui-mod-hoverModelValue",
+  modelLabel: "ui-mod-model-label",
+  modelProvider: "ui-mod-model-provider",
+  modelSep: "ui-mod-model-sep",
+  modelName: "ui-mod-model-name",
+  modelBadge: "ui-mod-model-badge",
+  modelMenu: "ui-mod-model-menu",
+  modelMenuName: "ui-mod-model-menu-name",
+  modelMenuProvider: "ui-mod-model-menu-provider",
+  preview: "ui-mod-preview",
+  previewLabel: "ui-mod-previewLabel",
+  previewBody: "ui-mod-previewBody",
+  previewLink: "ui-mod-previewLink",
+  directSettings: "ui-mod-direct-settings",
+  directSettingsIcon: "ui-mod-direct-settings-icon",
+  directSettingsLabel: "ui-mod-direct-settings-label",
 } as const);
 
 /** Class names for the right-sidebar Settings panel. */
 export const SB_CLASS = Object.freeze({
-  root: "rs-sb-root",
-  nav: "rs-sb-nav",
-  navBtn: "rs-sb-navBtn",
-  navBtnOn: "rs-sb-navBtnOn",
-  body: "rs-sb-body",
-  empty: "rs-sb-empty",
+  root: "ui-mod-sidebar-root",
+  nav: "ui-mod-sidebar-nav",
+  navBtn: "ui-mod-sidebar-navBtn",
+  navBtnOn: "ui-mod-sidebar-navBtnOn",
+  body: "ui-mod-sidebar-body",
+  empty: "ui-mod-sidebar-empty",
 } as const);
 
 /** Class names for the left-sidebar workspace group controller. */
 export const WG_CLASS = Object.freeze({
-  header: "rs-wsg-header",
-  arrow: "rs-wsg-arrow",
-  loader: "rs-wsg-loader",
-  name: "rs-wsg-name",
-  count: "rs-wsg-count",
-  actions: "rs-wsg-actions",
-  iconBtn: "rs-wsg-iconBtn",
-  panel: "rs-wsg-panel",
-  menu: "rs-wsg-menu",
-  card: "rs-wsg-card",
-  cardTitle: "rs-wsg-cardTitle",
-  dots: "rs-wsg-dots",
-  dotBtn: "rs-wsg-dotBtn",
-  dot: "rs-wsg-dot",
-  label: "rs-wsg-label",
-  item: "rs-wsg-item",
-  itemDot: "rs-wsg-itemDot",
-  itemName: "rs-wsg-itemName",
-  primary: "rs-wsg-primary",
-  danger: "rs-wsg-danger",
-  actionsRow: "rs-wsg-panelActions",
-  input: "rs-wsg-input",
+  header: "ui-mod-workspace-group-header",
+  arrow: "ui-mod-workspace-group-arrow",
+  loader: "ui-mod-workspace-group-loader",
+  name: "ui-mod-workspace-group-name",
+  count: "ui-mod-workspace-group-count",
+  actions: "ui-mod-workspace-group-actions",
+  iconBtn: "ui-mod-workspace-group-iconBtn",
+  panel: "ui-mod-workspace-group-panel",
+  menu: "ui-mod-workspace-group-menu",
+  card: "ui-mod-workspace-group-card",
+  cardTitle: "ui-mod-workspace-group-cardTitle",
+  dots: "ui-mod-workspace-group-dots",
+  dotBtn: "ui-mod-workspace-group-dotBtn",
+  dot: "ui-mod-workspace-group-dot",
+  label: "ui-mod-workspace-group-label",
+  item: "ui-mod-workspace-group-item",
+  itemDot: "ui-mod-workspace-group-itemDot",
+  itemName: "ui-mod-workspace-group-itemName",
+  primary: "ui-mod-workspace-group-primary",
+  danger: "ui-mod-workspace-group-danger",
+  actionsRow: "ui-mod-workspace-group-panelActions",
+  input: "ui-mod-workspace-group-input",
 } as const);
 
 /** Class names for the initial System prompt disclosure row. */
 export const SP_CLASS = Object.freeze({
-  root: "rs-sysprompt",
-  toggle: "rs-sysprompt-toggle",
-  leading: "rs-sysprompt-leading",
-  iconIdle: "rs-sysprompt-iconIdle",
-  chevronHover: "rs-sysprompt-chevronHover",
-  title: "rs-sysprompt-title",
-  sep: "rs-sysprompt-sep",
-  chars: "rs-sysprompt-chars",
-  collapse: "rs-sysprompt-collapse",
-  collapseInner: "rs-sysprompt-collapseInner",
-  body: "rs-sysprompt-body",
-  bar: "rs-sysprompt-bar",
-  copy: "rs-sysprompt-copy",
-  pre: "rs-sysprompt-pre",
+  root: "ui-mod-system-prompt",
+  toggle: "ui-mod-system-prompt-toggle",
+  leading: "ui-mod-system-prompt-leading",
+  iconIdle: "ui-mod-system-prompt-iconIdle",
+  chevronHover: "ui-mod-system-prompt-chevronHover",
+  title: "ui-mod-system-prompt-title",
+  sep: "ui-mod-system-prompt-sep",
+  chars: "ui-mod-system-prompt-chars",
+  collapse: "ui-mod-system-prompt-collapse",
+  collapseInner: "ui-mod-system-prompt-collapseInner",
+  body: "ui-mod-system-prompt-body",
+  bar: "ui-mod-system-prompt-bar",
+  copy: "ui-mod-system-prompt-copy",
+  pre: "ui-mod-system-prompt-pre",
 } as const);
 
 /** One CSS rule block, indented for a readable generated stylesheet. */
@@ -159,24 +159,24 @@ export function buildSurfaceCss(): string {
     rule(
       ":root",
       [
-        `  --dsh-rs-heading-ink: ${HEADING_INK_LIGHT};`,
-        `  --dsh-rs-strong-ink: ${STRONG_INK_LIGHT};`,
-        "  --dsh-rs-fold-duration: 180ms;",
-        "  --dsh-rs-fold-ease: cubic-bezier(0.2, 0, 0, 1);",
+        `  --dsh-ui-mod-heading-ink: ${HEADING_INK_LIGHT};`,
+        `  --dsh-ui-mod-strong-ink: ${STRONG_INK_LIGHT};`,
+        "  --dsh-ui-mod-fold-duration: 180ms;",
+        "  --dsh-ui-mod-fold-ease: cubic-bezier(0.2, 0, 0, 1);",
       ].join("\n"),
     ),
     rule(
       "body[data-ds-dark-theme]",
-      `  --dsh-rs-heading-ink: ${HEADING_INK_DARK};\n  --dsh-rs-strong-ink: ${STRONG_INK_DARK};`,
+      `  --dsh-ui-mod-heading-ink: ${HEADING_INK_DARK};\n  --dsh-ui-mod-strong-ink: ${STRONG_INK_DARK};`,
     ),
   );
 
   // ── Typography and emphasis (always on) ─────────────────────────────────
   blocks.push(
-    rule(`${SCOPE} :is(h1,h2,h3,h4,h5,h6)`, "  color: var(--dsh-rs-heading-ink);"),
+    rule(`${SCOPE} :is(h1,h2,h3,h4,h5,h6)`, "  color: var(--dsh-ui-mod-heading-ink);"),
     // CJK Regular→Bold is roughly one device pixel at 14px; the darker ink is
     // the second channel that keeps emphasis visible when the face lacks 700.
-    rule(`${SCOPE} strong,\n${SCOPE} b`, "  font-weight: 700;\n  color: var(--dsh-rs-strong-ink);"),
+    rule(`${SCOPE} strong,\n${SCOPE} b`, "  font-weight: 700;\n  color: var(--dsh-ui-mod-strong-ink);"),
     rule(
       `${SCOPE} :is(h1,h2,h3,h4,h5,h6) :is(strong,b)`,
       "  font-weight: inherit;\n  color: inherit;",
@@ -188,19 +188,19 @@ export function buildSurfaceCss(): string {
       [
         "  margin: 12px 0 0;",
         "  padding: 8px 12px;",
-        "  border-left-color: var(--dsh-rs-accent);",
+        "  border-left-color: var(--dsh-ui-mod-accent);",
         "  border-radius: var(--dsw-radius-xs);",
-        "  color: var(--dsh-rs-quote-ink);",
-        "  background: var(--dsh-rs-accent-wash);",
+        "  color: var(--dsh-ui-mod-quote-ink);",
+        "  background: var(--dsh-ui-mod-accent-wash);",
       ].join("\n"),
     ),
     rule(
       `${SCOPE} table th`,
-      "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-rs-accent);",
+      "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-ui-mod-accent);",
     ),
     rule(
       `${SCOPE} [data-code-block-banner]`,
-      "  background: var(--dsw-alias-markdown-code-block-banner);\n  border-bottom: .5px solid var(--dsh-rs-divider);",
+      "  background: var(--dsw-alias-markdown-code-block-banner);\n  border-bottom: .5px solid var(--dsh-ui-mod-divider);",
     ),
   );
 
@@ -208,14 +208,14 @@ export function buildSurfaceCss(): string {
   blocks.push(
     rule(
       `${SCOPE} :not(pre) > code`,
-      "  color: var(--dsh-rs-inline-ink);\n  border: 1px solid var(--dsh-rs-inline-border);",
+      "  color: var(--dsh-ui-mod-inline-ink);\n  border: 1px solid var(--dsh-ui-mod-inline-border);",
     ),
-    rule(`${SCOPE} li::marker`, "  color: var(--dsh-rs-accent);"),
-    rule(`${SCOPE} hr`, "  background: var(--dsh-rs-divider);"),
-    rule(`${SCOPE} table td`, "  border-bottom-color: var(--dsh-rs-divider);"),
+    rule(`${SCOPE} li::marker`, "  color: var(--dsh-ui-mod-accent);"),
+    rule(`${SCOPE} hr`, "  background: var(--dsh-ui-mod-divider);"),
+    rule(`${SCOPE} table td`, "  border-bottom-color: var(--dsh-ui-mod-divider);"),
     rule(
       `${SCOPE} [data-code-block-banner],\n${SCOPE} [data-code-block-banner] :is(span,div)`,
-      "  color: var(--dsh-rs-banner-ink);",
+      "  color: var(--dsh-ui-mod-banner-ink);",
     ),
   );
 
@@ -223,7 +223,7 @@ export function buildSurfaceCss(): string {
   // The code card is deliberately absent here: the shipped stylesheet already
   // owns its plate, radius and (absent) outline, so the plugin adds nothing.
   blocks.push(
-    rule(`${SCOPE} table tbody tr:nth-child(even)`, "  background: var(--dsh-rs-stripe);"),
+    rule(`${SCOPE} table tbody tr:nth-child(even)`, "  background: var(--dsh-ui-mod-stripe);"),
   );
 
   // ── Reasoning chain scroll ─────────────────────────────────────────────
@@ -244,8 +244,8 @@ export function buildSurfaceCss(): string {
         "  --dsh-scrollbar-width: 4px;",
         "  --dsh-scrollbar-thumb-border: 0px;",
         "  --dsh-scrollbar-track-margin: 4px;",
-        "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-rs-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
-        "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-rs-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
+        "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-ui-mod-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
+        "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-ui-mod-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
       ].join("\n"),
     ),
   );
@@ -298,7 +298,7 @@ export function buildSurfaceCss(): string {
   );
 
   // ── Workspace groups (left sidebar) ───────────────────────────────────────
-  // Grouping is purely visual: the controller only sets `data-rs-wsg-*`
+  // Grouping is purely visual: the controller only sets `data-ui-mod-workspace-group-*`
   // markers and inline `order`, so this stylesheet owns the whole look. The
   // tree becomes a flex column so `order` can reorder the official group
   // sections without wrapping or reparenting a single React node.
@@ -306,11 +306,11 @@ export function buildSurfaceCss(): string {
   // Hierarchy is carried by a 2.5px colour rail on the leading edge plus
   // vertical rhythm — never by an indent, so a narrow sidebar keeps its width.
   const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
-  const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
-  const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
+  const wsgTree = `${wsgScope} [role="tree"][data-ui-mod-workspace-group-tree="true"]`;
+  const wsgHeader = `${wsgTree} > [data-ui-mod-workspace-group-header]`;
   /** The hand-drawn ring only draws while the native loader is unavailable. */
-  const wsgCssRing = `${wsgTree}:not([data-rs-wsg-native-loader="true"])`;
-  const wsgRail = `${wsgTree} > [data-rs-wsg-rail]`;
+  const wsgCssRing = `${wsgTree}:not([data-ui-mod-workspace-group-native-loader="true"])`;
+  const wsgRail = `${wsgTree} > [data-ui-mod-workspace-group-rail]`;
   /** Any workspace row inside the tree, relative to the selected section. */
   const wsgRowDesc = `[data-row-key^="workspace:"]`;
 
@@ -359,7 +359,7 @@ export function buildSurfaceCss(): string {
       // punches the hole out.
       `  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - ${SPIN_STROKE}), #000 calc(100% - ${SPIN_STROKE}));`,
       `  mask-image: radial-gradient(farthest-side, transparent calc(100% - ${SPIN_STROKE}), #000 calc(100% - ${SPIN_STROKE}));`,
-      "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
+      "  animation: dsh-ui-mod-workspace-group-spin 1.5s linear infinite;",
       "  pointer-events: none;",
     ].join("\n")),
   ];
@@ -369,8 +369,8 @@ export function buildSurfaceCss(): string {
   for (const id of ACCENT_IDS) {
     blocks.push(
       rule(
-        `${wsgScope} [data-rs-wsg-color="${id}"],\n${wsgScope} [data-rs-wsg-dot="${id}"]`,
-        `  --dsh-rs-wsg-bar: var(--dsh-rs-wsg-${id});\n  --dsh-rs-wsg-tint: var(--dsh-rs-wsg-${id}-wash);`,
+        `${wsgScope} [data-ui-mod-workspace-group-color="${id}"],\n${wsgScope} [data-ui-mod-workspace-group-dot="${id}"]`,
+        `  --dsh-ui-mod-workspace-group-bar: var(--dsh-ui-mod-workspace-group-${id});\n  --dsh-ui-mod-workspace-group-tint: var(--dsh-ui-mod-workspace-group-${id}-wash);`,
       ),
     );
   }
@@ -398,10 +398,10 @@ export function buildSurfaceCss(): string {
         "  left: 2px;",
         "  width: 2.5px;",
         "  border-radius: 999px;",
-        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+        "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-state-business-primary));",
         "  pointer-events: none;",
         "  z-index: 1;",
-        "  transition: top var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        "  transition: top var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(
@@ -430,7 +430,7 @@ export function buildSurfaceCss(): string {
       `${wsgHeader}:hover`,
       [
         "  color: var(--dsw-alias-label-secondary);",
-        "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
+        "  background: var(--dsh-ui-mod-workspace-group-tint, var(--dsw-alias-interactive-bg-hover));",
       ].join("\n"),
     ),
     rule(
@@ -457,21 +457,21 @@ export function buildSurfaceCss(): string {
         "  height: 14px;",
         "  color: inherit;",
         "  transform: rotate(90deg);",
-        "  transition: transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        "  transition: transform var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"),
     // Collapsed group status indicator inside the chevron slot (hidden on hover/focus-visible).
-    `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`,
+    `@keyframes dsh-ui-mod-workspace-group-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`,
     rule(
-      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`,
+      `${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`,
       "  opacity: 0;",
     ),
     ...loaderRules(
-      `${wsgCssRing} > [data-rs-wsg-header][aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`,
+      `${wsgCssRing} > [data-ui-mod-workspace-group-header][aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`,
     ),
     rule(
-      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      `${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
       [
         "  content: \"\";",
         "  position: absolute;",
@@ -484,15 +484,15 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
-      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      `${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
       "  background: var(--dsw-alias-state-error-primary);",
     ),
     rule(
-      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      `${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
       "  background: var(--dsw-alias-state-warn-primary);",
     ),
     rule(
-      `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
+      `${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`,
       "  background: var(--dsw-alias-state-success-primary);",
     ),
     // Collapsed workdir status indicator on the official row's first icon slot
@@ -501,18 +501,18 @@ export function buildSurfaceCss(): string {
     // (the icon is 16px centred in a 20px slot, so that edge is 2px down), so
     // the badge never pokes above the icon.
     rule(
-      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`,
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status] > span:first-child`,
       "  position: relative;",
     ),
     rule(
-      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`,
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover) > span:first-child > svg`,
       "  opacity: 0;",
     ),
     ...loaderRules(
-      `${wsgCssRing} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child`,
+      `${wsgCssRing} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover) > span:first-child`,
     ),
     rule(
-      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`,
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover) > span:first-child::after`,
       [
         "  content: \"\";",
         "  position: absolute;",
@@ -527,15 +527,15 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
-      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after`,
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover) > span:first-child::after`,
       "  background: var(--dsw-alias-state-error-primary);",
     ),
     rule(
-      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after`,
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover) > span:first-child::after`,
       "  background: var(--dsw-alias-state-warn-primary);",
     ),
     rule(
-      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`,
+      `${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover) > span:first-child::after`,
       "  background: var(--dsw-alias-state-success-primary);",
     ),
     // Native ongoing loader containers. One lives inside the chevron slot of a
@@ -564,7 +564,7 @@ export function buildSurfaceCss(): string {
       "  opacity: 0;",
     ),
     rule(
-      `[data-rs-wsg-loader]`,
+      `[data-ui-mod-workspace-group-loader]`,
       [
         "  position: absolute;",
         // No inset, no auto margins and no transition: the controller owns
@@ -577,7 +577,7 @@ export function buildSurfaceCss(): string {
         "  z-index: 1;",
       ].join("\n"),
     ),
-    rule(`[data-rs-wsg-loader][data-rs-wsg-hidden="true"]`, "  opacity: 0;"),
+    rule(`[data-ui-mod-workspace-group-loader][data-ui-mod-workspace-group-hidden="true"]`, "  opacity: 0;"),
     rule(
       `${wsgHeader} > .${WG_CLASS.name}`,
       [
@@ -643,17 +643,17 @@ export function buildSurfaceCss(): string {
       "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;",
     ),
     rule(
-      `${wsgTree} > [data-rs-wsg-member]`,
+      `${wsgTree} > [data-ui-mod-workspace-group-member]`,
       [
-        "  transition: max-height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        "  transition: max-height var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(
-      `${wsgTree} > [data-rs-wsg-member][data-rs-wsg-animating="true"]`,
+      `${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-animating="true"]`,
       "  overflow: hidden;",
     ),
     rule(
-      `${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`,
+      `${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-collapsed="true"]`,
       [
         "  max-height: 0;",
         "  opacity: 0;",
@@ -666,12 +666,12 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
-      `${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]:not([data-rs-wsg-animating="true"])`,
+      `${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-collapsed="true"]:not([data-ui-mod-workspace-group-animating="true"])`,
       "  visibility: hidden;",
     ),
     // Selected workspaces: the official soft fill plus a hairline edge, no badge.
     rule(
-      `${wsgTree} > [data-rs-wsg-selected="true"] ${wsgRowDesc}`,
+      `${wsgTree} > [data-ui-mod-workspace-group-selected="true"] ${wsgRowDesc}`,
       [
         "  background: var(--dsw-alias-interactive-bg-hover);",
         "  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);",
@@ -681,18 +681,18 @@ export function buildSurfaceCss(): string {
     // Group end: breathing room only. A hairline here would fight the rounded
     // rail and the header's rounded corners.
     rule(
-      `${wsgTree} > [data-rs-wsg-end="true"]`,
+      `${wsgTree} > [data-ui-mod-workspace-group-end="true"]`,
       "  margin-bottom: 6px;",
     ),
     // Drop markers follow the official `workspaceDropBefore/After` line style.
     // Markers are painted on the header (before a group) or on a member row
     // (after a group), so the marker element must be a containing block.
     rule(
-      `${wsgTree} > [data-rs-wsg-drop]`,
+      `${wsgTree} > [data-ui-mod-workspace-group-drop]`,
       "  position: relative;",
     ),
     rule(
-      `${wsgTree} > [data-rs-wsg-drop="before"]::after,\n${wsgTree} > [data-rs-wsg-drop="after"]::after`,
+      `${wsgTree} > [data-ui-mod-workspace-group-drop="before"]::after,\n${wsgTree} > [data-ui-mod-workspace-group-drop="after"]::after`,
       [
         "  content: \"\";",
         "  position: absolute;",
@@ -700,18 +700,18 @@ export function buildSurfaceCss(): string {
         "  inset-inline: 0;",
         "  height: 2px;",
         "  border-radius: 1px;",
-        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+        "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-state-business-primary));",
         "  pointer-events: none;",
       ].join("\n"),
     ),
-    rule(`${wsgTree} > [data-rs-wsg-drop="before"]::after`, "  top: -3px;"),
-    rule(`${wsgTree} > [data-rs-wsg-drop="after"]::after`, "  bottom: -3px;"),
+    rule(`${wsgTree} > [data-ui-mod-workspace-group-drop="before"]::after`, "  top: -3px;"),
+    rule(`${wsgTree} > [data-ui-mod-workspace-group-drop="after"]::after`, "  bottom: -3px;"),
     rule(
-      `${wsgHeader}[data-rs-wsg-drop="into"]`,
+      `${wsgHeader}[data-ui-mod-workspace-group-drop="into"]`,
       [
         "  color: var(--dsw-alias-label-primary);",
-        "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
-        "  box-shadow: inset 0 0 0 1px var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+        "  background: var(--dsh-ui-mod-workspace-group-tint, var(--dsw-alias-interactive-bg-hover));",
+        "  box-shadow: inset 0 0 0 1px var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-state-business-primary));",
       ].join("\n"),
     ),
     // ── Floating panel: context menu and group card ────────────────────────
@@ -798,7 +798,7 @@ export function buildSurfaceCss(): string {
         "  width: 8px;",
         "  height: 8px;",
         "  border-radius: 999px;",
-        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+        "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
       ].join("\n"),
     ),
     rule(
@@ -832,16 +832,16 @@ export function buildSurfaceCss(): string {
         "  width: 12px;",
         "  height: 12px;",
         "  border-radius: 999px;",
-        "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+        "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
         "  transition: transform .12s ease;",
       ].join("\n"),
     ),
     rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"),
     rule(
-      `.${WG_CLASS.dotBtn}[data-rs-wsg-dot-on="true"]`,
+      `.${WG_CLASS.dotBtn}[data-ui-mod-workspace-group-dot-on="true"]`,
       [
         "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1),",
-        "    0 0 0 3.5px var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+        "    0 0 0 3.5px var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
       ].join("\n"),
     ),
     rule(
@@ -858,7 +858,7 @@ export function buildSurfaceCss(): string {
         "  box-sizing: border-box;",
         "  margin-top: 2px;",
         "  padding-top: 6px;",
-        "  border-top: .5px solid var(--dsh-rs-divider, var(--dsw-alias-border-l2));",
+        "  border-top: .5px solid var(--dsh-ui-mod-divider, var(--dsw-alias-border-l2));",
       ].join("\n"),
     ),
     rule(`.${WG_CLASS.actionsRow} > .${WG_CLASS.item}`, "  width: auto;\n  padding: 4px 10px;"),
@@ -887,9 +887,9 @@ export function buildSurfaceCss(): string {
   blocks.push(
     [
       "@media (prefers-reduced-motion: reduce) {",
-      `  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}`,
+      `  ${rule(":root", "    --dsh-ui-mod-fold-duration: 0ms;")}`,
       `  ${rule(
-        `${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n  ${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`,
+        `${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n  ${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover) > span:first-child::after`,
         "    animation: none;",
       )}`,
       "}",
@@ -1286,7 +1286,7 @@ export function buildUiCss(): string {
       ].join("\n"),
     ),
     rule(
-      'button:has([data-rs-model-placement="menu"])',
+      'button:has([data-ui-mod-model-placement="menu"])',
       [
         "  height: auto !important;",
         "  min-height: 44px;",
@@ -1329,7 +1329,7 @@ export function buildUiCss(): string {
       [
         "  margin: 10px 0 0;",
         "  padding: 6px 10px 6px 12px;",
-        "  border-left: 2px solid var(--dsh-rs-divider);",
+        "  border-left: 2px solid var(--dsh-ui-mod-divider);",
         "  border-radius: var(--dsw-radius-xs);",
         "  background: var(--dsw-alias-bg-module-platform);",
       ].join("\n"),
@@ -1369,24 +1369,24 @@ export function buildUiCss(): string {
     ),
     rule(
       `.${CLASS.previewBody} :is(th,td)`,
-      "  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--dsh-rs-divider);",
+      "  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--dsh-ui-mod-divider);",
     ),
     rule(
       `.${CLASS.previewBody} th`,
-      "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-rs-divider);\n  font-weight: 600;",
+      "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-ui-mod-divider);\n  font-weight: 600;",
     ),
   );
 
   // Syntax-preview spans. Class-based rather than inline styles so the preview
   // markup stays declarative and the palette is defined in one place.
   const PREVIEW_TOKENS: Record<string, string> = {
-    "rs-tok-keyword": "--shiki-token-keyword",
-    "rs-tok-string": "--shiki-token-string",
-    "rs-tok-fn": "--shiki-token-function",
-    "rs-tok-comment": "--shiki-token-comment",
-    "rs-tok-num": "--shiki-token-constant",
-    "rs-tok-punc": "--shiki-token-punctuation",
-    "rs-tok-param": "--shiki-token-parameter",
+    "ui-mod-tok-keyword": "--shiki-token-keyword",
+    "ui-mod-tok-string": "--shiki-token-string",
+    "ui-mod-tok-fn": "--shiki-token-function",
+    "ui-mod-tok-comment": "--shiki-token-comment",
+    "ui-mod-tok-num": "--shiki-token-constant",
+    "ui-mod-tok-punc": "--shiki-token-punctuation",
+    "ui-mod-tok-param": "--shiki-token-parameter",
   };
   for (const [className, variable] of Object.entries(PREVIEW_TOKENS)) {
     blocks.push(rule(`.${className}`, `  color: var(${variable});`));
@@ -1581,7 +1581,7 @@ export function buildUiCss(): string {
         "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
         "  text-align: left;",
         "  cursor: pointer;",
-        "  transition: color var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        "  transition: color var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(`.${SP_CLASS.toggle}:hover`, "  color: var(--dsw-alias-label-secondary);"),
@@ -1616,7 +1616,7 @@ export function buildUiCss(): string {
     ),
     rule(
       `.${SP_CLASS.iconIdle}`,
-      "  display: inline-flex;\n  opacity: 1;\n  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+      "  display: inline-flex;\n  opacity: 1;\n  transition: opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
     ),
     rule(
       `.${SP_CLASS.chevronHover}`,
@@ -1626,7 +1626,7 @@ export function buildUiCss(): string {
         "  margin: auto;",
         "  opacity: 0;",
         "  transform: rotate(0deg);",
-        "  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        "  transition: opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), transform var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
     rule(
@@ -1681,7 +1681,7 @@ export function buildUiCss(): string {
         "  grid-template-rows: 0fr;",
         "  opacity: 0;",
         "  visibility: hidden;",
-        "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear var(--dsh-rs-fold-duration, 180ms);",
+        "  transition: grid-template-rows var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear var(--dsh-ui-mod-fold-duration, 180ms);",
       ].join("\n"),
     ),
     rule(
@@ -1690,7 +1690,7 @@ export function buildUiCss(): string {
         "  grid-template-rows: 1fr;",
         "  opacity: 1;",
         "  visibility: visible;",
-        "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear 0ms;",
+        "  transition: grid-template-rows var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear 0ms;",
       ].join("\n"),
     ),
     rule(
@@ -1760,8 +1760,8 @@ export function buildUiCss(): string {
         "  --dsh-scrollbar-width: 4px;",
         "  --dsh-scrollbar-thumb-border: 0px;",
         "  --dsh-scrollbar-track-margin: 4px;",
-        "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-rs-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
-        "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-rs-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
+        "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-ui-mod-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
+        "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-ui-mod-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
       ].join("\n"),
     ),
   );

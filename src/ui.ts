@@ -126,7 +126,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     disabled?: boolean;
     dots?: boolean | "light" | "dark";
   }) {
-    const descId = `rs-${labelKey}-desc`;
+    const descId = `ui-mod-${labelKey}-desc`;
     const buttons = options.map((value: string) =>
       h(
         "button",
@@ -187,7 +187,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     onChange: (value: boolean) => void;
     disabled?: boolean;
   }) {
-    const descId = `rs-${labelKey}-desc`;
+    const descId = `ui-mod-${labelKey}-desc`;
     return h(
       "div",
       { className: CLASS.group },
@@ -240,7 +240,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     onToggle: (panelId: string) => void;
     disabled?: boolean;
   }) {
-    const descId = `rs-${labelKey}-desc`;
+    const descId = `ui-mod-${labelKey}-desc`;
     const hiddenSet = new Set(parseHiddenSidebarPanels(current));
     const buttons = options.map((item) => {
       const isHidden = hiddenSet.has(item.id);
@@ -253,7 +253,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           "aria-pressed": isHidden,
           "aria-describedby": descId,
           "aria-disabled": disabled === true,
-          "data-rs-panel-id": item.id,
+          "data-ui-mod-panel-id": item.id,
           disabled: disabled === true,
           onClick: () => onToggle(item.id),
         },
@@ -396,7 +396,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
       "span",
       {
         className: CLASS.subagentBadge,
-        "data-rs-subagent-model": "",
+        "data-ui-mod-subagent-model": "",
         title: fullText,
         "aria-label": t("subagentModel.aria").replace("{model}", fullText),
       },
@@ -554,8 +554,8 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
         "span",
         {
           className: CLASS.modelLabel,
-          "data-rs-model-placement": "trigger",
-          "data-rs-model-provider": providerId || providerName,
+          "data-ui-mod-model-placement": "trigger",
+          "data-ui-mod-model-provider": providerId || providerName,
           title: `${providerName} / ${modelName}`,
         },
         badgeEl,
@@ -570,8 +570,8 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
         "span",
         {
           className: CLASS.modelMenu,
-          "data-rs-model-placement": "menu",
-          "data-rs-model-provider": providerId || providerName,
+          "data-ui-mod-model-placement": "menu",
+          "data-ui-mod-model-provider": providerId || providerName,
           title: `${providerName} / ${modelName}`,
         },
         h(
@@ -635,23 +635,23 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
               h(
                 "span",
                 { className: "line" },
-                h("span", { className: "rs-tok-comment" }, "// colours come from the token layer"),
+                h("span", { className: "ui-mod-tok-comment" }, "// colours come from the token layer"),
               ),
               h(
                 "span",
                 { className: "line" },
-                h("span", { className: "rs-tok-keyword" }, "const"),
+                h("span", { className: "ui-mod-tok-keyword" }, "const"),
                 " surface = ",
-                h("span", { className: "rs-tok-string" }, '"mist"'),
-                h("span", { className: "rs-tok-punc" }, ";"),
+                h("span", { className: "ui-mod-tok-string" }, '"mist"'),
+                h("span", { className: "ui-mod-tok-punc" }, ";"),
               ),
               h(
                 "span",
                 { className: "line" },
-                h("span", { className: "rs-tok-fn" }, "render"),
-                h("span", { className: "rs-tok-punc" }, "(surface, { accent: "),
-                h("span", { className: "rs-tok-num" }, "4"),
-                h("span", { className: "rs-tok-punc" }, " });"),
+                h("span", { className: "ui-mod-tok-fn" }, "render"),
+                h("span", { className: "ui-mod-tok-punc" }, "(surface, { accent: "),
+                h("span", { className: "ui-mod-tok-num" }, "4"),
+                h("span", { className: "ui-mod-tok-punc" }, " });"),
               ),
             ),
           ),

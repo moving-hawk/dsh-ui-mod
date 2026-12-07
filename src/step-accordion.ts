@@ -27,7 +27,7 @@ const STEP_TOGGLE_SELECTOR = "[data-disclosure-row][aria-expanded], [data-disclo
 const GENERIC_STEP_TOGGLE_SELECTOR =
   '[role="button"][aria-expanded], button[aria-expanded], [data-expandable][aria-expanded], [data-sample][aria-expanded]';
 const NON_STEP_FLOW_KINDS = new Set([
-  "rs-system-prompt",
+  "ui-mod-system-prompt",
   "system-prompt",
   "turn-process",
   "turn-tail",

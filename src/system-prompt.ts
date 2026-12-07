@@ -3,8 +3,8 @@
  *
  * DSH's `isVisibleChatNode` intentionally hides non-sectioned `system-prompt`
  * nodes from the Chat flow. This module registers two lightweight `target: "chat"`
- * definitions (`rs-system-prompt-msg` and `rs-system-prompt-req`) that project
- * only the conversation's initial system prompt as kind `"rs-system-prompt"` with
+ * definitions (`ui-mod-system-prompt-msg` and `ui-mod-system-prompt-req`) that project
+ * only the conversation's initial system prompt as kind `"ui-mod-system-prompt"` with
  * `groupTree: "turn"` and `anchorSeq` placed before Turn 1's first user message,
  * plus a collapsed disclosure renderer (`SystemPromptView`) with expand & copy.
  *
@@ -43,7 +43,7 @@ function spHiddenNode(
 ): ChatFlowNodeLike {
   return {
     key,
-    kind: "rs-system-prompt",
+    kind: "ui-mod-system-prompt",
     id,
     target: "chat",
     anchorSeq,
@@ -197,7 +197,7 @@ export function createSystemPromptView(
           type: "button",
           className: SP_CLASS.toggle,
           "aria-expanded": open,
-          "data-rs-system-prompt-toggle": "true",
+          "data-ui-mod-system-prompt-toggle": "true",
           onClick: () => setOpen((prev) => !prev),
         },
         leading,
@@ -216,7 +216,7 @@ export function createSystemPromptView(
           { className: SP_CLASS.collapseInner },
           h(
             "div",
-            { className: SP_CLASS.body, "data-rs-system-prompt-body": "true" },
+            { className: SP_CLASS.body, "data-ui-mod-system-prompt-body": "true" },
             h(
               "div",
               { className: SP_CLASS.bar },
@@ -225,7 +225,7 @@ export function createSystemPromptView(
                 {
                   type: "button",
                   className: SP_CLASS.copy,
-                  "data-rs-system-prompt-copy": "true",
+                  "data-ui-mod-system-prompt-copy": "true",
                   "aria-label": copyLabel,
                   tabIndex: open ? undefined : -1,
                   onClick: handleCopy,
@@ -247,7 +247,7 @@ export function createSystemPromptDefinitions(uiConv: UiConversationService): {
   reqDefinition: ConversationNodeDefinitionLike<SpRequestPromptState>;
 } {
   const msgDefinition: ConversationNodeDefinitionLike<SystemPromptStateLike> = {
-    kind: "rs-system-prompt-msg",
+    kind: "ui-mod-system-prompt-msg",
     target: "chat",
     match: (event) =>
       event.type === "system/message" || ("surfaceOp" in event && event.surfaceOp !== "append")
@@ -255,10 +255,10 @@ export function createSystemPromptDefinitions(uiConv: UiConversationService): {
         : null,
     start: (_context, match, reader) => {
       if (match.event.type === "assistant/live-chunk") {
-        throw new Error("rs-system-prompt-msg requires a durable event");
+        throw new Error("ui-mod-system-prompt-msg requires a durable event");
       }
       return uiConv.inspectSystemPrompt(
-        reader.previous<SystemPromptStateLike>("rs-system-prompt-msg")?.state,
+        reader.previous<SystemPromptStateLike>("ui-mod-system-prompt-msg")?.state,
         match.event,
       );
     },
@@ -270,14 +270,14 @@ export function createSystemPromptDefinitions(uiConv: UiConversationService): {
       const isUpdate = state?.update === true;
       if (state === undefined || !isAppendSystem || state.text.trim() === "" || isUpdate) {
         const current = context.current.get("chat") as ChatFlowNodeLike | null | undefined;
-        if (current?.kind !== "rs-system-prompt") return null;
+        if (current?.kind !== "ui-mod-system-prompt") return null;
         return spHiddenNode(context.key, context.id, current.anchorSeq, current.location, current.data.text);
       }
       const location = context.start?.location ?? context.matches[0]?.location ?? { kind: "unresolved" };
       const anchorSeq = spAnchorSeq(location, state.seq);
       return {
         key: context.key,
-        kind: "rs-system-prompt",
+        kind: "ui-mod-system-prompt",
         id: context.id,
         target: "chat",
         anchorSeq,
@@ -290,15 +290,15 @@ export function createSystemPromptDefinitions(uiConv: UiConversationService): {
   };
 
   const reqDefinition: ConversationNodeDefinitionLike<SpRequestPromptState> = {
-    kind: "rs-system-prompt-req",
+    kind: "ui-mod-system-prompt-req",
     target: "chat",
     match: (event) => (event.type === "request/header" ? { id: String(event.seq), role: "start" } : null),
     start: (_context, match, reader) => {
       if (match.event.type !== "request/header") {
-        throw new Error("rs-system-prompt-req start requires request/header");
+        throw new Error("ui-mod-system-prompt-req start requires request/header");
       }
-      const previous = reader.previous<SpRequestPromptState>("rs-system-prompt-req")?.state;
-      const systemContext = reader.previous<SystemPromptStateLike>("rs-system-prompt-msg");
+      const previous = reader.previous<SpRequestPromptState>("ui-mod-system-prompt-req")?.state;
+      const systemContext = reader.previous<SystemPromptStateLike>("ui-mod-system-prompt-msg");
       const system = systemContext?.state.effective;
       const location =
         match.location.kind === "step"
@@ -326,13 +326,13 @@ export function createSystemPromptDefinitions(uiConv: UiConversationService): {
       const visible = state.showsPrompt && state.prompt.system.trim() !== "";
       if (!visible) {
         const current = context.current.get("chat") as ChatFlowNodeLike | null | undefined;
-        if (current?.kind !== "rs-system-prompt") return null;
+        if (current?.kind !== "ui-mod-system-prompt") return null;
         return spHiddenNode(context.key, context.id, state.anchorSeq, current.location, state.prompt.system);
       }
       const location = context.start?.location ?? context.matches[0]?.location ?? { kind: "unresolved" };
       return {
         key: context.key,
-        kind: "rs-system-prompt",
+        kind: "ui-mod-system-prompt",
         id: context.id,
         target: "chat",
         anchorSeq: state.anchorSeq,
@@ -386,7 +386,7 @@ export function registerSystemPrompt({
         subCtx.slots.register(
           {
             name: "conversation.chat.node",
-            key: "rs-system-prompt",
+            key: "ui-mod-system-prompt",
             locale: localeNs,
           },
           SystemPromptView as (props: never) => unknown,

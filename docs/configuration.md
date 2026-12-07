@@ -8,11 +8,13 @@
 | :--- | :--- |
 | 包名 / 目录名 | `dsh-ui-mod` |
 | 界面名称 | `UI 修改`（zh）/ `UI Mod`（en） |
-| Cordis 行 ID / 配置命名空间 | `reading-surface` |
+| Cordis 行 ID / 配置命名空间 | `ui-mod` |
+| 右侧栏标签类型 | `ui-mod-settings` |
+| locale 命名空间 | `settings.uiMod` |
 | Host 入口 | `index.js`（由 `src/host.ts` + `src/schema.ts` 生成） |
 | Client 入口 | `client.js`（由 `src/*.ts` + `locale/*.json` 生成） |
 
-行 ID 沿用 `reading-surface` 是**有意的向后兼容决定**：目录与包改名后，用户已有的插件行配置不需要迁移。Client 侧在 [`src/client-main.ts`](../src/client-main.ts) 中以同一常量读取 `ctx.configForms.get("reading-surface")`，因此 Host schema、bundle patch 与设置页三者不会漂移。
+行 ID 遵循已安装 bundle 的官方约定：`cordis.patch.yml` 的 `id` 取包名去掉 `dsh-` 前缀的短名（对照官方 `@deepseek-ai/dsh-text-to-speech` → `text-to-speech`、`@deepseek-ai/dsh-client-ui-connectors` → `client-ui-connectors`），同一行的 `name` 取完整包名。Client 侧在 [`src/client-main.ts`](../src/client-main.ts) 中以同一常量读取 `ctx.configForms.get("ui-mod")`，因此 Host schema、bundle patch 与设置页三者不会漂移；设置文案走 `settings.<domain>` 形式的 locale 命名空间 `settings.uiMod`，右侧栏标签类型为 `ui-mod-settings`。
 
 ## 热生效机制
 
@@ -20,7 +22,7 @@
 
 - Client 订阅 `form.subscribe()`，收到快照后 `readSettings()` 重新校验并重绘（[`src/client-main.ts`](../src/client-main.ts)）。
 - 调色板走 `ctx.theme.overrideTokens("dsh-ui-mod", …)`；每次变更重建 token 映射并替换上一层。
-- 纯 CSS 的开关以 `<html data-rs-*>` 属性驱动，属性写入或移除即生效。
+- 纯 CSS 的开关以 `<html data-ui-mod-*>` 属性驱动，属性写入或移除即生效。
 - 乐观写入：点击后先本地生效，再提交给 `form.set()`；被拒绝或失败时回滚到上次已接受的值，并显示「保存失败，已退回上次生效的设置」。
 
 ## 最小完整示例
@@ -29,7 +31,7 @@
 
 ```yaml
 - insert:
-    - id: reading-surface
+    - id: ui-mod
       name: "dsh-ui-mod"
       config:
         light: mist
@@ -54,7 +56,7 @@
 
 ```yaml
 - insert:
-    - id: reading-surface
+    - id: ui-mod
       name: "dsh-ui-mod"
       config:
         accent: teal
@@ -129,7 +131,7 @@
 1. 写入前统一归一化：按 `,` 切分、逐项 `trim`、丢弃空串与含空白的非法 token、去重，再以 `,` 重新拼接（`normalizeHiddenSidebarPanels`）。
 2. 设置页不要求手写：`PanelHideRow` 会调用 `discoverSidebarPanels()`，从 `sidebar.panellist` 槽位当前注册的条目动态列出可隐藏项（按 `order` 排序，标签优先取 `label`），并在末尾追加一个合成项 `more` 代表「更多」按钮。
 3. 提交时通过 `toggleHiddenSidebarPanel()` 增删单个 ID，因此配置值始终是合法 ID 的集合。
-4. 生效方式是纯 DOM 标记：匹配到的条目（以及全部条目都隐藏时的 `<nav>` 容器）被加上 `data-rs-hidden-panel="true"`，具体样式见插件自带样式表；`more` 匹配 `[data-slot="sidebar"] nav` 中的**顶部导航「更多」菜单项**，不是底部入口——底部入口由 `sidebarDirectSettings` / `settings.launcher` 控制。
+4. 生效方式是纯 DOM 标记：匹配到的条目（以及全部条目都隐藏时的 `<nav>` 容器）被加上 `data-ui-mod-hidden-panel="true"`，具体样式见插件自带样式表；`more` 匹配 `[data-slot="sidebar"] nav` 中的**顶部导航「更多」菜单项**，不是底部入口——底部入口由 `sidebarDirectSettings` / `settings.launcher` 控制。
 
 > 面板 ID 由宿主与其它插件注册，不是固定枚举。发现结果随 `sidebar.panellist` 槽位和语言变化自动刷新（`ctx.slots.subscribe("sidebar.panellist")` 与 `ctx.locale.subscribe`）。
 
@@ -174,8 +176,8 @@
 
 - **旧颜色开关**：`chrome: false` 与 `tint: "off"` 在 0.6 之前表示「结构不要彩色」。`readLegacyAccent()` 在 `accent` **缺失**时把二者映射为 `accent: "neutral"`；显式写了 `accent` 的值永远优先，不会被旧键覆盖。
 - **已删除字段**：其余历史字段不再被读取，`readSettings()` 静默忽略，无需手动清理配置。
-- **命名空间不变**：包与目录已更名为 `dsh-ui-mod`，但配置行 ID 保持 `reading-surface`，安装后原有设置继续生效。
-- **移除即还原**：所有颜色通过 `theme.overrideTokens` 发布，样式通过带 `data-plugin="dsh-ui-mod"` 的 `<style>` 注入；插件卸载时会移除 token 层、样式表与全部 `data-rs-*` 属性。
+- **行 ID 不再兼容旧名**：配置命名空间现为 `ui-mod`（包名去掉 `dsh-` 前缀），旧 `reading-surface` 行不再被读取。已安装旧版本时需在插件页移除旧行再重新插入本插件，配置回到默认值。
+- **移除即还原**：所有颜色通过 `theme.overrideTokens` 发布，样式通过带 `data-plugin="dsh-ui-mod"` 的 `<style>` 注入；插件卸载时会移除 token 层、样式表与全部 `data-ui-mod-*` 属性。
 
 ## 离线预览
 

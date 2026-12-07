@@ -304,6 +304,8 @@ export function createRuntime(overrides = {}, options = {}) {
   const effects = [];
   const slotListeners = new Map();
   const localeListeners = new Set();
+  const localeNamespaces = [];
+  const configFormNamespaces = [];
   const settingsSections = Array.isArray(options.settingsSections) ? [...options.settingsSections] : [];
   const sidebarPanels = Array.isArray(options.sidebarPanels) ? [...options.sidebarPanels] : [];
   /** Slot scopes mirror DSH `SlotCore`: settings are root, session panels and right-sidebar tabs are session. */
@@ -485,7 +487,10 @@ export function createRuntime(overrides = {}, options = {}) {
       return dispose;
     },
     locale: {
-      register: () => () => {},
+      register: (ns) => {
+        localeNamespaces.push(ns);
+        return () => {};
+      },
       bind: (ns) => (key) => `${ns}:${key}`,
       subscribe: (fn) => {
         localeListeners.add(fn);
@@ -494,7 +499,12 @@ export function createRuntime(overrides = {}, options = {}) {
         };
       },
     },
-    configForms: { get: () => form },
+    configForms: {
+      get: (namespace) => {
+        configFormNamespaces.push(namespace);
+        return form;
+      },
+    },
     theme: {
       overrideTokens: (source, tokens) => {
         tokenLayers.push({ source, tokens });
@@ -584,6 +594,8 @@ export function createRuntime(overrides = {}, options = {}) {
     uiConversation: uiConversationService,
     effects,
     form,
+    localeNamespaces,
+    configFormNamespaces,
     handleScopes,
     slotScope,
     status,
@@ -781,7 +793,7 @@ export function installHoverCardDom({
     el.querySelectorAll = (selector) => {
       const found = [];
       walk(el, (node) => {
-        if (selector === "[data-rs-hover-model]" && node.hasAttribute("data-rs-hover-model")) found.push(node);
+        if (selector === "[data-ui-mod-hover-model]" && node.hasAttribute("data-ui-mod-hover-model")) found.push(node);
         if (selector === "[data-session-panel-details]" && node.hasAttribute("data-session-panel-details"))
           found.push(node);
       });
@@ -822,7 +834,7 @@ export function installHoverCardDom({
     createTextNode: (value) => text(value),
     querySelectorAll: (selector) => {
       if (selector === "[data-session-panel-details]") return [card];
-      if (selector === "[data-rs-hover-model]") return card.querySelectorAll("[data-rs-hover-model]");
+      if (selector === "[data-ui-mod-hover-model]") return card.querySelectorAll("[data-ui-mod-hover-model]");
       return [];
     },
     querySelector: (selector) => globalThis.document.querySelectorAll(selector)[0] ?? null,
@@ -1266,7 +1278,7 @@ export function installSidebarNavDom() {
       return node.tagName === "BUTTON" && node.getAttribute("aria-label") !== null;
     }
     if (selector === "button") return node.tagName === "BUTTON";
-    if (selector === "[data-rs-hidden-panel]") return node.hasAttribute("data-rs-hidden-panel");
+    if (selector === "[data-ui-mod-hidden-panel]") return node.hasAttribute("data-ui-mod-hidden-panel");
     return false;
   }
 

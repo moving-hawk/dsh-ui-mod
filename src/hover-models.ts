@@ -21,12 +21,12 @@ type HoverDisposer = Disposer & { refresh: () => void };
 /** The official panel-details card carries this stable semantic attribute. */
 const HOVER_CARD_SELECTOR = "[data-session-panel-details]";
 /** Our injected row; also the attribute the cleanup/dispose path removes. */
-const HOVER_MODEL_SELECTOR = "[data-rs-hover-model]";
+const HOVER_MODEL_SELECTOR = "[data-ui-mod-hover-model]";
 /** Idempotence key recorded on the card, so our own mutation cannot loop. */
-const HOVER_KEY_ATTRIBUTE = "data-rs-hover-model-key";
+const HOVER_KEY_ATTRIBUTE = "data-ui-mod-hover-model-key";
 
 const isOwnHoverNode = (node: Element): boolean =>
-  Boolean(node.hasAttribute("data-rs-hover-model") || node.classList.contains("rs-hoverModel"));
+  Boolean(node.hasAttribute("data-ui-mod-hover-model") || node.classList.contains("ui-mod-hoverModel"));
 
 function removeHoverNode(node: Node | null): void {
   if (!node) return;
@@ -58,7 +58,7 @@ function nodeMatchesOrContainsHoverCard(node: Node): boolean {
  * The official card is `[data-session-panel-details]` with a title child, an
  * optional "负责人" line, then status/facts. We never replace or reorder those
  * nodes: the row is inserted after the title (or after the owner line) and is
- * marked `data-rs-hover-model`, so it can be updated and removed without
+ * marked `data-ui-mod-hover-model`, so it can be updated and removed without
  * touching official markup.
  *
  * If a future DSH release shows the model natively, the card's own text already
@@ -143,13 +143,13 @@ export function installSubagentHoverModels({ getRoutes, label }: HoverModelOptio
     stripCard(card);
 
     const row = document.createElement("div");
-    row.className = "rs-hoverModel";
-    row.setAttribute("data-rs-hover-model", "");
+    row.className = "ui-mod-hoverModel";
+    row.setAttribute("data-ui-mod-hover-model", "");
     const labelNode = document.createElement("span");
-    labelNode.className = "rs-hoverModelLabel";
+    labelNode.className = "ui-mod-hoverModelLabel";
     labelNode.textContent = prefix;
     const valueNode = document.createElement("span");
-    valueNode.className = "rs-hoverModelValue";
+    valueNode.className = "ui-mod-hoverModelValue";
     valueNode.textContent = route.text;
     row.appendChild(labelNode);
     row.appendChild(valueNode);

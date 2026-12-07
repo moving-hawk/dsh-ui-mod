@@ -12,7 +12,7 @@
  * 1. Palette → `ctx.theme.overrideTokens()`. Colours are theme tokens, so they
  *    compose with every other layer and unloading the plugin removes them.
  * 2. Markdown emphasis, heading ink, structural colour and the optional
- *    decorations → one plugin-owned stylesheet keyed by <html data-rs-*>.
+ *    decorations → one plugin-owned stylesheet keyed by <html data-ui-mod-*>.
  *
  * The factory returns an explicit API (`inject`, `apply`, `dictionaries`)
  * consumed by the Host and the contract tests.
@@ -985,10 +985,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#EDF1F6",
                 "--dsw-alias-markdown-tag": "#E7EDF4",
                 "--dsw-alias-markdown-placeholder": "#E9EEF4",
-                "--dsh-rs-divider": "#C1C7D0",
-                "--dsh-rs-quote-ink": "#4A525D",
-                "--dsh-rs-banner-ink": "#46525E",
-                "--dsh-rs-stripe": "#ECF0F5",
+                "--dsh-ui-mod-divider": "#C1C7D0",
+                "--dsh-ui-mod-quote-ink": "#4A525D",
+                "--dsh-ui-mod-banner-ink": "#46525E",
+                "--dsh-ui-mod-stripe": "#ECF0F5",
             },
             paper: {
                 "--dsw-alias-markdown-inline-code": "#F1EDE4",
@@ -996,10 +996,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#F1EDE4",
                 "--dsw-alias-markdown-tag": "#ECE6DA",
                 "--dsw-alias-markdown-placeholder": "#EDE8DD",
-                "--dsh-rs-divider": "#C6C1B6",
-                "--dsh-rs-quote-ink": "#4C4A44",
-                "--dsh-rs-banner-ink": "#554C40",
-                "--dsh-rs-stripe": "#F2EEE5",
+                "--dsh-ui-mod-divider": "#C6C1B6",
+                "--dsh-ui-mod-quote-ink": "#4C4A44",
+                "--dsh-ui-mod-banner-ink": "#554C40",
+                "--dsh-ui-mod-stripe": "#F2EEE5",
             },
             sage: {
                 "--dsw-alias-markdown-inline-code": "#EBF0ED",
@@ -1007,10 +1007,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#EBF0ED",
                 "--dsw-alias-markdown-tag": "#E6EEE9",
                 "--dsw-alias-markdown-placeholder": "#E7EFEA",
-                "--dsh-rs-divider": "#C0CCC4",
-                "--dsh-rs-quote-ink": "#46514A",
-                "--dsh-rs-banner-ink": "#45574C",
-                "--dsh-rs-stripe": "#EAF0EC",
+                "--dsh-ui-mod-divider": "#C0CCC4",
+                "--dsh-ui-mod-quote-ink": "#46514A",
+                "--dsh-ui-mod-banner-ink": "#45574C",
+                "--dsh-ui-mod-stripe": "#EAF0EC",
             },
             stock: {
                 "--dsw-alias-markdown-inline-code": "#F2F0EB",
@@ -1018,10 +1018,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#F4F2ED",
                 "--dsw-alias-markdown-tag": "#F3F1EC",
                 "--dsw-alias-markdown-placeholder": "#F4F2ED",
-                "--dsh-rs-divider": "#C3C9D2",
-                "--dsh-rs-quote-ink": "#4A525D",
-                "--dsh-rs-banner-ink": "#46525E",
-                "--dsh-rs-stripe": "#F7F7F5",
+                "--dsh-ui-mod-divider": "#C3C9D2",
+                "--dsh-ui-mod-quote-ink": "#4A525D",
+                "--dsh-ui-mod-banner-ink": "#46525E",
+                "--dsh-ui-mod-stripe": "#F7F7F5",
             },
         },
         dark: {
@@ -1031,10 +1031,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#262A32",
                 "--dsw-alias-markdown-tag": "#2A2E36",
                 "--dsw-alias-markdown-placeholder": "#242830",
-                "--dsh-rs-divider": "#4A505A",
-                "--dsh-rs-quote-ink": "#B0B8C2",
-                "--dsh-rs-banner-ink": "#C4CBD5",
-                "--dsh-rs-stripe": "#202329",
+                "--dsh-ui-mod-divider": "#4A505A",
+                "--dsh-ui-mod-quote-ink": "#B0B8C2",
+                "--dsh-ui-mod-banner-ink": "#C4CBD5",
+                "--dsh-ui-mod-stripe": "#202329",
             },
             midnight: {
                 "--dsw-alias-markdown-inline-code": "#202634",
@@ -1042,10 +1042,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#232A38",
                 "--dsw-alias-markdown-tag": "#272E3E",
                 "--dsw-alias-markdown-placeholder": "#1E2431",
-                "--dsh-rs-divider": "#454F60",
-                "--dsh-rs-quote-ink": "#B4BDCA",
-                "--dsh-rs-banner-ink": "#C8D0DB",
-                "--dsh-rs-stripe": "#1A1F2A",
+                "--dsh-ui-mod-divider": "#454F60",
+                "--dsh-ui-mod-quote-ink": "#B4BDCA",
+                "--dsh-ui-mod-banner-ink": "#C8D0DB",
+                "--dsh-ui-mod-stripe": "#1A1F2A",
             },
             dusk: {
                 "--dsw-alias-markdown-inline-code": "#282422",
@@ -1053,10 +1053,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#2B2724",
                 "--dsw-alias-markdown-tag": "#302B27",
                 "--dsw-alias-markdown-placeholder": "#242120",
-                "--dsh-rs-divider": "#4F4842",
-                "--dsh-rs-quote-ink": "#C2BAB2",
-                "--dsh-rs-banner-ink": "#D2C9C0",
-                "--dsh-rs-stripe": "#221F1D",
+                "--dsh-ui-mod-divider": "#4F4842",
+                "--dsh-ui-mod-quote-ink": "#C2BAB2",
+                "--dsh-ui-mod-banner-ink": "#D2C9C0",
+                "--dsh-ui-mod-stripe": "#221F1D",
             },
             stock: {
                 "--dsw-alias-markdown-inline-code": "#262626",
@@ -1064,10 +1064,10 @@ window.__ModuleLoader__.load({
                 "--dsw-alias-markdown-citation": "#242424",
                 "--dsw-alias-markdown-tag": "#292929",
                 "--dsw-alias-markdown-placeholder": "#222222",
-                "--dsh-rs-divider": "#4A505A",
-                "--dsh-rs-quote-ink": "#B0B8C2",
-                "--dsh-rs-banner-ink": "#C4CBD5",
-                "--dsh-rs-stripe": "#1C1C1E",
+                "--dsh-ui-mod-divider": "#4A505A",
+                "--dsh-ui-mod-quote-ink": "#B0B8C2",
+                "--dsh-ui-mod-banner-ink": "#C4CBD5",
+                "--dsh-ui-mod-stripe": "#1C1C1E",
             },
         },
     };
@@ -1110,10 +1110,10 @@ window.__ModuleLoader__.load({
                 put(name, lightValue, darkValue);
         });
         const accent = ACCENTS[settings.accent] ?? ACCENTS.blue;
-        put("--dsh-rs-accent", accent.light.accent, accent.dark.accent);
-        put("--dsh-rs-inline-ink", accent.light.inlineInk, accent.dark.inlineInk);
-        put("--dsh-rs-inline-border", accent.light.inlineBorder, accent.dark.inlineBorder);
-        put("--dsh-rs-accent-wash", accent.light.wash, accent.dark.wash);
+        put("--dsh-ui-mod-accent", accent.light.accent, accent.dark.accent);
+        put("--dsh-ui-mod-inline-ink", accent.light.inlineInk, accent.dark.inlineInk);
+        put("--dsh-ui-mod-inline-border", accent.light.inlineBorder, accent.dark.inlineBorder);
+        put("--dsh-ui-mod-accent-wash", accent.light.wash, accent.dark.wash);
         put("--dsw-specific-bubble", accent.light.bubble, accent.dark.bubble);
         put("--dsw-specific-bubble-highlight", accent.light.bubbleHighlight, accent.dark.bubbleHighlight);
         // Every accent is published for the left-sidebar group rail, independent of
@@ -1121,8 +1121,8 @@ window.__ModuleLoader__.load({
         // changes. `-wash` is the low-alpha plate the card and hover states use.
         for (const id of ACCENT_IDS) {
             const table = ACCENTS[id];
-            put(`--dsh-rs-wsg-${id}`, table.light.accent, table.dark.accent);
-            put(`--dsh-rs-wsg-${id}-wash`, table.light.wash, table.dark.wash);
+            put(`--dsh-ui-mod-workspace-group-${id}`, table.light.accent, table.dark.accent);
+            put(`--dsh-ui-mod-workspace-group-${id}-wash`, table.light.wash, table.dark.wash);
         }
         // `--shiki-*` variables are not DSH tokens, but they travel through the same
         // layer: the presenter writes them onto <body>, where shiki's inline lookups
@@ -1150,7 +1150,7 @@ window.__ModuleLoader__.load({
      * shipped Markdown sheet hardcodes `strong { font-weight: 600 }`, headings
      * inherit the body ink token, and stripes/borders/`::marker` have no token at
      * all. Those rules are scoped to the Markdown container and switched by
-     * `<html data-rs-*>` attributes, so disabling the plugin simply removes them
+     * `<html data-ui-mod-*>` attributes, so disabling the plugin simply removes them
      * and the shipped look returns.
      *
      * `buildUiCss()` styles only the Settings entries. It uses the host's
@@ -1159,14 +1159,14 @@ window.__ModuleLoader__.load({
      */
     /** `<html>` attributes that switch the rule-driven layers on. */
     const ATTR = Object.freeze({
-        reasoningScroll: "data-rs-reasoning-scroll",
-        composerHeight: "data-rs-composer-height",
-        workspaceGroups: "data-rs-workspace-groups",
-        hideNewSession: "data-rs-hide-new-session",
-        hiddenPanel: "data-rs-hidden-panel",
+        reasoningScroll: "data-ui-mod-reasoning-scroll",
+        composerHeight: "data-ui-mod-composer-height",
+        workspaceGroups: "data-ui-mod-workspace-groups",
+        hideNewSession: "data-ui-mod-hide-new-session",
+        hiddenPanel: "data-ui-mod-hidden-panel",
     });
     /** Markdown containers this plugin may style: the real transcript and the preview. */
-    const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .rs-previewBody)';
+    const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .ui-mod-previewBody)';
     /** The expanded reasoning body the official UI renders. */
     const REASONING_BODY = '[data-variant="think"][data-expanded] [data-slot="conversation.chat.reasoning.body"]';
     /** The official container for the whole tool-call step group. */
@@ -1175,100 +1175,100 @@ window.__ModuleLoader__.load({
     const COMPOSER_SEAT = "[data-composer-seat]";
     /** The class names the Settings components render. */
     const CLASS = Object.freeze({
-        page: "rs-page",
-        head: "rs-head",
-        lead: "rs-lead",
-        reset: "rs-reset",
-        section: "rs-section",
-        sectionTitle: "rs-sectionTitle",
-        group: "rs-group",
-        groupText: "rs-groupText",
-        title: "rs-title",
-        desc: "rs-desc",
-        control: "rs-control",
-        seg: "rs-seg",
-        segBtn: "rs-segBtn",
-        segBtnOn: "rs-segBtnOn",
-        segMark: "rs-segMark",
-        dot: "rs-dot",
-        switch: "rs-switch",
-        switchOn: "rs-switchOn",
-        switchTrack: "rs-switchTrack",
-        switchKnob: "rs-switchKnob",
-        switchText: "rs-switchText",
-        notice: "rs-notice",
-        subagentBadge: "rs-subagentBadge",
-        subagentText: "rs-subagentText",
-        subagentEffort: "rs-subagentEffort",
-        hoverModel: "rs-hoverModel",
-        hoverModelLabel: "rs-hoverModelLabel",
-        hoverModelValue: "rs-hoverModelValue",
-        modelLabel: "rs-model-label",
-        modelProvider: "rs-model-provider",
-        modelSep: "rs-model-sep",
-        modelName: "rs-model-name",
-        modelBadge: "rs-model-badge",
-        modelMenu: "rs-model-menu",
-        modelMenuName: "rs-model-menu-name",
-        modelMenuProvider: "rs-model-menu-provider",
-        preview: "rs-preview",
-        previewLabel: "rs-previewLabel",
-        previewBody: "rs-previewBody",
-        previewLink: "rs-previewLink",
-        directSettings: "rs-direct-settings",
-        directSettingsIcon: "rs-direct-settings-icon",
-        directSettingsLabel: "rs-direct-settings-label",
+        page: "ui-mod-page",
+        head: "ui-mod-head",
+        lead: "ui-mod-lead",
+        reset: "ui-mod-reset",
+        section: "ui-mod-section",
+        sectionTitle: "ui-mod-sectionTitle",
+        group: "ui-mod-group",
+        groupText: "ui-mod-groupText",
+        title: "ui-mod-title",
+        desc: "ui-mod-desc",
+        control: "ui-mod-control",
+        seg: "ui-mod-seg",
+        segBtn: "ui-mod-segBtn",
+        segBtnOn: "ui-mod-segBtnOn",
+        segMark: "ui-mod-segMark",
+        dot: "ui-mod-dot",
+        switch: "ui-mod-switch",
+        switchOn: "ui-mod-switchOn",
+        switchTrack: "ui-mod-switchTrack",
+        switchKnob: "ui-mod-switchKnob",
+        switchText: "ui-mod-switchText",
+        notice: "ui-mod-notice",
+        subagentBadge: "ui-mod-subagentBadge",
+        subagentText: "ui-mod-subagentText",
+        subagentEffort: "ui-mod-subagentEffort",
+        hoverModel: "ui-mod-hoverModel",
+        hoverModelLabel: "ui-mod-hoverModelLabel",
+        hoverModelValue: "ui-mod-hoverModelValue",
+        modelLabel: "ui-mod-model-label",
+        modelProvider: "ui-mod-model-provider",
+        modelSep: "ui-mod-model-sep",
+        modelName: "ui-mod-model-name",
+        modelBadge: "ui-mod-model-badge",
+        modelMenu: "ui-mod-model-menu",
+        modelMenuName: "ui-mod-model-menu-name",
+        modelMenuProvider: "ui-mod-model-menu-provider",
+        preview: "ui-mod-preview",
+        previewLabel: "ui-mod-previewLabel",
+        previewBody: "ui-mod-previewBody",
+        previewLink: "ui-mod-previewLink",
+        directSettings: "ui-mod-direct-settings",
+        directSettingsIcon: "ui-mod-direct-settings-icon",
+        directSettingsLabel: "ui-mod-direct-settings-label",
     });
     /** Class names for the right-sidebar Settings panel. */
     const SB_CLASS = Object.freeze({
-        root: "rs-sb-root",
-        nav: "rs-sb-nav",
-        navBtn: "rs-sb-navBtn",
-        navBtnOn: "rs-sb-navBtnOn",
-        body: "rs-sb-body",
-        empty: "rs-sb-empty",
+        root: "ui-mod-sidebar-root",
+        nav: "ui-mod-sidebar-nav",
+        navBtn: "ui-mod-sidebar-navBtn",
+        navBtnOn: "ui-mod-sidebar-navBtnOn",
+        body: "ui-mod-sidebar-body",
+        empty: "ui-mod-sidebar-empty",
     });
     /** Class names for the left-sidebar workspace group controller. */
     const WG_CLASS = Object.freeze({
-        header: "rs-wsg-header",
-        arrow: "rs-wsg-arrow",
-        loader: "rs-wsg-loader",
-        name: "rs-wsg-name",
-        count: "rs-wsg-count",
-        actions: "rs-wsg-actions",
-        iconBtn: "rs-wsg-iconBtn",
-        panel: "rs-wsg-panel",
-        menu: "rs-wsg-menu",
-        card: "rs-wsg-card",
-        cardTitle: "rs-wsg-cardTitle",
-        dots: "rs-wsg-dots",
-        dotBtn: "rs-wsg-dotBtn",
-        dot: "rs-wsg-dot",
-        label: "rs-wsg-label",
-        item: "rs-wsg-item",
-        itemDot: "rs-wsg-itemDot",
-        itemName: "rs-wsg-itemName",
-        primary: "rs-wsg-primary",
-        danger: "rs-wsg-danger",
-        actionsRow: "rs-wsg-panelActions",
-        input: "rs-wsg-input",
+        header: "ui-mod-workspace-group-header",
+        arrow: "ui-mod-workspace-group-arrow",
+        loader: "ui-mod-workspace-group-loader",
+        name: "ui-mod-workspace-group-name",
+        count: "ui-mod-workspace-group-count",
+        actions: "ui-mod-workspace-group-actions",
+        iconBtn: "ui-mod-workspace-group-iconBtn",
+        panel: "ui-mod-workspace-group-panel",
+        menu: "ui-mod-workspace-group-menu",
+        card: "ui-mod-workspace-group-card",
+        cardTitle: "ui-mod-workspace-group-cardTitle",
+        dots: "ui-mod-workspace-group-dots",
+        dotBtn: "ui-mod-workspace-group-dotBtn",
+        dot: "ui-mod-workspace-group-dot",
+        label: "ui-mod-workspace-group-label",
+        item: "ui-mod-workspace-group-item",
+        itemDot: "ui-mod-workspace-group-itemDot",
+        itemName: "ui-mod-workspace-group-itemName",
+        primary: "ui-mod-workspace-group-primary",
+        danger: "ui-mod-workspace-group-danger",
+        actionsRow: "ui-mod-workspace-group-panelActions",
+        input: "ui-mod-workspace-group-input",
     });
     /** Class names for the initial System prompt disclosure row. */
     const SP_CLASS = Object.freeze({
-        root: "rs-sysprompt",
-        toggle: "rs-sysprompt-toggle",
-        leading: "rs-sysprompt-leading",
-        iconIdle: "rs-sysprompt-iconIdle",
-        chevronHover: "rs-sysprompt-chevronHover",
-        title: "rs-sysprompt-title",
-        sep: "rs-sysprompt-sep",
-        chars: "rs-sysprompt-chars",
-        collapse: "rs-sysprompt-collapse",
-        collapseInner: "rs-sysprompt-collapseInner",
-        body: "rs-sysprompt-body",
-        bar: "rs-sysprompt-bar",
-        copy: "rs-sysprompt-copy",
-        pre: "rs-sysprompt-pre",
+        root: "ui-mod-system-prompt",
+        toggle: "ui-mod-system-prompt-toggle",
+        leading: "ui-mod-system-prompt-leading",
+        iconIdle: "ui-mod-system-prompt-iconIdle",
+        chevronHover: "ui-mod-system-prompt-chevronHover",
+        title: "ui-mod-system-prompt-title",
+        sep: "ui-mod-system-prompt-sep",
+        chars: "ui-mod-system-prompt-chars",
+        collapse: "ui-mod-system-prompt-collapse",
+        collapseInner: "ui-mod-system-prompt-collapseInner",
+        body: "ui-mod-system-prompt-body",
+        bar: "ui-mod-system-prompt-bar",
+        copy: "ui-mod-system-prompt-copy",
+        pre: "ui-mod-system-prompt-pre",
     });
     /** One CSS rule block, indented for a readable generated stylesheet. */
     const rule = (selector, body) => `${selector} {\n${body}\n}`;
@@ -1281,29 +1281,29 @@ window.__ModuleLoader__.load({
         const blocks = [];
         // Ink and fold-motion variables, keyed off the colour scheme on <body>.
         blocks.push(rule(":root", [
-            `  --dsh-rs-heading-ink: ${HEADING_INK_LIGHT};`,
-            `  --dsh-rs-strong-ink: ${STRONG_INK_LIGHT};`,
-            "  --dsh-rs-fold-duration: 180ms;",
-            "  --dsh-rs-fold-ease: cubic-bezier(0.2, 0, 0, 1);",
-        ].join("\n")), rule("body[data-ds-dark-theme]", `  --dsh-rs-heading-ink: ${HEADING_INK_DARK};\n  --dsh-rs-strong-ink: ${STRONG_INK_DARK};`));
+            `  --dsh-ui-mod-heading-ink: ${HEADING_INK_LIGHT};`,
+            `  --dsh-ui-mod-strong-ink: ${STRONG_INK_LIGHT};`,
+            "  --dsh-ui-mod-fold-duration: 180ms;",
+            "  --dsh-ui-mod-fold-ease: cubic-bezier(0.2, 0, 0, 1);",
+        ].join("\n")), rule("body[data-ds-dark-theme]", `  --dsh-ui-mod-heading-ink: ${HEADING_INK_DARK};\n  --dsh-ui-mod-strong-ink: ${STRONG_INK_DARK};`));
         // ── Typography and emphasis (always on) ─────────────────────────────────
-        blocks.push(rule(`${SCOPE} :is(h1,h2,h3,h4,h5,h6)`, "  color: var(--dsh-rs-heading-ink);"), 
+        blocks.push(rule(`${SCOPE} :is(h1,h2,h3,h4,h5,h6)`, "  color: var(--dsh-ui-mod-heading-ink);"), 
         // CJK Regular→Bold is roughly one device pixel at 14px; the darker ink is
         // the second channel that keeps emphasis visible when the face lacks 700.
-        rule(`${SCOPE} strong,\n${SCOPE} b`, "  font-weight: 700;\n  color: var(--dsh-rs-strong-ink);"), rule(`${SCOPE} :is(h1,h2,h3,h4,h5,h6) :is(strong,b)`, "  font-weight: inherit;\n  color: inherit;"), rule(`${SCOPE} :is(h1,h2,h3)`, "  margin: 28px 0 12px;\n  line-height: 1.3;\n  scroll-margin-top: 20px;"), rule(`${SCOPE} :is(h4,h5,h6)`, "  margin: 18px 0 8px;\n  line-height: 1.35;\n  scroll-margin-top: 20px;"), rule(`${SCOPE} blockquote`, [
+        rule(`${SCOPE} strong,\n${SCOPE} b`, "  font-weight: 700;\n  color: var(--dsh-ui-mod-strong-ink);"), rule(`${SCOPE} :is(h1,h2,h3,h4,h5,h6) :is(strong,b)`, "  font-weight: inherit;\n  color: inherit;"), rule(`${SCOPE} :is(h1,h2,h3)`, "  margin: 28px 0 12px;\n  line-height: 1.3;\n  scroll-margin-top: 20px;"), rule(`${SCOPE} :is(h4,h5,h6)`, "  margin: 18px 0 8px;\n  line-height: 1.35;\n  scroll-margin-top: 20px;"), rule(`${SCOPE} blockquote`, [
             "  margin: 12px 0 0;",
             "  padding: 8px 12px;",
-            "  border-left-color: var(--dsh-rs-accent);",
+            "  border-left-color: var(--dsh-ui-mod-accent);",
             "  border-radius: var(--dsw-radius-xs);",
-            "  color: var(--dsh-rs-quote-ink);",
-            "  background: var(--dsh-rs-accent-wash);",
-        ].join("\n")), rule(`${SCOPE} table th`, "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-rs-accent);"), rule(`${SCOPE} [data-code-block-banner]`, "  background: var(--dsw-alias-markdown-code-block-banner);\n  border-bottom: .5px solid var(--dsh-rs-divider);"));
+            "  color: var(--dsh-ui-mod-quote-ink);",
+            "  background: var(--dsh-ui-mod-accent-wash);",
+        ].join("\n")), rule(`${SCOPE} table th`, "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-ui-mod-accent);"), rule(`${SCOPE} [data-code-block-banner]`, "  background: var(--dsw-alias-markdown-code-block-banner);\n  border-bottom: .5px solid var(--dsh-ui-mod-divider);"));
         // ── Structural colour (always on; neutral accent turns it grey) ─────────
-        blocks.push(rule(`${SCOPE} :not(pre) > code`, "  color: var(--dsh-rs-inline-ink);\n  border: 1px solid var(--dsh-rs-inline-border);"), rule(`${SCOPE} li::marker`, "  color: var(--dsh-rs-accent);"), rule(`${SCOPE} hr`, "  background: var(--dsh-rs-divider);"), rule(`${SCOPE} table td`, "  border-bottom-color: var(--dsh-rs-divider);"), rule(`${SCOPE} [data-code-block-banner],\n${SCOPE} [data-code-block-banner] :is(span,div)`, "  color: var(--dsh-rs-banner-ink);"));
+        blocks.push(rule(`${SCOPE} :not(pre) > code`, "  color: var(--dsh-ui-mod-inline-ink);\n  border: 1px solid var(--dsh-ui-mod-inline-border);"), rule(`${SCOPE} li::marker`, "  color: var(--dsh-ui-mod-accent);"), rule(`${SCOPE} hr`, "  background: var(--dsh-ui-mod-divider);"), rule(`${SCOPE} table td`, "  border-bottom-color: var(--dsh-ui-mod-divider);"), rule(`${SCOPE} [data-code-block-banner],\n${SCOPE} [data-code-block-banner] :is(span,div)`, "  color: var(--dsh-ui-mod-banner-ink);"));
         // ── Built-in reading defaults (no scattered switches) ──────────────────
         // The code card is deliberately absent here: the shipped stylesheet already
         // owns its plate, radius and (absent) outline, so the plugin adds nothing.
-        blocks.push(rule(`${SCOPE} table tbody tr:nth-child(even)`, "  background: var(--dsh-rs-stripe);"));
+        blocks.push(rule(`${SCOPE} table tbody tr:nth-child(even)`, "  background: var(--dsh-ui-mod-stripe);"));
         // ── Reasoning chain scroll ─────────────────────────────────────────────
         // The official scrollbar.css owns the `::-webkit-scrollbar*` skin and keys
         // it off custom properties. Never declare `scrollbar-width`/`scrollbar-color`
@@ -1319,8 +1319,8 @@ window.__ModuleLoader__.load({
             "  --dsh-scrollbar-width: 4px;",
             "  --dsh-scrollbar-thumb-border: 0px;",
             "  --dsh-scrollbar-track-margin: 4px;",
-            "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-rs-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
-            "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-rs-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
+            "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-ui-mod-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
+            "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-ui-mod-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
         ].join("\n")));
         for (const level of REASONING_LEVELS) {
             blocks.push(rule(`html[${ATTR.reasoningScroll}="${level}"] ${REASONING_BODY}`, `  max-height: ${REASONING_HEIGHT[level]}px;`));
@@ -1346,7 +1346,7 @@ window.__ModuleLoader__.load({
         // ── Left-sidebar cleanup ──────────────────────────────────────────────────
         blocks.push(rule(`html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`, "  display: none !important;"), rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"));
         // ── Workspace groups (left sidebar) ───────────────────────────────────────
-        // Grouping is purely visual: the controller only sets `data-rs-wsg-*`
+        // Grouping is purely visual: the controller only sets `data-ui-mod-workspace-group-*`
         // markers and inline `order`, so this stylesheet owns the whole look. The
         // tree becomes a flex column so `order` can reorder the official group
         // sections without wrapping or reparenting a single React node.
@@ -1354,11 +1354,11 @@ window.__ModuleLoader__.load({
         // Hierarchy is carried by a 2.5px colour rail on the leading edge plus
         // vertical rhythm — never by an indent, so a narrow sidebar keeps its width.
         const wsgScope = `html[${ATTR.workspaceGroups}="on"]`;
-        const wsgTree = `${wsgScope} [role="tree"][data-rs-wsg-tree="true"]`;
-        const wsgHeader = `${wsgTree} > [data-rs-wsg-header]`;
+        const wsgTree = `${wsgScope} [role="tree"][data-ui-mod-workspace-group-tree="true"]`;
+        const wsgHeader = `${wsgTree} > [data-ui-mod-workspace-group-header]`;
         /** The hand-drawn ring only draws while the native loader is unavailable. */
-        const wsgCssRing = `${wsgTree}:not([data-rs-wsg-native-loader="true"])`;
-        const wsgRail = `${wsgTree} > [data-rs-wsg-rail]`;
+        const wsgCssRing = `${wsgTree}:not([data-ui-mod-workspace-group-native-loader="true"])`;
+        const wsgRail = `${wsgTree} > [data-ui-mod-workspace-group-rail]`;
         /** Any workspace row inside the tree, relative to the selected section. */
         const wsgRowDesc = `[data-row-key^="workspace:"]`;
         // The ongoing loader mirrors the official `StateDot` (`OngoingLoader`): one
@@ -1406,14 +1406,14 @@ window.__ModuleLoader__.load({
                 // punches the hole out.
                 `  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - ${SPIN_STROKE}), #000 calc(100% - ${SPIN_STROKE}));`,
                 `  mask-image: radial-gradient(farthest-side, transparent calc(100% - ${SPIN_STROKE}), #000 calc(100% - ${SPIN_STROKE}));`,
-                "  animation: dsh-rs-wsg-spin 1.5s linear infinite;",
+                "  animation: dsh-ui-mod-workspace-group-spin 1.5s linear infinite;",
                 "  pointer-events: none;",
             ].join("\n")),
         ];
         // Each accent reused verbatim from `palettes.ts`: the rail takes the accent
         // itself, the tint the low-alpha wash of the same accent.
         for (const id of ACCENT_IDS) {
-            blocks.push(rule(`${wsgScope} [data-rs-wsg-color="${id}"],\n${wsgScope} [data-rs-wsg-dot="${id}"]`, `  --dsh-rs-wsg-bar: var(--dsh-rs-wsg-${id});\n  --dsh-rs-wsg-tint: var(--dsh-rs-wsg-${id}-wash);`));
+            blocks.push(rule(`${wsgScope} [data-ui-mod-workspace-group-color="${id}"],\n${wsgScope} [data-ui-mod-workspace-group-dot="${id}"]`, `  --dsh-ui-mod-workspace-group-bar: var(--dsh-ui-mod-workspace-group-${id});\n  --dsh-ui-mod-workspace-group-tint: var(--dsh-ui-mod-workspace-group-${id}-wash);`));
         }
         blocks.push(rule(wsgTree, [
             "  display: flex;",
@@ -1432,10 +1432,10 @@ window.__ModuleLoader__.load({
             "  left: 2px;",
             "  width: 2.5px;",
             "  border-radius: 999px;",
-            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+            "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-state-business-primary));",
             "  pointer-events: none;",
             "  z-index: 1;",
-            "  transition: top var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+            "  transition: top var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(wsgHeader, [
             "  position: relative;",
             "  display: flex;",
@@ -1456,7 +1456,7 @@ window.__ModuleLoader__.load({
             "  transition: color .15s, background-color .15s;",
         ].join("\n")), rule(`${wsgHeader}:hover`, [
             "  color: var(--dsw-alias-label-secondary);",
-            "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
+            "  background: var(--dsh-ui-mod-workspace-group-tint, var(--dsw-alias-interactive-bg-hover));",
         ].join("\n")), rule(`${wsgHeader}:hover > .${WG_CLASS.actions},\n${wsgHeader}:focus-within > .${WG_CLASS.actions}`, "  display: inline-flex;"), rule(`${wsgHeader}:focus-visible`, [
             "  outline: 2px solid var(--dsw-alias-state-business-primary);",
             "  outline-offset: -2px;",
@@ -1472,10 +1472,10 @@ window.__ModuleLoader__.load({
             "  height: 14px;",
             "  color: inherit;",
             "  transform: rotate(90deg);",
-            "  transition: transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+            "  transition: transform var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"] > .${WG_CLASS.arrow}`, "  transform: rotate(0deg);"), 
         // Collapsed group status indicator inside the chevron slot (hidden on hover/focus-visible).
-        `@keyframes dsh-rs-wsg-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`, rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`, "  opacity: 0;"), ...loaderRules(`${wsgCssRing} > [data-rs-wsg-header][aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
+        `@keyframes dsh-ui-mod-workspace-group-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}`, rule(`${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow} > svg`, "  opacity: 0;"), ...loaderRules(`${wsgCssRing} > [data-ui-mod-workspace-group-header][aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}`), rule(`${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, [
             "  content: \"\";",
             "  position: absolute;",
             "  inset: 0;",
@@ -1484,13 +1484,13 @@ window.__ModuleLoader__.load({
             "  height: 6px;",
             "  border-radius: 999px;",
             "  pointer-events: none;",
-        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-success-primary);"), 
+        ].join("\n")), rule(`${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after`, "  background: var(--dsw-alias-state-success-primary);"), 
         // Collapsed workdir status indicator on the official row's first icon slot
         // (no DOM injection). The solid dot parks in the folder glyph's empty
         // top-right notch; its top edge sits level with the glyph's highest pixel
         // (the icon is 16px centred in a 20px slot, so that edge is 2px down), so
         // the badge never pokes above the icon.
-        rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), ...loaderRules(`${wsgCssRing} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child`), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, [
+        rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status] > span:first-child`, "  position: relative;"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover) > span:first-child > svg`, "  opacity: 0;"), ...loaderRules(`${wsgCssRing} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover) > span:first-child`), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover) > span:first-child::after,\n${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover) > span:first-child::after`, [
             "  content: \"\";",
             "  position: absolute;",
             "  right: -1px;",
@@ -1501,7 +1501,7 @@ window.__ModuleLoader__.load({
             "  border-radius: 999px;",
             "  border: 1.5px solid var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
             "  pointer-events: none;",
-        ].join("\n")), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="error"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="warning"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="done"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-success-primary);"), 
+        ].join("\n")), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="error"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-error-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="warning"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-warn-primary);"), rule(`${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="done"]:not(:hover) > span:first-child::after`, "  background: var(--dsw-alias-state-success-primary);"), 
         // Native ongoing loader containers. One lives inside the chevron slot of a
         // collapsed header, one is absolutely positioned over a collapsed workdir
         // row's icon slot (the official row is never touched). Both hold a real
@@ -1519,7 +1519,7 @@ window.__ModuleLoader__.load({
             "  align-items: center;",
             "  justify-content: center;",
             "  pointer-events: none;",
-        ].join("\n")), rule(`${wsgHeader}:hover > .${WG_CLASS.arrow} > .${WG_CLASS.loader},\n${wsgHeader}:focus-visible > .${WG_CLASS.arrow} > .${WG_CLASS.loader}`, "  opacity: 0;"), rule(`[data-rs-wsg-loader]`, [
+        ].join("\n")), rule(`${wsgHeader}:hover > .${WG_CLASS.arrow} > .${WG_CLASS.loader},\n${wsgHeader}:focus-visible > .${WG_CLASS.arrow} > .${WG_CLASS.loader}`, "  opacity: 0;"), rule(`[data-ui-mod-workspace-group-loader]`, [
             "  position: absolute;",
             // No inset, no auto margins and no transition: the controller owns
             // left/top and re-measures every frame, so any CSS nudge would lag.
@@ -1529,7 +1529,7 @@ window.__ModuleLoader__.load({
             "  justify-content: center;",
             "  pointer-events: none;",
             "  z-index: 1;",
-        ].join("\n")), rule(`[data-rs-wsg-loader][data-rs-wsg-hidden="true"]`, "  opacity: 0;"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
+        ].join("\n")), rule(`[data-ui-mod-workspace-group-loader][data-ui-mod-workspace-group-hidden="true"]`, "  opacity: 0;"), rule(`${wsgHeader} > .${WG_CLASS.name}`, [
             "  flex: 0 1 auto;",
             "  min-width: 0;",
             "  overflow: hidden;",
@@ -1569,9 +1569,9 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:hover`, [
             "  color: var(--dsw-alias-label-primary);",
             "  background: var(--dsw-alias-interactive-bg-hover);",
-        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`${wsgTree} > [data-rs-wsg-member]`, [
-            "  transition: max-height var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
-        ].join("\n")), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-animating="true"]`, "  overflow: hidden;"), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]`, [
+        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`${wsgTree} > [data-ui-mod-workspace-group-member]`, [
+            "  transition: max-height var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+        ].join("\n")), rule(`${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-animating="true"]`, "  overflow: hidden;"), rule(`${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-collapsed="true"]`, [
             "  max-height: 0;",
             "  opacity: 0;",
             "  overflow: hidden;",
@@ -1580,32 +1580,32 @@ window.__ModuleLoader__.load({
             "  margin-bottom: 0;",
             "  padding-top: 0;",
             "  padding-bottom: 0;",
-        ].join("\n")), rule(`${wsgTree} > [data-rs-wsg-member][data-rs-wsg-collapsed="true"]:not([data-rs-wsg-animating="true"])`, "  visibility: hidden;"), 
+        ].join("\n")), rule(`${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-collapsed="true"]:not([data-ui-mod-workspace-group-animating="true"])`, "  visibility: hidden;"), 
         // Selected workspaces: the official soft fill plus a hairline edge, no badge.
-        rule(`${wsgTree} > [data-rs-wsg-selected="true"] ${wsgRowDesc}`, [
+        rule(`${wsgTree} > [data-ui-mod-workspace-group-selected="true"] ${wsgRowDesc}`, [
             "  background: var(--dsw-alias-interactive-bg-hover);",
             "  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);",
             "  border-radius: var(--dsw-radius-sm);",
         ].join("\n")), 
         // Group end: breathing room only. A hairline here would fight the rounded
         // rail and the header's rounded corners.
-        rule(`${wsgTree} > [data-rs-wsg-end="true"]`, "  margin-bottom: 6px;"), 
+        rule(`${wsgTree} > [data-ui-mod-workspace-group-end="true"]`, "  margin-bottom: 6px;"), 
         // Drop markers follow the official `workspaceDropBefore/After` line style.
         // Markers are painted on the header (before a group) or on a member row
         // (after a group), so the marker element must be a containing block.
-        rule(`${wsgTree} > [data-rs-wsg-drop]`, "  position: relative;"), rule(`${wsgTree} > [data-rs-wsg-drop="before"]::after,\n${wsgTree} > [data-rs-wsg-drop="after"]::after`, [
+        rule(`${wsgTree} > [data-ui-mod-workspace-group-drop]`, "  position: relative;"), rule(`${wsgTree} > [data-ui-mod-workspace-group-drop="before"]::after,\n${wsgTree} > [data-ui-mod-workspace-group-drop="after"]::after`, [
             "  content: \"\";",
             "  position: absolute;",
             "  z-index: 2;",
             "  inset-inline: 0;",
             "  height: 2px;",
             "  border-radius: 1px;",
-            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+            "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-state-business-primary));",
             "  pointer-events: none;",
-        ].join("\n")), rule(`${wsgTree} > [data-rs-wsg-drop="before"]::after`, "  top: -3px;"), rule(`${wsgTree} > [data-rs-wsg-drop="after"]::after`, "  bottom: -3px;"), rule(`${wsgHeader}[data-rs-wsg-drop="into"]`, [
+        ].join("\n")), rule(`${wsgTree} > [data-ui-mod-workspace-group-drop="before"]::after`, "  top: -3px;"), rule(`${wsgTree} > [data-ui-mod-workspace-group-drop="after"]::after`, "  bottom: -3px;"), rule(`${wsgHeader}[data-ui-mod-workspace-group-drop="into"]`, [
             "  color: var(--dsw-alias-label-primary);",
-            "  background: var(--dsh-rs-wsg-tint, var(--dsw-alias-interactive-bg-hover));",
-            "  box-shadow: inset 0 0 0 1px var(--dsh-rs-wsg-bar, var(--dsw-alias-state-business-primary));",
+            "  background: var(--dsh-ui-mod-workspace-group-tint, var(--dsw-alias-interactive-bg-hover));",
+            "  box-shadow: inset 0 0 0 1px var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-state-business-primary));",
         ].join("\n")), 
         // ── Floating panel: context menu and group card ────────────────────────
         rule(`.${WG_CLASS.panel}`, [
@@ -1661,7 +1661,7 @@ window.__ModuleLoader__.load({
             "  width: 8px;",
             "  height: 8px;",
             "  border-radius: 999px;",
-            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+            "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
         ].join("\n")), rule(`.${WG_CLASS.itemName}`, "  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;"), 
         // Six 12px dots; the selected one carries the double ring.
         rule(`.${WG_CLASS.dots}`, "  display: flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 2px;"), rule(`.${WG_CLASS.dotBtn}`, [
@@ -1680,11 +1680,11 @@ window.__ModuleLoader__.load({
             "  width: 12px;",
             "  height: 12px;",
             "  border-radius: 999px;",
-            "  background: var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+            "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
             "  transition: transform .12s ease;",
-        ].join("\n")), rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"), rule(`.${WG_CLASS.dotBtn}[data-rs-wsg-dot-on="true"]`, [
+        ].join("\n")), rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"), rule(`.${WG_CLASS.dotBtn}[data-ui-mod-workspace-group-dot-on="true"]`, [
             "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1),",
-            "    0 0 0 3.5px var(--dsh-rs-wsg-bar, var(--dsw-alias-label-tertiary));",
+            "    0 0 0 3.5px var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
         ].join("\n")), rule(`.${WG_CLASS.dotBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 1px;"), rule(`.${WG_CLASS.actionsRow}`, [
             "  display: flex;",
             "  justify-content: flex-end;",
@@ -1693,7 +1693,7 @@ window.__ModuleLoader__.load({
             "  box-sizing: border-box;",
             "  margin-top: 2px;",
             "  padding-top: 6px;",
-            "  border-top: .5px solid var(--dsh-rs-divider, var(--dsw-alias-border-l2));",
+            "  border-top: .5px solid var(--dsh-ui-mod-divider, var(--dsw-alias-border-l2));",
         ].join("\n")), rule(`.${WG_CLASS.actionsRow} > .${WG_CLASS.item}`, "  width: auto;\n  padding: 4px 10px;"), rule(`.${WG_CLASS.input}`, [
             "  box-sizing: border-box;",
             "  width: 100%;",
@@ -1709,8 +1709,8 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"));
         blocks.push([
             "@media (prefers-reduced-motion: reduce) {",
-            `  ${rule(":root", "    --dsh-rs-fold-duration: 0ms;")}`,
-            `  ${rule(`${wsgHeader}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n  ${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-rs-wsg-status="ongoing"]:not(:hover) > span:first-child::after`, "    animation: none;")}`,
+            `  ${rule(":root", "    --dsh-ui-mod-fold-duration: 0ms;")}`,
+            `  ${rule(`${wsgHeader}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover):not(:focus-visible) > .${WG_CLASS.arrow}::after,\n  ${wsgTree} ${wsgRowDesc}[aria-expanded="false"][data-ui-mod-workspace-group-status="ongoing"]:not(:hover) > span:first-child::after`, "    animation: none;")}`,
             "}",
         ].join("\n"));
         return blocks.join("\n\n");
@@ -1961,7 +1961,7 @@ window.__ModuleLoader__.load({
             "  font-size: 11px;",
             "  line-height: 14px;",
             "  color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary));",
-        ].join("\n")), rule('button:has([data-rs-model-placement="menu"])', [
+        ].join("\n")), rule('button:has([data-ui-mod-model-placement="menu"])', [
             "  height: auto !important;",
             "  min-height: 44px;",
             "  padding-top: 6px !important;",
@@ -1985,7 +1985,7 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(`.${CLASS.previewBody}`, "  font: var(--dsw-font-markdown-base);\n  color: var(--dsw-alias-label-primary);"), rule(`.${CLASS.previewBody} h3`, "  font-size: 1.15em;\n  line-height: 1.35;\n  margin: 0 0 8px;"), rule(`.${CLASS.previewBody} p`, "  margin: 8px 0 0;"), rule(`.${CLASS.previewLink}`, "  color: var(--dsw-alias-link);\n  text-decoration: underline;\n  text-underline-offset: 2px;"), rule(`.${CLASS.previewBody} blockquote`, [
             "  margin: 10px 0 0;",
             "  padding: 6px 10px 6px 12px;",
-            "  border-left: 2px solid var(--dsh-rs-divider);",
+            "  border-left: 2px solid var(--dsh-ui-mod-divider);",
             "  border-radius: var(--dsw-radius-xs);",
             "  background: var(--dsw-alias-bg-module-platform);",
         ].join("\n")), rule(`.${CLASS.previewBody} :not(pre) > code`, [
@@ -2000,17 +2000,17 @@ window.__ModuleLoader__.load({
             "  overflow: auto;",
             "  background: var(--dsw-alias-markdown-code-block);",
             "  border-radius: var(--dsw-radius-sm);",
-        ].join("\n")), rule(`.${CLASS.previewBody} pre code`, "  font-family: var(--ds-font-family-code);\n  font-size: .875em;\n  background: transparent;\n  border: 0;\n  padding: 0;"), rule(`.${CLASS.previewBody} pre code .line`, "  display: block;"), rule(`.${CLASS.previewBody} .md-code-block-banner`, "  padding: 0 10px;\n  min-height: 22px;\n  font-size: 11px;\n  line-height: 22px;"), rule(`.${CLASS.previewBody} table`, "  width: 100%;\n  border-collapse: collapse;\n  margin: 10px 0 0;\n  font-size: .95em;"), rule(`.${CLASS.previewBody} :is(th,td)`, "  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--dsh-rs-divider);"), rule(`.${CLASS.previewBody} th`, "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-rs-divider);\n  font-weight: 600;"));
+        ].join("\n")), rule(`.${CLASS.previewBody} pre code`, "  font-family: var(--ds-font-family-code);\n  font-size: .875em;\n  background: transparent;\n  border: 0;\n  padding: 0;"), rule(`.${CLASS.previewBody} pre code .line`, "  display: block;"), rule(`.${CLASS.previewBody} .md-code-block-banner`, "  padding: 0 10px;\n  min-height: 22px;\n  font-size: 11px;\n  line-height: 22px;"), rule(`.${CLASS.previewBody} table`, "  width: 100%;\n  border-collapse: collapse;\n  margin: 10px 0 0;\n  font-size: .95em;"), rule(`.${CLASS.previewBody} :is(th,td)`, "  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--dsh-ui-mod-divider);"), rule(`.${CLASS.previewBody} th`, "  background: var(--dsw-alias-bg-module-platform);\n  border-bottom-color: var(--dsh-ui-mod-divider);\n  font-weight: 600;"));
         // Syntax-preview spans. Class-based rather than inline styles so the preview
         // markup stays declarative and the palette is defined in one place.
         const PREVIEW_TOKENS = {
-            "rs-tok-keyword": "--shiki-token-keyword",
-            "rs-tok-string": "--shiki-token-string",
-            "rs-tok-fn": "--shiki-token-function",
-            "rs-tok-comment": "--shiki-token-comment",
-            "rs-tok-num": "--shiki-token-constant",
-            "rs-tok-punc": "--shiki-token-punctuation",
-            "rs-tok-param": "--shiki-token-parameter",
+            "ui-mod-tok-keyword": "--shiki-token-keyword",
+            "ui-mod-tok-string": "--shiki-token-string",
+            "ui-mod-tok-fn": "--shiki-token-function",
+            "ui-mod-tok-comment": "--shiki-token-comment",
+            "ui-mod-tok-num": "--shiki-token-constant",
+            "ui-mod-tok-punc": "--shiki-token-punctuation",
+            "ui-mod-tok-param": "--shiki-token-parameter",
         };
         for (const [className, variable] of Object.entries(PREVIEW_TOKENS)) {
             blocks.push(rule(`.${className}`, `  color: var(${variable});`));
@@ -2135,7 +2135,7 @@ window.__ModuleLoader__.load({
             "  line-height: calc(24px + var(--dsh-content-font-delta, 0px));",
             "  text-align: left;",
             "  cursor: pointer;",
-            "  transition: color var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+            "  transition: color var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`.${SP_CLASS.toggle}:hover`, "  color: var(--dsw-alias-label-secondary);"), rule(`.${SP_CLASS.toggle}:focus-visible`, [
             "  outline: 2px solid var(--dsw-alias-state-business-primary);",
             "  outline-offset: 2px;",
@@ -2153,13 +2153,13 @@ window.__ModuleLoader__.load({
         ].join("\n")), rule(`.${SP_CLASS.leading} svg`, [
             "  width: calc(14px + var(--dsh-content-font-delta, 0px));",
             "  height: calc(14px + var(--dsh-content-font-delta, 0px));",
-        ].join("\n")), rule(`.${SP_CLASS.iconIdle}`, "  display: inline-flex;\n  opacity: 1;\n  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));"), rule(`.${SP_CLASS.chevronHover}`, [
+        ].join("\n")), rule(`.${SP_CLASS.iconIdle}`, "  display: inline-flex;\n  opacity: 1;\n  transition: opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));"), rule(`.${SP_CLASS.chevronHover}`, [
             "  position: absolute;",
             "  inset: 0;",
             "  margin: auto;",
             "  opacity: 0;",
             "  transform: rotate(0deg);",
-            "  transition: opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), transform var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
+            "  transition: opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), transform var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.iconIdle},\n.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.iconIdle}`, "  opacity: 0;"), rule(`.${SP_CLASS.toggle}:hover .${SP_CLASS.chevronHover},\n.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.chevronHover}`, "  opacity: 1;"), rule(`.${SP_CLASS.root}[data-open="true"] .${SP_CLASS.chevronHover}`, "  transform: rotate(180deg);"), rule(`.${SP_CLASS.title}`, [
             "  flex: none;",
             "  font-size: var(--dsh-content-font-size-secondary, 13px);",
@@ -2186,12 +2186,12 @@ window.__ModuleLoader__.load({
             "  grid-template-rows: 0fr;",
             "  opacity: 0;",
             "  visibility: hidden;",
-            "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear var(--dsh-rs-fold-duration, 180ms);",
+            "  transition: grid-template-rows var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear var(--dsh-ui-mod-fold-duration, 180ms);",
         ].join("\n")), rule(`.${SP_CLASS.root}[data-open="true"] > .${SP_CLASS.collapse}`, [
             "  grid-template-rows: 1fr;",
             "  opacity: 1;",
             "  visibility: visible;",
-            "  transition: grid-template-rows var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-rs-fold-duration, 180ms) var(--dsh-rs-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear 0ms;",
+            "  transition: grid-template-rows var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), visibility 0ms linear 0ms;",
         ].join("\n")), rule(`.${SP_CLASS.collapseInner}`, "  min-height: 0;\n  overflow: hidden;"), rule(`.${SP_CLASS.body}`, [
             "  box-sizing: border-box;",
             "  width: calc(100% - 22px - var(--dsh-content-font-delta, 0px));",
@@ -2233,8 +2233,8 @@ window.__ModuleLoader__.load({
             "  --dsh-scrollbar-width: 4px;",
             "  --dsh-scrollbar-thumb-border: 0px;",
             "  --dsh-scrollbar-track-margin: 4px;",
-            "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-rs-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
-            "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-rs-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
+            "  --dsh-scrollbar-thumb: color-mix(in srgb, var(--dsh-ui-mod-accent) 28%, var(--dsw-alias-scrollbar-bg-l2));",
+            "  --dsh-scrollbar-thumb-hover: color-mix(in srgb, var(--dsh-ui-mod-accent) 55%, var(--dsw-alias-scrollbar-hover-l2));",
         ].join("\n")));
         // Narrow settings pages: the row becomes a stack, controls go full width.
         blocks.push(`@media (max-width: 560px) {\n${[
@@ -2256,10 +2256,10 @@ window.__ModuleLoader__.load({
     /** The official panel-details card carries this stable semantic attribute. */
     const HOVER_CARD_SELECTOR = "[data-session-panel-details]";
     /** Our injected row; also the attribute the cleanup/dispose path removes. */
-    const HOVER_MODEL_SELECTOR = "[data-rs-hover-model]";
+    const HOVER_MODEL_SELECTOR = "[data-ui-mod-hover-model]";
     /** Idempotence key recorded on the card, so our own mutation cannot loop. */
-    const HOVER_KEY_ATTRIBUTE = "data-rs-hover-model-key";
-    const isOwnHoverNode = (node) => Boolean(node.hasAttribute("data-rs-hover-model") || node.classList.contains("rs-hoverModel"));
+    const HOVER_KEY_ATTRIBUTE = "data-ui-mod-hover-model-key";
+    const isOwnHoverNode = (node) => Boolean(node.hasAttribute("data-ui-mod-hover-model") || node.classList.contains("ui-mod-hoverModel"));
     function removeHoverNode(node) {
         if (!node)
             return;
@@ -2291,7 +2291,7 @@ window.__ModuleLoader__.load({
      * The official card is `[data-session-panel-details]` with a title child, an
      * optional "负责人" line, then status/facts. We never replace or reorder those
      * nodes: the row is inserted after the title (or after the owner line) and is
-     * marked `data-rs-hover-model`, so it can be updated and removed without
+     * marked `data-ui-mod-hover-model`, so it can be updated and removed without
      * touching official markup.
      *
      * If a future DSH release shows the model natively, the card's own text already
@@ -2362,13 +2362,13 @@ window.__ModuleLoader__.load({
                 return;
             stripCard(card);
             const row = document.createElement("div");
-            row.className = "rs-hoverModel";
-            row.setAttribute("data-rs-hover-model", "");
+            row.className = "ui-mod-hoverModel";
+            row.setAttribute("data-ui-mod-hover-model", "");
             const labelNode = document.createElement("span");
-            labelNode.className = "rs-hoverModelLabel";
+            labelNode.className = "ui-mod-hoverModelLabel";
             labelNode.textContent = prefix;
             const valueNode = document.createElement("span");
-            valueNode.className = "rs-hoverModelValue";
+            valueNode.className = "ui-mod-hoverModelValue";
             valueNode.textContent = route.text;
             row.appendChild(labelNode);
             row.appendChild(valueNode);
@@ -2475,7 +2475,7 @@ window.__ModuleLoader__.load({
     const STEP_TOGGLE_SELECTOR = "[data-disclosure-row][aria-expanded], [data-disclosure-header] button[aria-expanded]";
     const GENERIC_STEP_TOGGLE_SELECTOR = '[role="button"][aria-expanded], button[aria-expanded], [data-expandable][aria-expanded], [data-sample][aria-expanded]';
     const NON_STEP_FLOW_KINDS = new Set([
-        "rs-system-prompt",
+        "ui-mod-system-prompt",
         "system-prompt",
         "turn-process",
         "turn-tail",
@@ -3363,10 +3363,10 @@ window.__ModuleLoader__.load({
      * search tree have different shapes and are therefore left alone). This
      * controller groups those sections **visually** with CSS Flex `order`:
      *
-     *   - the tree gets `data-rs-wsg-tree="true"` (and `display: flex` in the
+     *   - the tree gets `data-ui-mod-workspace-group-tree="true"` (and `display: flex` in the
      *     stylesheet); every non-empty group gets a plugin-owned header row
-     *     `[data-rs-wsg-header="<groupId>"]` at `order = i * 1000`, and its
-     *     workspace sections get `data-rs-wsg-member="<groupId>"` at
+     *     `[data-ui-mod-workspace-group-header="<groupId>"]` at `order = i * 1000`, and its
+     *     workspace sections get `data-ui-mod-workspace-group-member="<groupId>"` at
      *     `order = i * 1000 + memberIndex + 1`;
      *   - ungrouped workspaces keep their original relative order at
      *     `order = 100000 + i`, without a header.
@@ -3387,13 +3387,13 @@ window.__ModuleLoader__.load({
      *     whole group before/after it.
      *
      * The colour rail is one absolutely positioned pill per visible group
-     * (`[data-rs-wsg-rail="<groupId>"]`) measured from the header and the last
+     * (`[data-ui-mod-workspace-group-rail="<groupId>"]`) measured from the header and the last
      * visible member and animated through CSS transitions, so it grows and shrinks
      * with the official row animation instead of being spliced out of per-section
      * pseudo elements.
      *
      * `dispose()` (or switching the feature off) removes every node, every
-     * `data-rs-wsg-*` attribute and every inline `style.order`, so the official
+     * `data-ui-mod-workspace-group-*` attribute and every inline `style.order`, so the official
      * markup is byte-identical again.
      */
     const STATUS_PRIORITY = {
@@ -3578,27 +3578,27 @@ window.__ModuleLoader__.load({
     const TREE_SELECTOR = '[role="tree"]';
     const ROW_KEY_ATTR = "data-row-key";
     const WORKSPACE_ROW_PREFIX = "workspace:";
-    const TREE_ATTR = "data-rs-wsg-tree";
-    const HEADER_ATTR = "data-rs-wsg-header";
-    const MEMBER_ATTR = "data-rs-wsg-member";
-    const COLLAPSED_ATTR = "data-rs-wsg-collapsed";
-    const ANIMATING_ATTR = "data-rs-wsg-animating";
-    const SELECTED_ATTR = "data-rs-wsg-selected";
-    const COLOR_ATTR = "data-rs-wsg-color";
-    const END_ATTR = "data-rs-wsg-end";
-    const RAIL_ATTR = "data-rs-wsg-rail";
-    const STATUS_ATTR = "data-rs-wsg-status";
-    const DROP_ATTR = "data-rs-wsg-drop";
-    const MENU_ATTR = "data-rs-wsg-menu";
-    const CARD_ATTR = "data-rs-wsg-card";
-    const ACTION_ATTR = "data-rs-wsg-action";
-    const PICK_ATTR = "data-rs-wsg-pick";
-    const DOT_ATTR = "data-rs-wsg-dot";
-    const NAME_INPUT_ATTR = "data-rs-wsg-name-input";
-    const LOADER_ATTR = "data-rs-wsg-loader";
-    const NATIVE_ATTR = "data-rs-wsg-native-loader";
-    const HIDDEN_ATTR = "data-rs-wsg-hidden";
-    const LOADER_CLASS = "rs-wsg-loader";
+    const TREE_ATTR = "data-ui-mod-workspace-group-tree";
+    const HEADER_ATTR = "data-ui-mod-workspace-group-header";
+    const MEMBER_ATTR = "data-ui-mod-workspace-group-member";
+    const COLLAPSED_ATTR = "data-ui-mod-workspace-group-collapsed";
+    const ANIMATING_ATTR = "data-ui-mod-workspace-group-animating";
+    const SELECTED_ATTR = "data-ui-mod-workspace-group-selected";
+    const COLOR_ATTR = "data-ui-mod-workspace-group-color";
+    const END_ATTR = "data-ui-mod-workspace-group-end";
+    const RAIL_ATTR = "data-ui-mod-workspace-group-rail";
+    const STATUS_ATTR = "data-ui-mod-workspace-group-status";
+    const DROP_ATTR = "data-ui-mod-workspace-group-drop";
+    const MENU_ATTR = "data-ui-mod-workspace-group-menu";
+    const CARD_ATTR = "data-ui-mod-workspace-group-card";
+    const ACTION_ATTR = "data-ui-mod-workspace-group-action";
+    const PICK_ATTR = "data-ui-mod-workspace-group-pick";
+    const DOT_ATTR = "data-ui-mod-workspace-group-dot";
+    const NAME_INPUT_ATTR = "data-ui-mod-workspace-group-name-input";
+    const LOADER_ATTR = "data-ui-mod-workspace-group-loader";
+    const NATIVE_ATTR = "data-ui-mod-workspace-group-native-loader";
+    const HIDDEN_ATTR = "data-ui-mod-workspace-group-hidden";
+    const LOADER_CLASS = "ui-mod-workspace-group-loader";
     const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
     /** One flex-order step per rendered block; members sit inside one block. */
     const GROUP_ORDER_STRIDE = 1000;
@@ -4264,7 +4264,7 @@ window.__ModuleLoader__.load({
         // primitives module, every collapsed ongoing indicator is an actual official
         // `StateDot` rendered into a plugin-owned container, so the ring is
         // pixel-identical and follows the shipped component automatically. The tree
-        // carries `data-rs-wsg-native-loader="true"` so the stylesheet drops its
+        // carries `data-ui-mod-workspace-group-native-loader="true"` so the stylesheet drops its
         // hand-drawn ring and keeps only the icon-hiding rules.
         const nativeMount = typeof mountNativeOngoingLoader === "function" ? mountNativeOngoingLoader : null;
         /** Group-header loaders, keyed by the header that owns the chevron slot. */
@@ -4487,7 +4487,7 @@ window.__ModuleLoader__.load({
             header.appendChild(name);
             const badge = createElement("span");
             badge.className = WG_CLASS.count;
-            badge.setAttribute("data-rs-wsg-count", "true");
+            badge.setAttribute("data-ui-mod-workspace-group-count", "true");
             badge.textContent = String(count);
             header.appendChild(badge);
             const actions = createElement("span");
@@ -4737,9 +4737,9 @@ window.__ModuleLoader__.load({
                 const on = color === cardColor;
                 setAttr(el, "aria-pressed", on ? "true" : "false");
                 if (on)
-                    setAttr(el, "data-rs-wsg-dot-on", "true");
+                    setAttr(el, "data-ui-mod-workspace-group-dot-on", "true");
                 else
-                    removeAttr(el, "data-rs-wsg-dot-on");
+                    removeAttr(el, "data-ui-mod-workspace-group-dot-on");
             }
         };
         const renderCard = () => {
@@ -5880,7 +5880,7 @@ window.__ModuleLoader__.load({
     }
     /**
      * Mark hidden top sidebar panel items (and the `<nav>` container when every
-     * item is hidden) with `data-rs-hidden-panel="true"`, without wrapping or
+     * item is hidden) with `data-ui-mod-hidden-panel="true"`, without wrapping or
      * reparenting React-owned DOM nodes.
      */
     function installSidebarPanelHider({ getHiddenSpecs, }) {
@@ -6027,7 +6027,7 @@ window.__ModuleLoader__.load({
          * and `aria-pressed` remain the non-colour selection cues.
          */
         function ControlRow({ t, labelKey, options, current, onPick, disabled, dots, }) {
-            const descId = `rs-${labelKey}-desc`;
+            const descId = `ui-mod-${labelKey}-desc`;
             const buttons = options.map((value) => h("button", {
                 key: value,
                 type: "button",
@@ -6047,7 +6047,7 @@ window.__ModuleLoader__.load({
         }
         /** Boolean row with a real switch role; the on/off word is the non-colour cue. */
         function SwitchRow({ t, labelKey, checked, onChange, disabled, }) {
-            const descId = `rs-${labelKey}-desc`;
+            const descId = `ui-mod-${labelKey}-desc`;
             return h("div", { className: CLASS.group }, h("div", { className: CLASS.groupText }, h("div", { className: CLASS.title }, t(labelKey)), h("div", { className: CLASS.desc, id: descId }, t(`${labelKey}.desc`))), h("div", { className: CLASS.control }, h("button", {
                 type: "button",
                 role: "switch",
@@ -6062,7 +6062,7 @@ window.__ModuleLoader__.load({
         }
         /** Multi-select chip row for toggling which top sidebar panels are hidden. */
         function PanelHideRow({ t, labelKey, options, current, onToggle, disabled, }) {
-            const descId = `rs-${labelKey}-desc`;
+            const descId = `ui-mod-${labelKey}-desc`;
             const hiddenSet = new Set(parseHiddenSidebarPanels(current));
             const buttons = options.map((item) => {
                 const isHidden = hiddenSet.has(item.id);
@@ -6073,7 +6073,7 @@ window.__ModuleLoader__.load({
                     "aria-pressed": isHidden,
                     "aria-describedby": descId,
                     "aria-disabled": disabled === true,
-                    "data-rs-panel-id": item.id,
+                    "data-ui-mod-panel-id": item.id,
                     disabled: disabled === true,
                     onClick: () => onToggle(item.id),
                 }, item.label, isHidden ? h("span", { className: CLASS.segMark }, `· ${t(`${labelKey}.hidden`)}`) : null);
@@ -6147,7 +6147,7 @@ window.__ModuleLoader__.load({
             // border, no chevron, no click target.
             return h("span", {
                 className: CLASS.subagentBadge,
-                "data-rs-subagent-model": "",
+                "data-ui-mod-subagent-model": "",
                 title: fullText,
                 "aria-label": t("subagentModel.aria").replace("{model}", fullText),
             }, h("span", { className: CLASS.subagentText }, `${route.provider}/${route.model}`), route.effort === "" ? null : h("span", { className: CLASS.subagentEffort }, route.effort));
@@ -6273,16 +6273,16 @@ window.__ModuleLoader__.load({
             if (placement === "trigger" && providerName !== "") {
                 return h("span", {
                     className: CLASS.modelLabel,
-                    "data-rs-model-placement": "trigger",
-                    "data-rs-model-provider": providerId || providerName,
+                    "data-ui-mod-model-placement": "trigger",
+                    "data-ui-mod-model-provider": providerId || providerName,
                     title: `${providerName} / ${modelName}`,
                 }, badgeEl, h("span", { className: CLASS.modelProvider }, providerName), h("span", { className: CLASS.modelSep, "aria-hidden": "true" }, "/"), h("span", { className: CLASS.modelName }, modelName));
             }
             if (placement === "menu" && providerName !== "") {
                 return h("span", {
                     className: CLASS.modelMenu,
-                    "data-rs-model-placement": "menu",
-                    "data-rs-model-provider": providerId || providerName,
+                    "data-ui-mod-model-placement": "menu",
+                    "data-ui-mod-model-provider": providerId || providerName,
                     title: `${providerName} / ${modelName}`,
                 }, h("span", { className: CLASS.modelMenuName }, h("span", { className: CLASS.modelName }, modelName), badgeEl), h("span", { className: CLASS.modelMenuProvider }, providerName));
             }
@@ -6295,7 +6295,7 @@ window.__ModuleLoader__.load({
          * duplicates content with no interactive element.
          */
         function LivePreview({ t, settings, }) {
-            return h("div", { className: CLASS.preview, "aria-hidden": "true" }, h("div", { className: CLASS.previewLabel }, t("preview.label")), h("div", { className: CLASS.previewBody }, h("h3", null, t("preview.heading")), h("p", null, t("preview.before"), h("strong", null, t("preview.strong")), t("preview.after")), h("p", null, h("span", { className: CLASS.previewLink }, t("preview.link")), " ", h("code", null, t("preview.code"))), h("blockquote", null, t("preview.quote")), h("div", { className: "md-code-block" }, h("div", { className: "md-code-block-banner", "data-code-block-banner": "" }, h("span", null, "ts")), h("pre", null, h("code", null, h("span", { className: "line" }, h("span", { className: "rs-tok-comment" }, "// colours come from the token layer")), h("span", { className: "line" }, h("span", { className: "rs-tok-keyword" }, "const"), " surface = ", h("span", { className: "rs-tok-string" }, '"mist"'), h("span", { className: "rs-tok-punc" }, ";")), h("span", { className: "line" }, h("span", { className: "rs-tok-fn" }, "render"), h("span", { className: "rs-tok-punc" }, "(surface, { accent: "), h("span", { className: "rs-tok-num" }, "4"), h("span", { className: "rs-tok-punc" }, " });"))))), h("table", null, h("thead", null, h("tr", null, h("th", null, t("preview.table.head")), h("th", null, t("preview.table.value")))), h("tbody", null, h("tr", null, h("td", null, t("preview.table.surface")), h("td", null, `${t(`light.${settings.light}`)} / ${t(`dark.${settings.dark}`)}`)), h("tr", null, h("td", null, t("preview.table.accent")), h("td", null, t(`accent.${settings.accent}`)))))));
+            return h("div", { className: CLASS.preview, "aria-hidden": "true" }, h("div", { className: CLASS.previewLabel }, t("preview.label")), h("div", { className: CLASS.previewBody }, h("h3", null, t("preview.heading")), h("p", null, t("preview.before"), h("strong", null, t("preview.strong")), t("preview.after")), h("p", null, h("span", { className: CLASS.previewLink }, t("preview.link")), " ", h("code", null, t("preview.code"))), h("blockquote", null, t("preview.quote")), h("div", { className: "md-code-block" }, h("div", { className: "md-code-block-banner", "data-code-block-banner": "" }, h("span", null, "ts")), h("pre", null, h("code", null, h("span", { className: "line" }, h("span", { className: "ui-mod-tok-comment" }, "// colours come from the token layer")), h("span", { className: "line" }, h("span", { className: "ui-mod-tok-keyword" }, "const"), " surface = ", h("span", { className: "ui-mod-tok-string" }, '"mist"'), h("span", { className: "ui-mod-tok-punc" }, ";")), h("span", { className: "line" }, h("span", { className: "ui-mod-tok-fn" }, "render"), h("span", { className: "ui-mod-tok-punc" }, "(surface, { accent: "), h("span", { className: "ui-mod-tok-num" }, "4"), h("span", { className: "ui-mod-tok-punc" }, " });"))))), h("table", null, h("thead", null, h("tr", null, h("th", null, t("preview.table.head")), h("th", null, t("preview.table.value")))), h("tbody", null, h("tr", null, h("td", null, t("preview.table.surface")), h("td", null, `${t(`light.${settings.light}`)} / ${t(`dark.${settings.dark}`)}`)), h("tr", null, h("td", null, t("preview.table.accent")), h("td", null, t(`accent.${settings.accent}`)))))));
         }
         /** The quick row in General: the three choices worth one click. */
         function QuickRow({ t, useStore, choose, }) {
@@ -6509,7 +6509,7 @@ window.__ModuleLoader__.load({
      * root-scoped settings store handle.
      */
     const SETTINGS_TAB_ID = "dsh-ui-mod:settings";
-    const SETTINGS_TAB_KIND = "reading-surface-settings";
+    const SETTINGS_TAB_KIND = "ui-mod-settings";
     function sbReadSettingsSections(ctx) {
         const rawEntries = ctx.slots.entries?.("settings.section") ?? ctx.slots.entriesOfSlot?.("settings.section") ?? [];
         const items = [];
@@ -6604,7 +6604,7 @@ window.__ModuleLoader__.load({
                         className: isActive ? `${SB_CLASS.navBtn} ${SB_CLASS.navBtnOn}` : SB_CLASS.navBtn,
                         "aria-pressed": isActive,
                         "aria-current": isActive ? "page" : undefined,
-                        "data-rs-section-id": section.id,
+                        "data-ui-mod-section-id": section.id,
                         onClick: () => setSelectedId(section.id),
                     }, section.label);
                 }))
@@ -6622,7 +6622,7 @@ window.__ModuleLoader__.load({
                     close: closeTab,
                 });
             }
-            return h("div", { className: SB_CLASS.root, "data-rs-sidebar-tab": "settings" }, nav, h("div", { className: SB_CLASS.body }, bodyContent));
+            return h("div", { className: SB_CLASS.root, "data-ui-mod-sidebar-tab": "settings" }, nav, h("div", { className: SB_CLASS.body }, bodyContent));
         }
         return {
             SettingsTabIcon: SettingsTabIcon,
@@ -6676,8 +6676,8 @@ window.__ModuleLoader__.load({
      *
      * DSH's `isVisibleChatNode` intentionally hides non-sectioned `system-prompt`
      * nodes from the Chat flow. This module registers two lightweight `target: "chat"`
-     * definitions (`rs-system-prompt-msg` and `rs-system-prompt-req`) that project
-     * only the conversation's initial system prompt as kind `"rs-system-prompt"` with
+     * definitions (`ui-mod-system-prompt-msg` and `ui-mod-system-prompt-req`) that project
+     * only the conversation's initial system prompt as kind `"ui-mod-system-prompt"` with
      * `groupTree: "turn"` and `anchorSeq` placed before Turn 1's first user message,
      * plus a collapsed disclosure renderer (`SystemPromptView`) with expand & copy.
      *
@@ -6698,7 +6698,7 @@ window.__ModuleLoader__.load({
     function spHiddenNode(key, id, anchorSeq, location, text) {
         return {
             key,
-            kind: "rs-system-prompt",
+            kind: "ui-mod-system-prompt",
             id,
             target: "chat",
             anchorSeq,
@@ -6820,15 +6820,15 @@ window.__ModuleLoader__.load({
                 type: "button",
                 className: SP_CLASS.toggle,
                 "aria-expanded": open,
-                "data-rs-system-prompt-toggle": "true",
+                "data-ui-mod-system-prompt-toggle": "true",
                 onClick: () => setOpen((prev) => !prev),
             }, leading, h("span", { className: SP_CLASS.title }, t("systemPrompt.title")), h("span", { className: SP_CLASS.sep, "aria-hidden": "true" }), h("span", { className: SP_CLASS.chars }, charLabel)), h("div", {
                 className: SP_CLASS.collapse,
                 "aria-hidden": open ? undefined : "true",
-            }, h("div", { className: SP_CLASS.collapseInner }, h("div", { className: SP_CLASS.body, "data-rs-system-prompt-body": "true" }, h("div", { className: SP_CLASS.bar }, h("button", {
+            }, h("div", { className: SP_CLASS.collapseInner }, h("div", { className: SP_CLASS.body, "data-ui-mod-system-prompt-body": "true" }, h("div", { className: SP_CLASS.bar }, h("button", {
                 type: "button",
                 className: SP_CLASS.copy,
-                "data-rs-system-prompt-copy": "true",
+                "data-ui-mod-system-prompt-copy": "true",
                 "aria-label": copyLabel,
                 tabIndex: open ? undefined : -1,
                 onClick: handleCopy,
@@ -6838,16 +6838,16 @@ window.__ModuleLoader__.load({
     /** Build the two `uiConversation` definitions for the initial system prompt. */
     function createSystemPromptDefinitions(uiConv) {
         const msgDefinition = {
-            kind: "rs-system-prompt-msg",
+            kind: "ui-mod-system-prompt-msg",
             target: "chat",
             match: (event) => event.type === "system/message" || ("surfaceOp" in event && event.surfaceOp !== "append")
                 ? { id: String(event.seq), role: "start" }
                 : null,
             start: (_context, match, reader) => {
                 if (match.event.type === "assistant/live-chunk") {
-                    throw new Error("rs-system-prompt-msg requires a durable event");
+                    throw new Error("ui-mod-system-prompt-msg requires a durable event");
                 }
-                return uiConv.inspectSystemPrompt(reader.previous("rs-system-prompt-msg")?.state, match.event);
+                return uiConv.inspectSystemPrompt(reader.previous("ui-mod-system-prompt-msg")?.state, match.event);
             },
             update: (context) => context.state,
             buildViewNode: (context) => {
@@ -6856,7 +6856,7 @@ window.__ModuleLoader__.load({
                 const isUpdate = state?.update === true;
                 if (state === undefined || !isAppendSystem || state.text.trim() === "" || isUpdate) {
                     const current = context.current.get("chat");
-                    if (current?.kind !== "rs-system-prompt")
+                    if (current?.kind !== "ui-mod-system-prompt")
                         return null;
                     return spHiddenNode(context.key, context.id, current.anchorSeq, current.location, current.data.text);
                 }
@@ -6864,7 +6864,7 @@ window.__ModuleLoader__.load({
                 const anchorSeq = spAnchorSeq(location, state.seq);
                 return {
                     key: context.key,
-                    kind: "rs-system-prompt",
+                    kind: "ui-mod-system-prompt",
                     id: context.id,
                     target: "chat",
                     anchorSeq,
@@ -6876,15 +6876,15 @@ window.__ModuleLoader__.load({
             },
         };
         const reqDefinition = {
-            kind: "rs-system-prompt-req",
+            kind: "ui-mod-system-prompt-req",
             target: "chat",
             match: (event) => (event.type === "request/header" ? { id: String(event.seq), role: "start" } : null),
             start: (_context, match, reader) => {
                 if (match.event.type !== "request/header") {
-                    throw new Error("rs-system-prompt-req start requires request/header");
+                    throw new Error("ui-mod-system-prompt-req start requires request/header");
                 }
-                const previous = reader.previous("rs-system-prompt-req")?.state;
-                const systemContext = reader.previous("rs-system-prompt-msg");
+                const previous = reader.previous("ui-mod-system-prompt-req")?.state;
+                const systemContext = reader.previous("ui-mod-system-prompt-msg");
                 const system = systemContext?.state.effective;
                 const location = match.location.kind === "step"
                     ? { turn: match.location.turn.turn, step: match.location.step.step }
@@ -6911,14 +6911,14 @@ window.__ModuleLoader__.load({
                 const visible = state.showsPrompt && state.prompt.system.trim() !== "";
                 if (!visible) {
                     const current = context.current.get("chat");
-                    if (current?.kind !== "rs-system-prompt")
+                    if (current?.kind !== "ui-mod-system-prompt")
                         return null;
                     return spHiddenNode(context.key, context.id, state.anchorSeq, current.location, state.prompt.system);
                 }
                 const location = context.start?.location ?? context.matches[0]?.location ?? { kind: "unresolved" };
                 return {
                     key: context.key,
-                    kind: "rs-system-prompt",
+                    kind: "ui-mod-system-prompt",
                     id: context.id,
                     target: "chat",
                     anchorSeq: state.anchorSeq,
@@ -6953,7 +6953,7 @@ window.__ModuleLoader__.load({
                     return;
                 slotDispose = spInjectSlot(subCtx, "conversation.chat.node", () => subCtx.slots.register({
                     name: "conversation.chat.node",
-                    key: "rs-system-prompt",
+                    key: "ui-mod-system-prompt",
                     locale: localeNs,
                 }, SystemPromptView));
                 msgDispose = uiConv.events.register(msgDefinition);
@@ -7005,9 +7005,9 @@ window.__ModuleLoader__.load({
      * The build script provides `React`, `storeModule`, `h` and `LOCALE` around this
      * file, and appends `return api;`.
      */
-    const NAMESPACE = "reading-surface";
+    const NAMESPACE = "ui-mod";
     const SOURCE = "dsh-ui-mod";
-    const LOCALE_NS = "settings.readingSurface";
+    const LOCALE_NS = "settings.uiMod";
     const ROW_ORDER = 10.8;
     const SECTION_ORDER = 17;
     const ui = createComponents(h, { useState: React.useState, useEffect: React.useEffect });

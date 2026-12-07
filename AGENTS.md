@@ -45,7 +45,7 @@
   - **`one handle, one scope`**：settings store 句柄仅可挂载于 root 槽位（`settings.general.item`、`settings.section`）；session 作用域槽位严禁传入 store，须通过只读 `inject` 闭包提供读取与操作通道；热开关槽位必须同时持有并释放外层 `inject` 与内层 `register` 的 disposer。
   - **CSS Token 与作用域**：颜色统一走 `ctx.theme.overrideTokens("dsh-ui-mod", ...)`；自定样式落在 `<style data-plugin="dsh-ui-mod">` 并限定作用域；不重写官方 React 拥有的 DOM 节点。
   - **滚动条协议**：只使用官方 `--dsh-scrollbar-*` CSS 变量，**严禁**出现原生 `scrollbar-width` 或 `scrollbar-color`（会导致 Chromium 丢弃 `::-webkit-scrollbar` 皮肤）。
-  - **可逆清理与焦点保护**：自动化 DOM 控制（如 `step-accordion`、`workspace-groups`）不得抢占输入框焦点与选区；插件 `dispose()` 时须彻底移除 token 层、样式表、事件定义与所有 `data-rs-*` 属性。
+  - **可逆清理与焦点保护**：自动化 DOM 控制（如 `step-accordion`、`workspace-groups`）不得抢占输入框焦点与选区；插件 `dispose()` 时须彻底移除 token 层、样式表、事件定义与所有 `data-ui-mod-*` 属性。
 
 ### 1.5 Git 版本管理规范
 - **分支与工作树**：新功能与修复必须在独立特性分支或工作区内 `./.worktrees/<branch>` 进行，禁止直接在 `master` 上开发；任务合入后及时清理 worktree。

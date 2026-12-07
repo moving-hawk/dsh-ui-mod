@@ -233,7 +233,7 @@ body[data-ds-dark-theme] {
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 .header{display:flex;align-items:center;gap:10px;padding:12px 24px;
   border-bottom:.5px solid var(--dsw-alias-border-l3);font-size:14px}
-.header .rs-subagentBadge{margin-left:auto}
+.header .ui-mod-subagentBadge{margin-left:auto}
 .column{width:680px;max-width:calc(100% - 48px);margin:0 auto;padding:24px 0 32px}
 .user{display:flex;justify-content:flex-end;margin:0 0 18px}
 .bubble{max-width:78%;padding:10px 14px;border-radius:16px;
@@ -250,7 +250,7 @@ body[data-ds-dark-theme] {
 .md-code-block pre{margin:0;padding:10px 12px;overflow:auto;
   font:12px/19px var(--ds-font-family-code)}
 .md-code-block .line{display:block;min-height:19px}
-.rs-previewBody .line{display:block}
+.ui-mod-previewBody .line{display:block}
 .previewInputBar{display:flex;align-items:center;gap:8px;max-width:660px;padding:6px 10px;
   border:.5px solid var(--dsw-alias-border-l2);border-radius:10px;
   background:var(--dsw-specific-input-major)}
@@ -348,9 +348,9 @@ ${tokenBlock("dark")}
         <table>
           <thead><tr><th>元素</th><th>变量</th><th>作用</th></tr></thead>
           <tbody>
-            <tr><td>点缀线</td><td><code>--dsh-rs-accent</code></td><td>引用、列表与表头</td></tr>
-            <tr><td>行内代码</td><td><code>--dsh-rs-inline-ink</code></td><td>可读的强调墨色</td></tr>
-            <tr><td>斑马纹</td><td><code>--dsh-rs-stripe</code></td><td>偶数行底色</td></tr>
+            <tr><td>点缀线</td><td><code>--dsh-ui-mod-accent</code></td><td>引用、列表与表头</td></tr>
+            <tr><td>行内代码</td><td><code>--dsh-ui-mod-inline-ink</code></td><td>可读的强调墨色</td></tr>
+            <tr><td>斑马纹</td><td><code>--dsh-ui-mod-stripe</code></td><td>偶数行底色</td></tr>
           </tbody>
         </table>
       </div>
@@ -374,7 +374,7 @@ ${tokenBlock("dark")}
     <div class="previewHoverCard" data-session-panel-details>
       <div class="previewHoverTitle">代码审查</div>
       <div class="previewHoverLine">负责人：reviewer</div>
-      <div class="rs-hoverModel" data-rs-hover-model=""><span class="rs-hoverModelLabel">${zh["subagentModel.hoverLabel"]}</span><span class="rs-hoverModelValue">opencode-go/deepseek-v4.1-flash · high</span></div>
+      <div class="ui-mod-hoverModel" data-ui-mod-hover-model=""><span class="ui-mod-hoverModelLabel">${zh["subagentModel.hoverLabel"]}</span><span class="ui-mod-hoverModelValue">opencode-go/deepseek-v4.1-flash · high</span></div>
       <div class="previewHoverStatus">运行中 · 可继续</div>
       <div class="previewHoverFacts">12.4k tokens · 1m 02s</div>
     </div>

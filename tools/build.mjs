@@ -142,7 +142,7 @@ export function buildClient() {
  * 1. Palette → \`ctx.theme.overrideTokens()\`. Colours are theme tokens, so they
  *    compose with every other layer and unloading the plugin removes them.
  * 2. Markdown emphasis, heading ink, structural colour and the optional
- *    decorations → one plugin-owned stylesheet keyed by <html data-rs-*>.
+ *    decorations → one plugin-owned stylesheet keyed by <html data-ui-mod-*>.
  *
  * The factory returns an explicit API (\`inject\`, \`apply\`, \`dictionaries\`)
  * consumed by the Host and the contract tests.

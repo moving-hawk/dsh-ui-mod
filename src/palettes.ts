@@ -497,10 +497,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#EDF1F6",
       "--dsw-alias-markdown-tag": "#E7EDF4",
       "--dsw-alias-markdown-placeholder": "#E9EEF4",
-      "--dsh-rs-divider": "#C1C7D0",
-      "--dsh-rs-quote-ink": "#4A525D",
-      "--dsh-rs-banner-ink": "#46525E",
-      "--dsh-rs-stripe": "#ECF0F5",
+      "--dsh-ui-mod-divider": "#C1C7D0",
+      "--dsh-ui-mod-quote-ink": "#4A525D",
+      "--dsh-ui-mod-banner-ink": "#46525E",
+      "--dsh-ui-mod-stripe": "#ECF0F5",
     },
     paper: {
       "--dsw-alias-markdown-inline-code": "#F1EDE4",
@@ -508,10 +508,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#F1EDE4",
       "--dsw-alias-markdown-tag": "#ECE6DA",
       "--dsw-alias-markdown-placeholder": "#EDE8DD",
-      "--dsh-rs-divider": "#C6C1B6",
-      "--dsh-rs-quote-ink": "#4C4A44",
-      "--dsh-rs-banner-ink": "#554C40",
-      "--dsh-rs-stripe": "#F2EEE5",
+      "--dsh-ui-mod-divider": "#C6C1B6",
+      "--dsh-ui-mod-quote-ink": "#4C4A44",
+      "--dsh-ui-mod-banner-ink": "#554C40",
+      "--dsh-ui-mod-stripe": "#F2EEE5",
     },
     sage: {
       "--dsw-alias-markdown-inline-code": "#EBF0ED",
@@ -519,10 +519,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#EBF0ED",
       "--dsw-alias-markdown-tag": "#E6EEE9",
       "--dsw-alias-markdown-placeholder": "#E7EFEA",
-      "--dsh-rs-divider": "#C0CCC4",
-      "--dsh-rs-quote-ink": "#46514A",
-      "--dsh-rs-banner-ink": "#45574C",
-      "--dsh-rs-stripe": "#EAF0EC",
+      "--dsh-ui-mod-divider": "#C0CCC4",
+      "--dsh-ui-mod-quote-ink": "#46514A",
+      "--dsh-ui-mod-banner-ink": "#45574C",
+      "--dsh-ui-mod-stripe": "#EAF0EC",
     },
     stock: {
       "--dsw-alias-markdown-inline-code": "#F2F0EB",
@@ -530,10 +530,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#F4F2ED",
       "--dsw-alias-markdown-tag": "#F3F1EC",
       "--dsw-alias-markdown-placeholder": "#F4F2ED",
-      "--dsh-rs-divider": "#C3C9D2",
-      "--dsh-rs-quote-ink": "#4A525D",
-      "--dsh-rs-banner-ink": "#46525E",
-      "--dsh-rs-stripe": "#F7F7F5",
+      "--dsh-ui-mod-divider": "#C3C9D2",
+      "--dsh-ui-mod-quote-ink": "#4A525D",
+      "--dsh-ui-mod-banner-ink": "#46525E",
+      "--dsh-ui-mod-stripe": "#F7F7F5",
     },
   },
   dark: {
@@ -543,10 +543,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#262A32",
       "--dsw-alias-markdown-tag": "#2A2E36",
       "--dsw-alias-markdown-placeholder": "#242830",
-      "--dsh-rs-divider": "#4A505A",
-      "--dsh-rs-quote-ink": "#B0B8C2",
-      "--dsh-rs-banner-ink": "#C4CBD5",
-      "--dsh-rs-stripe": "#202329",
+      "--dsh-ui-mod-divider": "#4A505A",
+      "--dsh-ui-mod-quote-ink": "#B0B8C2",
+      "--dsh-ui-mod-banner-ink": "#C4CBD5",
+      "--dsh-ui-mod-stripe": "#202329",
     },
     midnight: {
       "--dsw-alias-markdown-inline-code": "#202634",
@@ -554,10 +554,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#232A38",
       "--dsw-alias-markdown-tag": "#272E3E",
       "--dsw-alias-markdown-placeholder": "#1E2431",
-      "--dsh-rs-divider": "#454F60",
-      "--dsh-rs-quote-ink": "#B4BDCA",
-      "--dsh-rs-banner-ink": "#C8D0DB",
-      "--dsh-rs-stripe": "#1A1F2A",
+      "--dsh-ui-mod-divider": "#454F60",
+      "--dsh-ui-mod-quote-ink": "#B4BDCA",
+      "--dsh-ui-mod-banner-ink": "#C8D0DB",
+      "--dsh-ui-mod-stripe": "#1A1F2A",
     },
     dusk: {
       "--dsw-alias-markdown-inline-code": "#282422",
@@ -565,10 +565,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#2B2724",
       "--dsw-alias-markdown-tag": "#302B27",
       "--dsw-alias-markdown-placeholder": "#242120",
-      "--dsh-rs-divider": "#4F4842",
-      "--dsh-rs-quote-ink": "#C2BAB2",
-      "--dsh-rs-banner-ink": "#D2C9C0",
-      "--dsh-rs-stripe": "#221F1D",
+      "--dsh-ui-mod-divider": "#4F4842",
+      "--dsh-ui-mod-quote-ink": "#C2BAB2",
+      "--dsh-ui-mod-banner-ink": "#D2C9C0",
+      "--dsh-ui-mod-stripe": "#221F1D",
     },
     stock: {
       "--dsw-alias-markdown-inline-code": "#262626",
@@ -576,10 +576,10 @@ export const CHROME: {
       "--dsw-alias-markdown-citation": "#242424",
       "--dsw-alias-markdown-tag": "#292929",
       "--dsw-alias-markdown-placeholder": "#222222",
-      "--dsh-rs-divider": "#4A505A",
-      "--dsh-rs-quote-ink": "#B0B8C2",
-      "--dsh-rs-banner-ink": "#C4CBD5",
-      "--dsh-rs-stripe": "#1C1C1E",
+      "--dsh-ui-mod-divider": "#4A505A",
+      "--dsh-ui-mod-quote-ink": "#B0B8C2",
+      "--dsh-ui-mod-banner-ink": "#C4CBD5",
+      "--dsh-ui-mod-stripe": "#1C1C1E",
     },
   },
 };
@@ -634,10 +634,10 @@ export function buildTokenMap(settings: Settings): TokenMap {
   });
 
   const accent = ACCENTS[settings.accent] ?? ACCENTS.blue;
-  put("--dsh-rs-accent", accent.light.accent, accent.dark.accent);
-  put("--dsh-rs-inline-ink", accent.light.inlineInk, accent.dark.inlineInk);
-  put("--dsh-rs-inline-border", accent.light.inlineBorder, accent.dark.inlineBorder);
-  put("--dsh-rs-accent-wash", accent.light.wash, accent.dark.wash);
+  put("--dsh-ui-mod-accent", accent.light.accent, accent.dark.accent);
+  put("--dsh-ui-mod-inline-ink", accent.light.inlineInk, accent.dark.inlineInk);
+  put("--dsh-ui-mod-inline-border", accent.light.inlineBorder, accent.dark.inlineBorder);
+  put("--dsh-ui-mod-accent-wash", accent.light.wash, accent.dark.wash);
   put("--dsw-specific-bubble", accent.light.bubble, accent.dark.bubble);
   put("--dsw-specific-bubble-highlight", accent.light.bubbleHighlight, accent.dark.bubbleHighlight);
 
@@ -646,8 +646,8 @@ export function buildTokenMap(settings: Settings): TokenMap {
   // changes. `-wash` is the low-alpha plate the card and hover states use.
   for (const id of ACCENT_IDS) {
     const table = ACCENTS[id];
-    put(`--dsh-rs-wsg-${id}`, table.light.accent, table.dark.accent);
-    put(`--dsh-rs-wsg-${id}-wash`, table.light.wash, table.dark.wash);
+    put(`--dsh-ui-mod-workspace-group-${id}`, table.light.accent, table.dark.accent);
+    put(`--dsh-ui-mod-workspace-group-${id}-wash`, table.light.wash, table.dark.wash);
   }
 
   // `--shiki-*` variables are not DSH tokens, but they travel through the same

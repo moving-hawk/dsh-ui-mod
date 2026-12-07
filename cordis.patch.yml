@@ -1,10 +1,11 @@
 # dsh-ui-mod bundle patch.
 #
-# The row id `reading-surface` is the settings namespace both halves share.
+# The row id `ui-mod` is the settings namespace both halves share. Row ids follow
+# the installed convention: the package basename without its `dsh-` prefix.
 # Every field is `.volatile()`, so a Settings change applies without remounting.
 # These defaults must match `src/schema.ts`; the tests compare them.
 - insert:
-    - id: reading-surface
+    - id: ui-mod
       name: 'dsh-ui-mod'
       config:
         light: mist

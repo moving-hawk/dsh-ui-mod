@@ -6,10 +6,10 @@
  * search tree have different shapes and are therefore left alone). This
  * controller groups those sections **visually** with CSS Flex `order`:
  *
- *   - the tree gets `data-rs-wsg-tree="true"` (and `display: flex` in the
+ *   - the tree gets `data-ui-mod-workspace-group-tree="true"` (and `display: flex` in the
  *     stylesheet); every non-empty group gets a plugin-owned header row
- *     `[data-rs-wsg-header="<groupId>"]` at `order = i * 1000`, and its
- *     workspace sections get `data-rs-wsg-member="<groupId>"` at
+ *     `[data-ui-mod-workspace-group-header="<groupId>"]` at `order = i * 1000`, and its
+ *     workspace sections get `data-ui-mod-workspace-group-member="<groupId>"` at
  *     `order = i * 1000 + memberIndex + 1`;
  *   - ungrouped workspaces keep their original relative order at
  *     `order = 100000 + i`, without a header.
@@ -30,13 +30,13 @@
  *     whole group before/after it.
  *
  * The colour rail is one absolutely positioned pill per visible group
- * (`[data-rs-wsg-rail="<groupId>"]`) measured from the header and the last
+ * (`[data-ui-mod-workspace-group-rail="<groupId>"]`) measured from the header and the last
  * visible member and animated through CSS transitions, so it grows and shrinks
  * with the official row animation instead of being spliced out of per-section
  * pseudo elements.
  *
  * `dispose()` (or switching the feature off) removes every node, every
- * `data-rs-wsg-*` attribute and every inline `style.order`, so the official
+ * `data-ui-mod-workspace-group-*` attribute and every inline `style.order`, so the official
  * markup is byte-identical again.
  */
 import { ACCENT_IDS, normalizeWorkspaceGroupsData } from "./schema.ts";
@@ -259,27 +259,27 @@ export type WorkspaceGroupsHandle = (() => void) & {
 const TREE_SELECTOR = '[role="tree"]';
 const ROW_KEY_ATTR = "data-row-key";
 const WORKSPACE_ROW_PREFIX = "workspace:";
-const TREE_ATTR = "data-rs-wsg-tree";
-const HEADER_ATTR = "data-rs-wsg-header";
-const MEMBER_ATTR = "data-rs-wsg-member";
-const COLLAPSED_ATTR = "data-rs-wsg-collapsed";
-const ANIMATING_ATTR = "data-rs-wsg-animating";
-const SELECTED_ATTR = "data-rs-wsg-selected";
-const COLOR_ATTR = "data-rs-wsg-color";
-const END_ATTR = "data-rs-wsg-end";
-const RAIL_ATTR = "data-rs-wsg-rail";
-const STATUS_ATTR = "data-rs-wsg-status";
-const DROP_ATTR = "data-rs-wsg-drop";
-const MENU_ATTR = "data-rs-wsg-menu";
-const CARD_ATTR = "data-rs-wsg-card";
-const ACTION_ATTR = "data-rs-wsg-action";
-const PICK_ATTR = "data-rs-wsg-pick";
-const DOT_ATTR = "data-rs-wsg-dot";
-const NAME_INPUT_ATTR = "data-rs-wsg-name-input";
-const LOADER_ATTR = "data-rs-wsg-loader";
-const NATIVE_ATTR = "data-rs-wsg-native-loader";
-const HIDDEN_ATTR = "data-rs-wsg-hidden";
-const LOADER_CLASS = "rs-wsg-loader";
+const TREE_ATTR = "data-ui-mod-workspace-group-tree";
+const HEADER_ATTR = "data-ui-mod-workspace-group-header";
+const MEMBER_ATTR = "data-ui-mod-workspace-group-member";
+const COLLAPSED_ATTR = "data-ui-mod-workspace-group-collapsed";
+const ANIMATING_ATTR = "data-ui-mod-workspace-group-animating";
+const SELECTED_ATTR = "data-ui-mod-workspace-group-selected";
+const COLOR_ATTR = "data-ui-mod-workspace-group-color";
+const END_ATTR = "data-ui-mod-workspace-group-end";
+const RAIL_ATTR = "data-ui-mod-workspace-group-rail";
+const STATUS_ATTR = "data-ui-mod-workspace-group-status";
+const DROP_ATTR = "data-ui-mod-workspace-group-drop";
+const MENU_ATTR = "data-ui-mod-workspace-group-menu";
+const CARD_ATTR = "data-ui-mod-workspace-group-card";
+const ACTION_ATTR = "data-ui-mod-workspace-group-action";
+const PICK_ATTR = "data-ui-mod-workspace-group-pick";
+const DOT_ATTR = "data-ui-mod-workspace-group-dot";
+const NAME_INPUT_ATTR = "data-ui-mod-workspace-group-name-input";
+const LOADER_ATTR = "data-ui-mod-workspace-group-loader";
+const NATIVE_ATTR = "data-ui-mod-workspace-group-native-loader";
+const HIDDEN_ATTR = "data-ui-mod-workspace-group-hidden";
+const LOADER_CLASS = "ui-mod-workspace-group-loader";
 const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
 /** One flex-order step per rendered block; members sit inside one block. */
 const GROUP_ORDER_STRIDE = 1000;
@@ -961,7 +961,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   // primitives module, every collapsed ongoing indicator is an actual official
   // `StateDot` rendered into a plugin-owned container, so the ring is
   // pixel-identical and follows the shipped component automatically. The tree
-  // carries `data-rs-wsg-native-loader="true"` so the stylesheet drops its
+  // carries `data-ui-mod-workspace-group-native-loader="true"` so the stylesheet drops its
   // hand-drawn ring and keeps only the icon-hiding rules.
   const nativeMount = typeof mountNativeOngoingLoader === "function" ? mountNativeOngoingLoader : null;
 
@@ -1186,7 +1186,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
 
     const badge = createElement("span");
     badge.className = WG_CLASS.count;
-    badge.setAttribute("data-rs-wsg-count", "true");
+    badge.setAttribute("data-ui-mod-workspace-group-count", "true");
     badge.textContent = String(count);
     header.appendChild(badge);
 
@@ -1449,8 +1449,8 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       const color = el.getAttribute(DOT_ATTR);
       const on = color === cardColor;
       setAttr(el, "aria-pressed", on ? "true" : "false");
-      if (on) setAttr(el, "data-rs-wsg-dot-on", "true");
-      else removeAttr(el, "data-rs-wsg-dot-on");
+      if (on) setAttr(el, "data-ui-mod-workspace-group-dot-on", "true");
+      else removeAttr(el, "data-ui-mod-workspace-group-dot-on");
     }
   };
 
