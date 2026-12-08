@@ -126,17 +126,6 @@ const components = createComponents(h);
 const state = { ...active, status: "ready", writable: true, atDefaults: false, notice: null };
 const face = { choose() {}, resetAll() {} };
 const useStore = (selector) => selector(state);
-const previewSession = { subagent: { id: "sa-preview" } };
-const previewSelection = { next: { provider: "openai", model: "gpt-6.1-sol", reasoningEffort: "high" } };
-const badge = render(
-  components.SubagentModelBadge({
-    t,
-    getEnabled: () => true,
-    subscribeEnabled: () => () => {},
-    useSession: (selector) => selector(previewSession),
-    useProjection: (name) => (name === "modelSelection" ? previewSelection : undefined),
-  }),
-);
 
 const quickRow = render(components.QuickRow({ t, useStore, ...face }));
 const fineTune = render(components.FineTuneSection({ t, useStore, ...face }));
@@ -251,12 +240,6 @@ body[data-ds-dark-theme] {
   font:12px/19px var(--ds-font-family-code)}
 .md-code-block .line{display:block;min-height:19px}
 .ui-mod-previewBody .line{display:block}
-.previewInputBar{display:flex;align-items:center;gap:8px;max-width:660px;padding:6px 10px;
-  border:.5px solid var(--dsw-alias-border-l2);border-radius:10px;
-  background:var(--dsw-specific-input-major)}
-.previewInputText{flex:1;font-size:14px;color:var(--dsw-alias-label-tertiary)}
-.previewSend{font-size:13px;padding:4px 10px;border-radius:7px;background:var(--dsw-alias-state-business-primary);
-  color:#fff;cursor:default}
 .previewHoverCard{display:flex;flex-direction:column;gap:8px;max-width:340px;padding:10px 12px;
   border-radius:10px;background:#2a2d33;box-shadow:0 8px 24px #0006}
 .previewHoverTitle{font-size:14px;line-height:20px;color:var(--dsw-alias-hovercard-label-primary);overflow-wrap:anywhere}
@@ -364,12 +347,6 @@ ${tokenBlock("dark")}
     ${quickRow}
     <div class="kicker" style="margin-top:24px">设置 → UI 修改（完整设置）</div>
     ${fineTune}
-    <div class="kicker" style="margin-top:24px">子代理会话输入栏（只读模型位于官方模型原位）</div>
-    <div class="previewInputBar">
-      <span class="previewInputText">回复…</span>
-      ${badge}
-      <span class="previewSend">发送</span>
-    </div>
     <div class="kicker" style="margin-top:24px">子智能体悬浮卡片（追加只读模型行）</div>
     <div class="previewHoverCard" data-session-panel-details>
       <div class="previewHoverTitle">代码审查</div>

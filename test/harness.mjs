@@ -659,15 +659,10 @@ export function renderSlot(runtime, slotName, scope = {}) {
   }
   const state = instance.state;
   const useStore = (selector) => selector(state ?? runtime.settings);
-  // Session-scoped slots receive the page's session and projections through
-  // selector hooks; the defaults model a root session so settings-only tests
-  // do not need to know about them.
-  const session = scope.session ?? { subagent: null };
-  const projections = scope.projections ?? {};
+  // Session-scoped slots receive the page's Session list through a selector
+  // hook; the default is empty so settings-only tests need not know about it.
   const sessions = scope.sessions ?? { projectionsBySession: {}, byId: {} };
   const sessionId = scope.sessionId ?? "session-under-test";
-  const useSession = (selector) => selector(session);
-  const useProjection = (name) => projections[name];
   const useSessions = (selector) => selector(sessions);
   const t = scope.t ?? ((key) => key);
   const actions = instance.actions;
@@ -679,8 +674,6 @@ export function renderSlot(runtime, slotName, scope = {}) {
     ...scope,
     t,
     useStore,
-    useSession,
-    useProjection,
     useSessions,
     sessionId,
     close() {},

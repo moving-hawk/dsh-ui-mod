@@ -101,11 +101,10 @@ test("requires nothing outside the two documented seeds", () => {
   assert.ok(materialize(registered).apply);
 });
 
-test("registers seven slots without sharing a store across scopes", () => {
+test("registers six slots without sharing a store across scopes", () => {
   const runtime = boot();
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
     "conversation.input.model.label",
-    "conversation.input.right",
     "conversation.session.panel.section",
     "settings.general.item",
     "settings.launcher",
@@ -113,16 +112,13 @@ test("registers seven slots without sharing a store across scopes", () => {
     "sidebar.session.action",
   ]);
   const modelLabel = runtime.slots["conversation.input.model.label"].options;
-  const input = runtime.slots["conversation.input.right"].options;
   const panel = runtime.slots["conversation.session.panel.section"].options;
   const launcher = runtime.slots["settings.launcher"].options;
   const newSessionAction = runtime.slots["sidebar.session.action"].options;
-  assert.equal(input.order, 100);
   assert.equal(panel.order, 205);
   assert.equal(launcher.priority, -10);
   assert.equal(newSessionAction.id, "dsh-ui-mod");
   assert.equal(modelLabel.store, undefined);
-  assert.equal(input.store, undefined);
   assert.equal(panel.store, undefined);
   assert.equal(launcher.store, undefined);
   assert.equal(newSessionAction.store, undefined);
@@ -135,7 +131,7 @@ test("harness rejects one store handle under two scopes", () => {
   assert.throws(
     () =>
       runtime.ctx.slots.register(
-        { name: "conversation.input.right", id: "conflict", order: 1, locale: "x", store: rootStore, inject: () => ({}) },
+        { name: "conversation.input.model.label", id: "conflict", order: 1, locale: "x", store: rootStore, inject: () => ({}) },
         () => null,
       ),
     /one handle, one scope/,
@@ -557,12 +553,11 @@ test("scrollbars use the official custom-property protocol, never native overrid
   assert.match(outer, /padding-right: 4px/);
 });
 
-test("component CSS includes namespaced surface dots, input badge and hover row", () => {
+test("component CSS includes namespaced surface dots and the hover row", () => {
   const css = boot().styles[0].textContent;
   for (const name of ["mist", "paper", "sage"]) assert.ok(css.includes(`.ui-mod-dot-light-${name}`));
   for (const name of ["soft", "midnight", "dusk"]) assert.ok(css.includes(`.ui-mod-dot-dark-${name}`));
   for (const [name] of Object.entries(ACCENT_SWATCHES)) assert.ok(css.includes(`.ui-mod-dot-${name}`));
-  assert.match(css, /\.ui-mod-subagentBadge \{[\s\S]{0,500}height: 28px/);
   assert.match(css, /\.ui-mod-hoverModel \{[\s\S]{0,200}--dsw-alias-hovercard-label-secondary/);
   assert.match(css, /\.ui-mod-model-label \{[\s\S]{0,200}display: inline-flex/);
   assert.match(css, /\.ui-mod-model-provider \{[\s\S]{0,200}--dsw-alias-label-tertiary/);
@@ -577,15 +572,8 @@ test("component CSS includes namespaced surface dots, input badge and hover row"
   assert.ok(css.includes("@media (max-width: 560px)"));
 });
 
-// ── Subagent badge, bridge and HoverCard ────────────────────────────────────
-const SUBAGENT_SLOT = "conversation.input.right";
+// ── Subagent bridge and HoverCard ───────────────────────────────────────────
 const PANEL_SLOT = "conversation.session.panel.section";
-const SUBAGENT_SESSION = { subagent: { id: "sa-1" } };
-const SUBAGENT_ROUTE = { provider: "openai", model: "gpt-6.1-sol", reasoningEffort: "high" };
-
-function renderBadge(runtime, session, modelSelection) {
-  return renderSlot(runtime, SUBAGENT_SLOT, { session, projections: { modelSelection }, t: translate });
-}
 
 const HOVER_SESSIONS = {
   projectionsBySession: {
@@ -649,26 +637,6 @@ function renderBridge(runtime, sessions = HOVER_SESSIONS, sessionId = "sess-1") 
   });
   return { ...result, routes };
 }
-
-test("badge renders provider/model and effort in the official input position", () => {
-  const { html } = renderBadge(boot(), SUBAGENT_SESSION, { next: SUBAGENT_ROUTE });
-  assert.ok(html.includes("openai/gpt-6.1-sol"));
-  assert.ok(html.includes(">high<"));
-  assert.match(html, /class="ui-mod-subagentBadge"/);
-  assert.ok(html.includes('title="openai/gpt-6.1-sol · high"'));
-  assert.ok(!html.includes("<button"));
-});
-
-test("badge hides for root sessions and incomplete routes", () => {
-  for (const [session, selection] of [
-    [{ subagent: null }, { next: SUBAGENT_ROUTE }],
-    [SUBAGENT_SESSION, {}],
-    [SUBAGENT_SESSION, { next: { provider: "", model: "gpt" } }],
-    [SUBAGENT_SESSION, { next: null, lastUsed: { provider: "openai" } }],
-  ]) {
-    assert.equal(renderBadge(boot(), session, selection).html, "");
-  }
-});
 
 test("bridge renders nothing but publishes recursive routes", () => {
   const { html, routes } = renderBridge(boot());
@@ -1008,7 +976,6 @@ test("sidebar tab: boots cleanly without sidebarRightTabs (regression guard)", (
   assert.equal(runtime.keyedSlots.size, 0);
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
     "conversation.input.model.label",
-    "conversation.input.right",
     "conversation.session.panel.section",
     "settings.general.item",
     "settings.launcher",

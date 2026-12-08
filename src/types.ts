@@ -139,11 +139,6 @@ export interface SessionProjection {
   };
 }
 
-export interface SessionState {
-  subagent?: unknown;
-  [key: string]: unknown;
-}
-
 export interface SessionsState {
   projectionsBySession?: Record<string, SessionProjection | undefined>;
   byId?: Record<string, SessionSummary | undefined>;
@@ -151,9 +146,7 @@ export interface SessionsState {
 
 // ── DSH hooks and Client services ───────────────────────────────────────────
 export type UseStore = <T>(selector: (state: StoreState) => T) => T;
-export type UseSession = <T>(selector: (state: SessionState) => T) => T;
 export type UseSessions = <T>(selector: (state: SessionsState) => T) => T;
-export type UseProjection = (name: string) => unknown;
 
 export interface StoreState extends Settings {
   status: string;
@@ -541,7 +534,6 @@ export interface UiComponents {
   PanelHideRow: ComponentFn;
   Notice: ComponentFn;
   LivePreview: ComponentFn;
-  SubagentModelBadge: ComponentFn;
   SubagentModelBridge: ComponentFn;
   MainModelProviderLabel: ComponentFn;
   DirectSettingsLauncher: ComponentFn;

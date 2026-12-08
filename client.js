@@ -166,8 +166,7 @@ window.__ModuleLoader__.load({
           "stepAutoAccordion.off": "关",
           "stepAutoAccordion.on": "开",
           "subagentModel": "子代理模型显示",
-          "subagentModel.aria": "子代理模型：{model}",
-          "subagentModel.desc": "在子智能体悬浮详情卡与子代理会话输入框的原模型位置只读显示当前使用的 provider/model（不可修改）。",
+          "subagentModel.desc": "在子智能体悬浮详情卡中只读显示当前使用的 provider/model（不可修改）。",
           "subagentModel.hoverLabel": "模型：",
           "subagentModel.off": "关",
           "subagentModel.on": "开",
@@ -303,9 +302,8 @@ window.__ModuleLoader__.load({
           "stepAutoAccordion.desc": "Auto-expand the active thinking or tool step and collapse prior steps as work progresses or when body text starts (respects manual clicks)",
           "stepAutoAccordion.off": "Off",
           "stepAutoAccordion.on": "On",
-          "subagentModel": "Subagent model badge",
-          "subagentModel.aria": "Subagent model: {model}",
-          "subagentModel.desc": "Shows the subagent's current provider/model read-only in its hover card and at the input bar's original model position (not editable).",
+          "subagentModel": "Subagent model",
+          "subagentModel.desc": "Shows the subagent's current provider/model read-only in its hover card (not editable).",
           "subagentModel.hoverLabel": "Model: ",
           "subagentModel.off": "Off",
           "subagentModel.on": "On",
@@ -1197,9 +1195,6 @@ window.__ModuleLoader__.load({
         switchKnob: "ui-mod-switchKnob",
         switchText: "ui-mod-switchText",
         notice: "ui-mod-notice",
-        subagentBadge: "ui-mod-subagentBadge",
-        subagentText: "ui-mod-subagentText",
-        subagentEffort: "ui-mod-subagentEffort",
         hoverModel: "ui-mod-hoverModel",
         hoverModelLabel: "ui-mod-hoverModelLabel",
         hoverModelValue: "ui-mod-hoverModelValue",
@@ -1859,26 +1854,6 @@ window.__ModuleLoader__.load({
             "  font-size: 10px;",
             "  font-weight: 600;",
         ].join("\n")), 
-        // Inline read-only model indicator in the official input-bar position. It
-        // copies the official ModelSelect's typography exactly: transparent, no
-        // border, 13/20 secondary ink, no chevron and no pointer cursor.
-        rule(`.${CLASS.subagentBadge}`, [
-            "  display: inline-flex;",
-            "  align-items: center;",
-            "  box-sizing: border-box;",
-            "  height: 28px;",
-            "  padding: 0 8px;",
-            "  max-width: 360px;",
-            "  min-width: 0;",
-            "  border: none;",
-            "  background: transparent;",
-            "  color: var(--dsw-alias-label-secondary);",
-            "  font-family: var(--dsw-font-family);",
-            "  font-size: 13px;",
-            "  line-height: 20px;",
-            "  font-weight: 400;",
-            "  cursor: default;",
-        ].join("\n")), rule(`.${CLASS.subagentText}`, "  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;"), rule(`.${CLASS.subagentEffort}`, "  flex: none;\n  margin-left: 4px;\n  color: var(--dsw-alias-label-caption);"), 
         // Model row inside the official subagent HoverCard. Sizes and the token
         // follow PanelDetails.module.css, so the row reads as one of the card's own
         // lines rather than as a widget.
@@ -6123,36 +6098,6 @@ window.__ModuleLoader__.load({
             return null;
         }
         /**
-         * Read-only `provider/model` badge for subagent sessions.
-         *
-         * DSH hides the model picker inside a subagent because the choice belongs to
-         * the parent; without this badge the user cannot see which model the child is
-         * actually running. The badge is a plain non-interactive `<span>`: it reads
-         * the projection, renders nothing when the route is unknown, and never sends
-         * an RPC or offers a click target.
-         */
-        function SubagentModelBadge({ t, getEnabled, subscribeEnabled, useSession, useProjection, }) {
-            // Hooks must run unconditionally; the early returns happen after them.
-            const enabled = useSubagentModelEnabled(getEnabled, subscribeEnabled);
-            const subagent = useSession((state) => state.subagent);
-            const selection = useProjection("modelSelection");
-            if (!enabled || subagent === null || subagent === undefined)
-                return null;
-            const route = resolveModelRoute(selection);
-            if (route === null)
-                return null;
-            const fullText = route.text;
-            // Sits in the official model selector's place and inherits its typography:
-            // provider/model in secondary ink, optional effort in caption ink, no
-            // border, no chevron, no click target.
-            return h("span", {
-                className: CLASS.subagentBadge,
-                "data-ui-mod-subagent-model": "",
-                title: fullText,
-                "aria-label": t("subagentModel.aria").replace("{model}", fullText),
-            }, h("span", { className: CLASS.subagentText }, `${route.provider}/${route.model}`), route.effort === "" ? null : h("span", { className: CLASS.subagentEffort }, route.effort));
-        }
-        /**
          * Collect the model route of every subagent below one session.
          *
          * Labels mirror the official catalog row: `primaryLabel` is the row title,
@@ -6489,7 +6434,6 @@ window.__ModuleLoader__.load({
             PanelHideRow,
             Notice,
             LivePreview,
-            SubagentModelBadge,
             SubagentModelBridge,
             MainModelProviderLabel,
             DirectSettingsLauncher,
@@ -7563,14 +7507,6 @@ window.__ModuleLoader__.load({
             store,
             inject: injectFace("settings.general.item"),
         }, ui.QuickRow));
-        // Read-only model indicator in the official selector's place.
-        ctx.slots.inject("conversation.input.right", () => ctx.slots.register({
-            name: "conversation.input.right",
-            id: SOURCE,
-            order: 100,
-            locale: LOCALE_NS,
-            inject: injectSubagentModel,
-        }, ui.SubagentModelBadge));
         // Invisible bridge that publishes routes to the HoverCard observer.
         ctx.slots.inject("conversation.session.panel.section", () => ctx.slots.register({
             name: "conversation.session.panel.section",

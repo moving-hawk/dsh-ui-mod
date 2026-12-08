@@ -637,20 +637,6 @@ export function apply(ctx: ClientContext): void {
     ),
   );
 
-  // Read-only model indicator in the official selector's place.
-  ctx.slots.inject("conversation.input.right", () =>
-    ctx.slots.register(
-      {
-        name: "conversation.input.right",
-        id: SOURCE,
-        order: 100,
-        locale: LOCALE_NS,
-        inject: injectSubagentModel,
-      },
-      ui.SubagentModelBadge,
-    ),
-  );
-
   // Invisible bridge that publishes routes to the HoverCard observer.
   ctx.slots.inject("conversation.session.panel.section", () =>
     ctx.slots.register(

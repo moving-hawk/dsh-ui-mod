@@ -12,7 +12,7 @@
 | [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（16 字段全部 `.default().volatile()`） |
 | [`palettes.ts`](../src/palettes.ts) | 颜色表与 token：8 表面、6 强调、墨色五级、chrome/结构线、气泡、Shiki 语法色；`buildTokenMap()` 合成 `{light,dark}` 映射 |
 | [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
-| [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`SubagentModelBadge`、`SubagentModelBridge`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
+| [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`SubagentModelBridge`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
 | [`sidebar-panels.ts`](../src/sidebar-panels.ts) | 右侧栏 `设置` 标签页：注册 `sidebarRightTabs` 扩展 tab 与 `sidebar.right.pane.tab` 渲染体 |
 | [`sidebar-cleanup.ts`](../src/sidebar-cleanup.ts) | `sidebar.panellist` 条目发现、`hiddenSidebarPanels` 解析与切换、非破坏式 DOM 隐藏 |
 | [`step-accordion.ts`](../src/step-accordion.ts) | 渐进式步骤手风琴控制器 |
@@ -63,7 +63,6 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 | `settings.section` | root | `FineTuneSection`（15 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
 | `settings.launcher` | root | `DirectSettingsLauncher`，`priority -10` | `sidebarDirectSettings` |
 | `sidebar.session.action` | root | `HideNewSessionAction`，`id: "dsh-ui-mod"`，`priority -10` | `hideSidebarNewSession` |
-| `conversation.input.right` | session | `SubagentModelBadge`（原位只读 `provider/model` + effort），`order 100` | 始终 |
 | `conversation.input.model.label` | session | `MainModelProviderLabel`（模型名前的 Provider） | `showModelProvider` |
 | `conversation.session.panel.section` | session | `SubagentModelBridge`（不可见的中转，把路由发布给 HoverCard 观察器），`order 205` | 始终 |
 | `conversation.chat.node` | session | `SystemPromptView`，`key: "ui-mod-system-prompt"` | `showSystemPrompt` 且宿主提供 `uiConversation` |
@@ -142,9 +141,9 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **95** 项、0 失败，覆盖：
+当前测试套件共 **93** 项、0 失败，覆盖：
 
-- 契约：模块形状与默认启用的 7 个槽位（4 个常驻 + 3 个默认开启）、`one handle, one scope`、16 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
+- 契约：模块形状与默认启用的 6 个槽位（3 个常驻 + 3 个默认开启）、`one handle, one scope`、16 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
 - 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/卡片编辑/拖拽与清理、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。
@@ -162,4 +161,4 @@ npm run verify      # 以上四步串联：typecheck → lint → check → test
 | 分组标题行不出现 | 左侧栏使用了平铺列表/搜索视图（无顶层工作区段），或 `workspaceGroups` 关闭 |
 | 右键菜单没有归组项 | 选中集合为空（先 `Shift` 单击工作区行）或当前还没有任何分组 |
 | 折叠状态没记住 | 浏览器禁用了 `localStorage`；折叠状态存在本地而非配置里 |
-| 子代理模型不显示 | 会话不是子代理、路由不完整，或 `subagentModel` 关闭 |
+| 子代理 HoverCard 没有模型行 | 路由不完整（缺少 `modelSelection` 的 provider/model）、官方卡片改版丢失 `data-session-panel-details`，或 `subagentModel` 关闭 |

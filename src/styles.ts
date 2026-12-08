@@ -66,9 +66,6 @@ export const CLASS = Object.freeze({
   switchKnob: "ui-mod-switchKnob",
   switchText: "ui-mod-switchText",
   notice: "ui-mod-notice",
-  subagentBadge: "ui-mod-subagentBadge",
-  subagentText: "ui-mod-subagentText",
-  subagentEffort: "ui-mod-subagentEffort",
   hoverModel: "ui-mod-hoverModel",
   hoverModelLabel: "ui-mod-hoverModelLabel",
   hoverModelValue: "ui-mod-hoverModelValue",
@@ -1133,34 +1130,6 @@ export function buildUiCss(): string {
         "  font-weight: 600;",
       ].join("\n"),
     ),
-    // Inline read-only model indicator in the official input-bar position. It
-    // copies the official ModelSelect's typography exactly: transparent, no
-    // border, 13/20 secondary ink, no chevron and no pointer cursor.
-    rule(
-      `.${CLASS.subagentBadge}`,
-      [
-        "  display: inline-flex;",
-        "  align-items: center;",
-        "  box-sizing: border-box;",
-        "  height: 28px;",
-        "  padding: 0 8px;",
-        "  max-width: 360px;",
-        "  min-width: 0;",
-        "  border: none;",
-        "  background: transparent;",
-        "  color: var(--dsw-alias-label-secondary);",
-        "  font-family: var(--dsw-font-family);",
-        "  font-size: 13px;",
-        "  line-height: 20px;",
-        "  font-weight: 400;",
-        "  cursor: default;",
-      ].join("\n"),
-    ),
-    rule(
-      `.${CLASS.subagentText}`,
-      "  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;",
-    ),
-    rule(`.${CLASS.subagentEffort}`, "  flex: none;\n  margin-left: 4px;\n  color: var(--dsw-alias-label-caption);"),
     // Model row inside the official subagent HoverCard. Sizes and the token
     // follow PanelDetails.module.css, so the row reads as one of the card's own
     // lines rather than as a widget.

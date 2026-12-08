@@ -37,8 +37,6 @@ import type {
   SubagentRoute,
   Translate,
   UiComponents,
-  UseProjection,
-  UseSession,
   UseSessions,
   UseStore,
 } from "./types.ts";
@@ -354,55 +352,6 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     if (status === "loading") return h("div", { className: CLASS.notice, role: "status" }, t("status.loading"));
     if (writable === false) return h("div", { className: CLASS.notice, role: "status" }, t("status.readOnly"));
     return null;
-  }
-
-  /**
-   * Read-only `provider/model` badge for subagent sessions.
-   *
-   * DSH hides the model picker inside a subagent because the choice belongs to
-   * the parent; without this badge the user cannot see which model the child is
-   * actually running. The badge is a plain non-interactive `<span>`: it reads
-   * the projection, renders nothing when the route is unknown, and never sends
-   * an RPC or offers a click target.
-   */
-  function SubagentModelBadge({
-    t,
-    getEnabled,
-    subscribeEnabled,
-    useSession,
-    useProjection,
-  }: {
-    t: Translate;
-    getEnabled: () => boolean;
-    subscribeEnabled: (listener: () => void) => () => void;
-    useSession: UseSession;
-    useProjection: UseProjection;
-  }) {
-    // Hooks must run unconditionally; the early returns happen after them.
-    const enabled = useSubagentModelEnabled(getEnabled, subscribeEnabled);
-    const subagent = useSession((state) => state.subagent);
-    const selection = useProjection("modelSelection") as ModelSelection | undefined;
-
-    if (!enabled || subagent === null || subagent === undefined) return null;
-
-    const route = resolveModelRoute(selection);
-    if (route === null) return null;
-    const fullText = route.text;
-
-    // Sits in the official model selector's place and inherits its typography:
-    // provider/model in secondary ink, optional effort in caption ink, no
-    // border, no chevron, no click target.
-    return h(
-      "span",
-      {
-        className: CLASS.subagentBadge,
-        "data-ui-mod-subagent-model": "",
-        title: fullText,
-        "aria-label": t("subagentModel.aria").replace("{model}", fullText),
-      },
-      h("span", { className: CLASS.subagentText }, `${route.provider}/${route.model}`),
-      route.effort === "" ? null : h("span", { className: CLASS.subagentEffort }, route.effort),
-    );
   }
 
   /**
@@ -952,7 +901,6 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     PanelHideRow,
     Notice,
     LivePreview,
-    SubagentModelBadge,
     SubagentModelBridge,
     MainModelProviderLabel,
     DirectSettingsLauncher,
