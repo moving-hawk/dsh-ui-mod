@@ -3725,10 +3725,17 @@ test("the colour rail is one measured pill per group and follows collapse and re
   assert.equal(rail.style.height, "132px");
   assert.equal(rail.style.opacity, "1");
 
-  // Collapsed: the pill is inset 5px on both rounded ends of the header.
+  // Collapsing commits the state but the rail still tracks the live members
+  // frame by frame; the collapsed pill is only measured after the transitions end.
   headerOf(dom, "g1").dispatchEvent({ type: "click" });
   await tick();
+  assert.equal(dom.tree.getAttribute("data-ui-mod-workspace-group-animating"), "true");
   dom.flushFrames();
+  assert.equal(rail.style.height, "132px", "the animating rail still measures the live members");
+  for (const section of [ws1, ws2]) {
+    section.dispatchEvent({ type: "transitionend", propertyName: "max-height" });
+  }
+  assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-animating"), false);
   assert.equal(rail.style.top, "15px");
   assert.equal(rail.style.height, "18px");
 
@@ -3973,21 +3980,109 @@ test("workspace group fold animation transitions smoothly without initial flash 
   assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
   assert.equal(seeded.sections[0].getAttribute("data-ui-mod-workspace-group-animating"), "true");
   assert.equal(seeded.sections[0].style.maxHeight, "32px");
+  assert.equal(seeded.tree.getAttribute("data-ui-mod-workspace-group-animating"), "true");
 
   seeded.sections[0].dispatchEvent({ type: "transitionend", propertyName: "max-height" });
   assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-animating"), false);
   assert.equal(seeded.sections[0].style.maxHeight, undefined);
+  assert.equal(seeded.tree.hasAttribute("data-ui-mod-workspace-group-animating"), false);
 
   // Collapsing starts animation; dispose mid-animation cleans up every attribute and inline style.
   headerOf(seeded, "g1").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(seeded.sections[0].getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
   assert.equal(seeded.sections[0].getAttribute("data-ui-mod-workspace-group-animating"), "true");
+  assert.equal(seeded.tree.getAttribute("data-ui-mod-workspace-group-animating"), "true");
 
   handle();
   assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-collapsed"), false);
   assert.equal(seeded.sections[0].hasAttribute("data-ui-mod-workspace-group-animating"), false);
+  assert.equal(seeded.tree.hasAttribute("data-ui-mod-workspace-group-animating"), false);
+  assert.equal(seeded.pendingFrames.size, 0, "dispose cancels the rail measuring loop");
   assert.deepEqual(Object.keys(seeded.sections[0].style), []);
+});
+
+test("workspace group fold keeps rails frame-synced and clears the animating tree on completion", async () => {
+  // CSS contract: an animating tree drops the rail's top/height transition so
+  // each measured frame lands directly on the member max-height animation.
+  const runtime = createRuntime();
+  client.apply(runtime.ctx);
+  const css = runtime.styles[0].textContent;
+  assert.match(
+    css,
+    /\[role="tree"\]\[data-ui-mod-workspace-group-tree="true"\]\[data-ui-mod-workspace-group-animating="true"\] > \[data-ui-mod-workspace-group-rail\] \{\s*transition: none;\s*\}/,
+  );
+
+  const data = groupsJson([
+    { id: "g1", name: "甲组", workspaces: ["ws-1", "ws-2"] },
+    { id: "g2", name: "乙组", workspaces: ["ws-3"] },
+  ]);
+  const dom = installWorkspaceGroupsDom({
+    workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }],
+  });
+  const handle = installWorkspaceGroups({ getData: () => data, setData: () => {}, t: translate });
+
+  layoutGroup(dom, "g1", { top: 10, headerHeight: 28, memberHeight: 56 });
+  layoutGroup(dom, "g2", { top: 220, headerHeight: 28, memberHeight: 56 });
+  handle.refresh();
+  dom.flushFrames();
+  const rail1 = railOf(dom, "g1");
+  const rail2 = railOf(dom, "g2");
+  assert.equal(rail1.style.height, "132px");
+  assert.equal(rail2.style.top, "224px");
+  assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-animating"), false);
+
+  // Collapsing commits the final state immediately, but the rail must keep
+  // measuring the live last-member box for every frame of the fold.
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(dom.tree.getAttribute("data-ui-mod-workspace-group-animating"), "true");
+  assert.equal(dom.sections[0].getAttribute("data-ui-mod-workspace-group-collapsed"), "true");
+  assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-animating"), true);
+
+  dom.sections[0].offsetHeight = 20;
+  dom.sections[1].offsetHeight = 30;
+  // Model the lower group rising as the upper group shrinks.
+  headerOf(dom, "g2").offsetTop = 120;
+  dom.flushFrames();
+  assert.equal(rail1.style.top, "14px");
+  assert.equal(rail1.style.height, "106px", "rail height follows the live last member, not the committed pill");
+  assert.equal(rail2.style.top, "124px", "lower-group rail follows the rising layout frame by frame");
+
+  dom.sections[1].offsetHeight = 0;
+  dom.flushFrames();
+  assert.equal(rail1.style.height, "76px", "one more frame is measured before the fold finishes");
+
+  // The last member transition ends: attribute cleared plus a final measurement
+  // that snaps the rail to the committed collapsed header pill.
+  for (const section of [dom.sections[0], dom.sections[1]]) {
+    section.dispatchEvent({ type: "transitionend", propertyName: "max-height" });
+  }
+  assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-animating"), false);
+  assert.equal(rail1.style.top, "15px");
+  assert.equal(rail1.style.height, "18px");
+
+  handle();
+  assert.equal(dom.pendingFrames.size, 0, "dispose cancels every measuring frame");
+});
+
+test("workspace group dispose mid-fold clears the animating tree and all frames", async () => {
+  const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["ws-1"] }]);
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "ws-1" }] });
+  const handle = installWorkspaceGroups({ getData: () => data, setData: () => {}, t: translate });
+  dom.sections[0].offsetHeight = 32;
+  dom.sections[0].scrollHeight = 32;
+
+  headerOf(dom, "g1").dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(dom.tree.getAttribute("data-ui-mod-workspace-group-animating"), "true");
+  assert.ok(dom.pendingFrames.size > 0, "the per-frame measuring loop is live");
+
+  handle();
+  assert.equal(dom.tree.hasAttribute("data-ui-mod-workspace-group-animating"), false);
+  assert.equal(dom.pendingFrames.size, 0, "no rAF loop survives dispose");
+  assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-animating"), false);
+  assert.deepEqual(Object.keys(dom.sections[0].style), []);
 });
 
 function makeSessionStatus(overrides = {}) {

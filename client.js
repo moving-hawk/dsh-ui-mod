@@ -1539,7 +1539,11 @@ window.__ModuleLoader__.load({
             "  pointer-events: none;",
             "  z-index: 1;",
             "  transition: top var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
-        ].join("\n")), rule(wsgHeader, [
+        ].join("\n")), 
+        // During a fold/expand the controller re-measures every rail each frame.
+        // The transition would restart on every write and leave the pill trailing
+        // the member max-height animation, so drop it for the animating tree.
+        rule(`${wsgTree}[data-ui-mod-workspace-group-animating="true"] > [data-ui-mod-workspace-group-rail]`, "  transition: none;"), rule(wsgHeader, [
             "  position: relative;",
             "  display: flex;",
             "  align-items: center;",
@@ -5082,6 +5086,17 @@ window.__ModuleLoader__.load({
         let lastAnchor = { x: POPOVER_EDGE_MARGIN, y: POPOVER_EDGE_MARGIN };
         /** Pending `requestAnimationFrame` handle for rail measuring. */
         let railFrame = null;
+        /** Groups whose fold/expand is animating; their rails measure live members. */
+        const animatingGroups = new Set();
+        /** Member transitions still in flight per animating group; the last one ends the fold. */
+        const animatingMembers = new Map();
+        /** Trees with the rail transition disabled, counted per animating group. */
+        const railAnimTrees = new Map();
+        const treeAnimCount = new Map();
+        /** Safety timers that end a fold if `transitionend` never arrives. */
+        const railAnimTimers = new Map();
+        /** rAF handle for the frame-by-frame rail measurement loop during a fold. */
+        let railAnimFrame = null;
         /** Pending frame and remaining budget of the loader chase loop. */
         let loaderFrame = null;
         let loaderFramesLeft = 0;
@@ -5261,14 +5276,21 @@ window.__ModuleLoader__.load({
          * Animate a member section smoothly between expanded (`max-height: none`)
          * and collapsed (`max-height: 0`). Restores `max-height: none` after
          * expanding so nested sessions inside a workspace are never clipped.
+         * Returns whether a transition was actually started.
          */
-        const startMemberAnim = (el, collapsing) => {
+        const startMemberAnim = (el, collapsing, groupId) => {
             cancelMemberAnim(el);
             if (disposed || !el.style || prefersReducedMotion())
-                return;
+                return false;
             const height = Math.max(num(el.scrollHeight), num(el.offsetHeight));
             if (height <= 0)
-                return;
+                return false;
+            let members = animatingMembers.get(groupId);
+            if (!members) {
+                members = new Set();
+                animatingMembers.set(groupId, members);
+            }
+            members.add(el);
             setAttr(el, ANIMATING_ATTR, "true");
             if (collapsing) {
                 el.style.maxHeight = `${height}px`;
@@ -5302,12 +5324,20 @@ window.__ModuleLoader__.load({
                 clearMaxHeight(el);
                 removeAttr(el, ANIMATING_ATTR);
                 memberAnimCleanup.delete(el);
-                if (!disposed)
+                if (!disposed) {
+                    const pending = animatingMembers.get(groupId);
+                    if (pending) {
+                        pending.delete(el);
+                        if (pending.size === 0)
+                            endRailAnimation(groupId);
+                    }
                     scheduleRails();
+                }
             };
             memberAnimCleanup.set(el, finish);
             el.addEventListener?.("transitionend", onEnd);
             timer = setTimeout(finish, FOLD_CLEANUP_MS);
+            return true;
         };
         const stopScrollAnchor = () => {
             const cancel = cancelScrollAnchor;
@@ -5407,6 +5437,7 @@ window.__ModuleLoader__.load({
                 ? header.getBoundingClientRect().top
                 : null;
             const collapsing = !collapsed.has(groupId);
+            let started = 0;
             for (const map of railsByTree.values()) {
                 const rail = map.get(groupId);
                 if (!rail)
@@ -5414,9 +5445,15 @@ window.__ModuleLoader__.load({
                 const source = railSources.get(rail);
                 if (!source)
                     continue;
-                for (const member of source.members)
-                    startMemberAnim(member, collapsing);
+                for (const member of source.members) {
+                    if (startMemberAnim(member, collapsing, groupId))
+                        started += 1;
+                }
             }
+            // Disable the rail transition and start the per-frame measuring loop
+            // before `syncAll()` commits the collapsed state and writes rail styles.
+            if (started > 0)
+                beginRailAnimation(groupId);
             const next = new Set(collapsed);
             if (collapsing)
                 next.add(groupId);
@@ -5783,11 +5820,15 @@ window.__ModuleLoader__.load({
         const positionRail = (rail, source) => {
             const headerTop = num(source.header.offsetTop);
             const headerHeight = num(source.header.offsetHeight);
-            if (source.collapsed) {
+            const last = source.members[source.members.length - 1];
+            // A fold commits `collapsed` before the members finish shrinking. While
+            // that animation runs, measure the live last-member box instead so the
+            // rail follows the max-height transition frame for frame; the final
+            // measurement after the animation restores the collapsed header pill.
+            if (source.collapsed && !animatingGroups.has(source.groupId)) {
                 setRailSpan(rail, headerTop + 5, Math.max(8, headerHeight - 10));
                 return;
             }
-            const last = source.members[source.members.length - 1];
             const top = headerTop + 4;
             const bottom = last ? num(last.offsetTop) + num(last.offsetHeight) - 4 : headerTop + headerHeight - 4;
             setRailSpan(rail, top, Math.max(8, bottom - top));
@@ -5808,6 +5849,88 @@ window.__ModuleLoader__.load({
         const positionAllRails = () => {
             for (const tree of Array.from(new Set([...railsByTree.keys(), ...loadersByTree.keys()])))
                 positionRails(tree);
+        };
+        /**
+         * Mark the trees of a folding group as animating and start a rAF loop that
+         * re-measures every rail each frame. The stylesheet drops the rail's
+         * `top`/`height` transition for those trees, so a measured frame lands
+         * exactly where the member `max-height` transition is instead of restarting
+         * a 180ms slide on every `ResizeObserver` tick (the old double-easing trail).
+         */
+        const beginRailAnimation = (groupId) => {
+            if (disposed)
+                return;
+            const trees = new Set();
+            for (const [tree, map] of railsByTree) {
+                if (map.has(groupId))
+                    trees.add(tree);
+            }
+            if (trees.size === 0)
+                return;
+            if (!animatingGroups.has(groupId)) {
+                animatingGroups.add(groupId);
+                railAnimTrees.set(groupId, trees);
+                for (const tree of trees)
+                    treeAnimCount.set(tree, (treeAnimCount.get(tree) ?? 0) + 1);
+            }
+            for (const tree of trees)
+                setAttr(tree, ANIMATING_ATTR, "true");
+            const previous = railAnimTimers.get(groupId);
+            if (previous !== undefined)
+                clearTimeout(previous);
+            railAnimTimers.set(groupId, setTimeout(() => endRailAnimation(groupId), FOLD_CLEANUP_MS));
+            if (typeof requestAnimationFrame !== "function") {
+                positionAllRails();
+                return;
+            }
+            if (railAnimFrame !== null)
+                return;
+            const step = () => {
+                railAnimFrame = null;
+                if (disposed)
+                    return;
+                positionAllRails();
+                if (animatingGroups.size > 0)
+                    railAnimFrame = requestAnimationFrame(step);
+            };
+            railAnimFrame = requestAnimationFrame(step);
+        };
+        /** Clear the animating attribute once the last member transition ends, then measure once more. */
+        const endRailAnimation = (groupId) => {
+            if (!animatingGroups.has(groupId))
+                return;
+            animatingGroups.delete(groupId);
+            const timer = railAnimTimers.get(groupId);
+            if (timer !== undefined) {
+                clearTimeout(timer);
+                railAnimTimers.delete(groupId);
+            }
+            const members = animatingMembers.get(groupId);
+            animatingMembers.delete(groupId);
+            if (members) {
+                for (const el of Array.from(members)) {
+                    const cleanup = memberAnimCleanup.get(el);
+                    if (cleanup)
+                        cleanup();
+                }
+            }
+            for (const tree of railAnimTrees.get(groupId) ?? []) {
+                const remaining = (treeAnimCount.get(tree) ?? 1) - 1;
+                if (remaining > 0)
+                    treeAnimCount.set(tree, remaining);
+                else {
+                    treeAnimCount.delete(tree);
+                    removeAttr(tree, ANIMATING_ATTR);
+                }
+            }
+            railAnimTrees.delete(groupId);
+            if (animatingGroups.size === 0 && railAnimFrame !== null) {
+                if (typeof cancelAnimationFrame === "function")
+                    cancelAnimationFrame(railAnimFrame);
+                railAnimFrame = null;
+            }
+            if (!disposed)
+                positionAllRails();
         };
         /**
          * Re-measure the workdir overlays frame by frame. ResizeObserver only fires
@@ -7109,6 +7232,7 @@ window.__ModuleLoader__.load({
                 syncHeaderLoader(header, isCollapsed, groupStatus);
                 const rail = ensureRail(tree, group.id, color);
                 railSources.set(rail, {
+                    groupId: group.id,
                     header,
                     members: members.map((member) => member.el),
                     collapsed: isCollapsed,
@@ -7263,6 +7387,12 @@ window.__ModuleLoader__.load({
         const teardownTree = (tree) => {
             stopScrollAnchor();
             clearTreeLoaders(tree);
+            for (const groupId of Array.from(railAnimTrees.keys())) {
+                if (railAnimTrees.get(groupId)?.has(tree) === true)
+                    endRailAnimation(groupId);
+            }
+            treeAnimCount.delete(tree);
+            removeAttr(tree, ANIMATING_ATTR);
             const map = headersByTree.get(tree);
             if (map) {
                 for (const header of map.values()) {
@@ -7377,6 +7507,16 @@ window.__ModuleLoader__.load({
             disposed = true;
             scheduled = false;
             stopScrollAnchor();
+            for (const timer of railAnimTimers.values())
+                clearTimeout(timer);
+            railAnimTimers.clear();
+            railAnimTrees.clear();
+            treeAnimCount.clear();
+            animatingGroups.clear();
+            animatingMembers.clear();
+            if (railAnimFrame !== null && typeof cancelAnimationFrame === "function")
+                cancelAnimationFrame(railAnimFrame);
+            railAnimFrame = null;
             if (railFrame !== null && typeof cancelAnimationFrame === "function")
                 cancelAnimationFrame(railFrame);
             railFrame = null;
@@ -7442,6 +7582,7 @@ window.__ModuleLoader__.load({
             for (const tree of treeEls) {
                 tree.removeAttribute?.(TREE_ATTR);
                 tree.removeAttribute?.(NATIVE_ATTR);
+                tree.removeAttribute?.(ANIMATING_ATTR);
             }
             treeEls.clear();
             segmentByRow.clear();

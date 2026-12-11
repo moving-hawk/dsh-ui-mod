@@ -514,6 +514,13 @@ export function buildSurfaceCss(): string {
         "  transition: top var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), height var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
       ].join("\n"),
     ),
+    // During a fold/expand the controller re-measures every rail each frame.
+    // The transition would restart on every write and leave the pill trailing
+    // the member max-height animation, so drop it for the animating tree.
+    rule(
+      `${wsgTree}[data-ui-mod-workspace-group-animating="true"] > [data-ui-mod-workspace-group-rail]`,
+      "  transition: none;",
+    ),
     rule(
       wsgHeader,
       [
