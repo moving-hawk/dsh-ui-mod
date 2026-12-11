@@ -33,12 +33,223 @@ const HEADER_SELECTOR = "[data-sidebar-workspace-header]";
 const HIDE_ACTION_ATTR = "data-ui-mod-workspace-hide-action";
 const KEY_ATTR = "data-ui-mod-workspace-hide-key";
 const BUTTON_ATTR = "data-ui-mod-workspace-hide-button";
+/** Inline hide button mounted in the official `ProjectRow` action cluster. */
+export const ROW_BUTTON_ATTR = "data-ui-mod-workspace-hide-row-button";
+export const ROW_KEY_DATA_ATTR = "data-ui-mod-workspace-key";
 const PANEL_ATTR = "data-ui-mod-workspace-hide-menu";
 /** Stable element id used by `aria-controls` while the manager is open. */
 const PANEL_ID = "dsh-ui-mod-workspace-hide-menu";
+/** Shared, official-aligned popover geometry (12px viewport guard, 4px gap). */
+export const POPOVER_EDGE_MARGIN = 12;
+export const POPOVER_GAP = 4;
+/** The single tooltip bubble uses the official sidebar's 500ms hover delay. */
+export const TOOLTIP_DELAY_MS = 500;
+export const TOOLTIP_ATTR = "data-ui-mod-tooltip";
+export const TOOLTIP_POPUP_ATTR = "data-ui-mod-tooltip-popup";
 const HIDE_MENU_WIDTH = 228;
 const HIDE_MENU_HEIGHT = 268;
-const HIDE_EDGE_MARGIN = 8;
+
+/** Structural rectangle accepted by `positionPopover` (also models a pointer). */
+export interface PopoverRect {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+  /** Optional because a pointer-only rect has no box of its own. */
+  readonly width?: number;
+  readonly height?: number;
+}
+
+/**
+ * Place an already-mounted, already-filled popover against an anchor rect.
+ * Real measurements win; the fallbacks only cover empty/zero boxes (e.g. a
+ * freshly created element or a headless DOM without layout). Alignment is
+ * `end` (right edges) or `start` (left edges); both are clamped inside the
+ * official 12px viewport safe area, and a panel that cannot fit below an
+ * anchor flips above it when that side has room.
+ * The stacking order comes from the `.ui-mod-workspace-group-panel` stylesheet
+ * (or the tooltip's own rule); this helper only owns geometry.
+ */
+export function positionPopover(
+  panel: HTMLElement,
+  anchorRect: PopoverRect,
+  align: "start" | "end",
+  fallbackWidth = 0,
+  fallbackHeight = 0,
+): void {
+  const measured = typeof panel.getBoundingClientRect === "function" ? panel.getBoundingClientRect() : null;
+  const width = measured && typeof measured.width === "number" && measured.width > 0 ? measured.width : fallbackWidth;
+  const height = measured && typeof measured.height === "number" && measured.height > 0 ? measured.height : fallbackHeight;
+  const viewportWidth =
+    typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
+  const viewportHeight =
+    typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
+  // A DOMRect always carries right/bottom; a minimal headless DOM may expose
+  // only left/top + width/height, so derive the missing edges.
+  const left = typeof anchorRect.left === "number" ? anchorRect.left : 0;
+  const right = typeof anchorRect.right === "number" ? anchorRect.right : left + (anchorRect.width ?? 0);
+  const top = typeof anchorRect.top === "number" ? anchorRect.top : 0;
+  const bottom = typeof anchorRect.bottom === "number" ? anchorRect.bottom : top + (anchorRect.height ?? 0);
+  const rawX = align === "end" ? right - width : left;
+  const rawY = bottom + POPOVER_GAP;
+  const above = top - POPOVER_GAP - height;
+  const overflowsBelow = viewportHeight > 0 && rawY + height > viewportHeight - POPOVER_EDGE_MARGIN;
+  const y =
+    overflowsBelow && above >= POPOVER_EDGE_MARGIN
+      ? above
+      : viewportHeight > 0
+        ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawY, Math.max(POPOVER_EDGE_MARGIN, viewportHeight - height - POPOVER_EDGE_MARGIN)))
+        : rawY;
+  const x =
+    viewportWidth > 0
+      ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawX, Math.max(POPOVER_EDGE_MARGIN, viewportWidth - width - POPOVER_EDGE_MARGIN)))
+      : rawX;
+  panel.style.position = "fixed";
+  panel.style.left = `${x}px`;
+  panel.style.top = `${y}px`;
+}
+
+/**
+ * One delegated, single-instance tooltip bubble matching the official
+ * `Tooltip.module.css`: no border, no shadow, no arrow. Hover/focus targets are
+ * found through `data-ui-mod-tooltip` so React may rebuild the trigger at any
+ * time; pointer, click, Escape and scroll dismiss it immediately.
+ */
+export function installOfficialTooltip(doc: Document): () => void {
+  if (
+    !doc ||
+    !doc.body ||
+    typeof doc.body.addEventListener !== "function" ||
+    typeof doc.createElement !== "function"
+  ) {
+    return () => {};
+  }
+  const body = doc.body;
+  let node: HTMLElement | null = null;
+  let anchor: HTMLElement | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
+
+  const clearTimer = (): void => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  const hide = (): void => {
+    clearTimer();
+    if (node) hideRemoveNode(node);
+    node = null;
+    anchor = null;
+  };
+  const place = (trigger: HTMLElement): void => {
+    if (!node || disposed) return;
+    const rect: { left?: number; right?: number; top?: number; bottom?: number; width?: number; height?: number } =
+      typeof trigger.getBoundingClientRect === "function"
+        ? trigger.getBoundingClientRect()
+        : { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
+    const rectBottom = typeof rect.bottom === "number"
+      ? rect.bottom
+      : (typeof rect.top === "number" ? rect.top : 0) + (typeof rect.height === "number" ? rect.height : 0);
+    const measured = typeof node.getBoundingClientRect === "function" ? node.getBoundingClientRect() : null;
+    const width = measured && typeof measured.width === "number" && measured.width > 0 ? measured.width : 0;
+    const height = measured && typeof measured.height === "number" && measured.height > 0 ? measured.height : 0;
+    const end = trigger.getAttribute("data-ui-mod-tooltip-align") === "end";
+    const rawX = end
+      ? (rect.right ?? 0) - width
+      : (rect.left ?? 0) + (rect.width ?? 0) / 2 - width / 2;
+    const rawY = rectBottom + 8;
+    const viewportWidth =
+      typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
+    const viewportHeight =
+      typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
+    const x =
+      viewportWidth > 0
+        ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawX, Math.max(POPOVER_EDGE_MARGIN, viewportWidth - width - POPOVER_EDGE_MARGIN)))
+        : rawX;
+    const y =
+      viewportHeight > 0
+        ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawY, Math.max(POPOVER_EDGE_MARGIN, viewportHeight - height - POPOVER_EDGE_MARGIN)))
+        : rawY;
+    node.style.position = "fixed";
+    node.style.left = `${x}px`;
+    node.style.top = `${y}px`;
+  };
+  const show = (trigger: HTMLElement): void => {
+    if (disposed) return;
+    node = doc.createElement("div");
+    node.setAttribute("role", "tooltip");
+    node.setAttribute(TOOLTIP_POPUP_ATTR, "true");
+    node.textContent = trigger.getAttribute(TOOLTIP_ATTR) ?? "";
+    body.appendChild(node);
+    place(trigger);
+  };
+  const schedule = (trigger: HTMLElement): void => {
+    if (disposed || (anchor === trigger && node !== null)) return;
+    hide();
+    anchor = trigger;
+    timer = setTimeout(() => {
+      timer = null;
+      if (!disposed && anchor === trigger) {
+        // A React rebuild may have dropped the trigger during the delay; a
+        // detached node would otherwise render a stray bubble at (12, 12).
+        if (trigger.isConnected === false) {
+          hide();
+          return;
+        }
+        show(trigger);
+      }
+    }, TOOLTIP_DELAY_MS);
+  };
+  const targetOf = (event: Event, related: boolean): HTMLElement | null =>
+    hideClosestAttr(
+      related
+        ? ((event as MouseEvent).relatedTarget ?? null) as unknown as Node | null
+        : (event.target as unknown as Node | null),
+      TOOLTIP_ATTR,
+    );
+
+  const handlers: readonly [string, (event: Event) => void][] = [
+    ["mouseover", (event) => {
+      const target = targetOf(event, false);
+      if (target) schedule(target);
+    }],
+    ["mouseout", (event) => {
+      const left = targetOf(event, false);
+      if (left && left !== targetOf(event, true)) hide();
+    }],
+    ["focusin", (event) => {
+      const target = targetOf(event, false);
+      if (target) schedule(target);
+    }],
+    ["focusout", (event) => {
+      const left = targetOf(event, false);
+      if (left && left !== targetOf(event, true)) hide();
+    }],
+    ["pointerdown", () => hide()],
+    ["click", () => hide()],
+    ["keydown", (event) => {
+      if ((event as KeyboardEvent).key === "Escape") hide();
+    }],
+  ];
+  for (const [name, handler] of handlers) body.addEventListener(name, handler, true);
+  const onScroll = (): void => hide();
+  if (typeof doc.addEventListener === "function") doc.addEventListener("scroll", onScroll, true);
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("scroll", onScroll, true);
+  }
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    hide();
+    for (const [name, handler] of handlers) body.removeEventListener?.(name, handler, true);
+    if (typeof doc.removeEventListener === "function") doc.removeEventListener("scroll", onScroll, true);
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("scroll", onScroll, true);
+    }
+  };
+}
 
 /** The shape shared with the grouping controller's slot-space bookkeeping. */
 export interface SegmentLike {
@@ -308,6 +519,51 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
     markedClusters.delete(el);
   }
 
+  /**
+   * Mount one inline hide button per top-level workspace row, immediately
+   * after the official `···` trigger and before the new-session button. The
+   * official `span.rowActions` is never re-owned: we only insert our own node
+   * and remove it again when the row disappears or stops being top-level.
+   */
+  const syncRowButtons = (topLevel: readonly SegmentLike[]): void => {
+    const live = new Set<HTMLElement>();
+    for (const segment of topLevel) {
+      const trigger = segment.row.querySelector?.("button[data-context-menu-trigger]") as HTMLElement | null | undefined;
+      if (!trigger) continue;
+      // Real DOM wraps the trigger in a `display:contents` factory span; the
+      // fake DOM has no wrapper. Anchor on the wrapper when present, but our
+      // button always goes into the outer `span.rowActions` next to it.
+      const anchor = trigger.parentElement?.hasAttribute?.("data-slot-factory")
+        ? trigger.parentElement
+        : trigger;
+      const cluster = anchor.parentElement;
+      if (!cluster) continue;
+      let button = cluster.querySelector?.(`[${ROW_BUTTON_ATTR}]`) as HTMLElement | null | undefined;
+      if (!button) {
+        button = hideCreateElement("button");
+        button.setAttribute("type", "button");
+        button.setAttribute(ROW_BUTTON_ATTR, "true");
+        button.className = WH_CLASS.rowButton;
+        button.appendChild(createSpriteIcon("eye-off-outline", 14));
+      }
+      // Re-anchor on every sync: a React rebuild can move the factory wrapper
+      // behind our button even when the button itself was not replaced.
+      if (button.parentElement !== cluster || button.previousSibling !== anchor) {
+        if (typeof cluster.insertBefore === "function") cluster.insertBefore(button, anchor.nextSibling ?? null);
+        else cluster.appendChild(button);
+      }
+      hideSetAttr(button, ROW_KEY_DATA_ATTR, segment.key);
+      hideSetAttr(button, "aria-label", label("workspaceHide.hide"));
+      hideSetAttr(button, TOOLTIP_ATTR, label("workspaceHide.hide"));
+      live.add(button);
+    }
+    if (typeof document.querySelectorAll === "function") {
+      for (const node of Array.from(document.querySelectorAll<HTMLElement>(`[${ROW_BUTTON_ATTR}]`))) {
+        if (!live.has(node)) hideRemoveNode(node);
+      }
+    }
+  };
+
   const applyAttributes = (): void => {
     const trees =
       typeof document.querySelectorAll === "function"
@@ -319,6 +575,7 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
       found.push(...collectWorkspaceSegments(tree));
     }
     segments = found;
+    syncRowButtons(found);
 
     // Prune against the official workspace list, never against the currently
     // rendered tree: an "only archived" or flat view legitimately omits some
@@ -387,13 +644,19 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
       button.setAttribute(BUTTON_ATTR, "true");
       button.className = WH_CLASS.button;
       button.setAttribute("aria-label", label("workspaceHide.menuLabel"));
-      button.setAttribute("title", label("workspaceHide.menuLabel"));
+      button.setAttribute(TOOLTIP_ATTR, label("workspaceHide.menuLabel"));
       button.setAttribute("aria-haspopup", "menu");
       if (panel !== null) button.setAttribute("aria-controls", PANEL_ID);
       button.setAttribute("aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");
-      button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 14));
+      button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 16));
       buttonSlashed.set(button, hidden.size > 0);
-      findActionCluster(header).appendChild(button);
+      const cluster = findActionCluster(header);
+      // Official order: search → view options → visibility → add workspace.
+      // A bare header with fewer than two actions has no "add" button to
+      // precede, so it keeps the simple append fallback.
+      const last = cluster.children[cluster.children.length - 1] ?? null;
+      if (cluster.children.length >= 2) cluster.insertBefore(button, last);
+      else cluster.appendChild(button);
       buttons.set(header, button);
     }
     if (items.length === 0 && panel !== null) closePanel();
@@ -441,12 +704,12 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
     const slashed = hidden.size > 0;
     if (buttonSlashed.get(button) !== slashed) {
       hideClearChildren(button);
-      button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 14));
+      button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 16));
       buttonSlashed.set(button, slashed);
     }
     hideSetAttr(button, "aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");
     hideSetAttr(button, "aria-label", label("workspaceHide.menuLabel"));
-    hideSetAttr(button, "title", label("workspaceHide.menuLabel"));
+    hideSetAttr(button, TOOLTIP_ATTR, label("workspaceHide.menuLabel"));
     if (panel !== null) hideSetAttr(button, "aria-controls", PANEL_ID);
     else hideRemoveAttr(button, "aria-controls");
   };
@@ -539,7 +802,15 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
     unhideAll.setAttribute("type", "button");
     unhideAll.setAttribute(HIDE_ACTION_ATTR, "unhide-all");
     unhideAll.className = `${WG_CLASS.item} ${WG_CLASS.primary}`;
-    unhideAll.textContent = label("workspaceHide.unhideAll");
+    const icon = hideCreateElement("span");
+    icon.className = WG_CLASS.itemIcon;
+    icon.setAttribute("aria-hidden", "true");
+    icon.appendChild(createSpriteIcon("eye-outline", 14));
+    unhideAll.appendChild(icon);
+    const name = hideCreateElement("span");
+    name.className = WG_CLASS.itemName;
+    name.textContent = label("workspaceHide.unhideAll");
+    unhideAll.appendChild(name);
     // `disabled` is a boolean attribute: disabled="false" still disables it.
     if (hidden.size === 0) unhideAll.setAttribute("disabled", "true");
     else unhideAll.removeAttribute("disabled");
@@ -564,16 +835,7 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
   const positionPanel = (anchor: HTMLElement): void => {
     if (!panel) return;
     const rect = anchor.getBoundingClientRect?.() ?? { top: 0, left: 0, right: 0, bottom: 0 };
-    const rawX = typeof rect.right === "number" && rect.right > 0 ? rect.right - HIDE_MENU_WIDTH : HIDE_EDGE_MARGIN;
-    const rawY = typeof rect.bottom === "number" && rect.bottom > 0 ? rect.bottom + 4 : HIDE_EDGE_MARGIN;
-    const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
-    const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
-    const x = viewportWidth > 0 ? Math.max(HIDE_EDGE_MARGIN, Math.min(rawX, viewportWidth - HIDE_MENU_WIDTH - HIDE_EDGE_MARGIN)) : rawX;
-    const y = viewportHeight > 0 ? Math.max(HIDE_EDGE_MARGIN, Math.min(rawY, viewportHeight - HIDE_MENU_HEIGHT - HIDE_EDGE_MARGIN)) : rawY;
-    panel.style.position = "fixed";
-    panel.style.left = `${x}px`;
-    panel.style.top = `${y}px`;
-    panel.style.zIndex = "2147483000";
+    positionPopover(panel, rect, "end", HIDE_MENU_WIDTH, HIDE_MENU_HEIGHT);
   };
 
   const openPanel = (anchor: HTMLElement): void => {
@@ -617,6 +879,15 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
     const target = event.target as Node | null;
     if (!target || target.nodeType !== 1) {
       closePanel();
+      return;
+    }
+    const rowButton = hideClosestAttr(target, ROW_BUTTON_ATTR);
+    if (rowButton) {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      closePanel();
+      const key = workspaceKeyOf((rowButton.getAttribute(ROW_KEY_DATA_ATTR) ?? "").trim());
+      if (key !== "") hide([key]);
       return;
     }
     if (panel && hideIsInside(target, panel)) {
@@ -742,6 +1013,11 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
         hideRemoveNode(button);
       }
       buttons.clear();
+      if (typeof document.querySelectorAll === "function") {
+        for (const node of Array.from(document.querySelectorAll<HTMLElement>(`[${ROW_BUTTON_ATTR}]`))) {
+          hideRemoveNode(node);
+        }
+      }
       for (const cluster of markedClusters) hideRemoveAttr(cluster, ATTR.hiddenWorkspaceCluster);
       markedClusters.clear();
       for (const el of marked) hideRemoveAttr(el, ATTR.hiddenWorkspace);

@@ -22,6 +22,7 @@ import {
   installWorkspaceGroupsDom,
   loadClient,
   materialize,
+  render,
   renderSlot,
 } from "./harness.mjs";
 import { installSubagentHoverModels } from "../src/hover-models.ts";
@@ -36,6 +37,13 @@ import {
   collectWorkspaceSegments,
   createWorkspaceHider,
   HIDDEN_STORAGE_KEY,
+  installOfficialTooltip,
+  positionPopover,
+  ROW_BUTTON_ATTR,
+  ROW_KEY_DATA_ATTR,
+  TOOLTIP_ATTR,
+  TOOLTIP_DELAY_MS,
+  TOOLTIP_POPUP_ATTR,
   readHiddenWorkspaces,
   writeHiddenWorkspaces,
   workspaceKeyOf,
@@ -110,7 +118,7 @@ test("requires nothing outside the two documented seeds", () => {
   assert.ok(materialize(registered).apply);
 });
 
-test("registers six slots without sharing a store across scopes", () => {
+test("registers seven slots without sharing a store across scopes", () => {
   const runtime = boot();
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
     "conversation.input.model.label",
@@ -118,6 +126,7 @@ test("registers six slots without sharing a store across scopes", () => {
     "settings.general.item",
     "settings.launcher",
     "settings.section",
+    "shell.overlay",
     "sidebar.session.action",
   ]);
   const modelLabel = runtime.slots["conversation.input.model.label"].options;
@@ -989,6 +998,7 @@ test("sidebar tab: boots cleanly without sidebarRightTabs (regression guard)", (
     "settings.general.item",
     "settings.launcher",
     "settings.section",
+    "shell.overlay",
     "sidebar.session.action",
   ]);
 });
@@ -2667,12 +2677,25 @@ test("workspace groups order sections, add colour rails and never touch the offi
   assert.equal(g1Header.getAttribute("aria-expanded"), "true");
   assert.equal(childWithAttr(g1Header, "data-ui-mod-workspace-group-count").textContent, "1");
   assert.equal(g1Header.children[1].textContent, "甲组");
-  // The chevron is a plugin-owned SVG; header actions are sprite icons only.
-  assert.ok(g1Header.querySelector("svg"), "header carries the collapse chevron");
-  assert.ok(panelAction(g1Header, "add-members"), "header offers the add-members entry");
-  assert.ok(panelAction(g1Header, "edit"), "header offers the ellipsis entry");
-  assert.equal(spriteHref(panelAction(g1Header, "add-members")), "#dsw-icon-plus-outline-regular");
-  assert.equal(spriteHref(panelAction(g1Header, "edit")), "#dsw-icon-ellipsis-outline-regular");
+  // The chevron and all header actions come from the official sprite; no
+  // hand-drawn path remains.
+  assert.equal(spriteHref(g1Header.children[0]), "#dsw-icon-chevron-right-outline-regular");
+  const headerActions = g1Header.querySelector(".ui-mod-workspace-group-actions");
+  assert.deepEqual(
+    headerActions.children.map((button) => button.getAttribute("data-ui-mod-workspace-group-action")),
+    ["edit", "add-members"],
+    "official order: ellipsis first, project-add last",
+  );
+  const editButton = panelAction(g1Header, "edit");
+  const addButton = panelAction(g1Header, "add-members");
+  assert.ok(editButton && addButton);
+  assert.equal(spriteHref(addButton), "#dsw-icon-project-add-outline-regular");
+  assert.equal(spriteHref(editButton), "#dsw-icon-ellipsis-outline-regular");
+  assert.equal(addButton.getAttribute("data-ui-mod-tooltip"), zhSettings["workspaceGroups.addMembers"]);
+  assert.equal(addButton.hasAttribute("title"), false, "native title is replaced by the shared tooltip");
+  assert.equal(editButton.hasAttribute("data-ui-mod-tooltip"), false, "ellipsis never shows a tooltip");
+  assert.equal(editButton.hasAttribute("title"), false);
+  assert.equal(editButton.getAttribute("aria-label"), zhSettings["workspaceGroups.edit"]);
   assert.equal(panelAction(g1Header, "rename"), null);
 
   // The official row is left untouched: no injected button, no extra children.
@@ -2784,7 +2807,12 @@ test("shift-click selects workspace rows and a right click groups the selection"
   const assign = panelAction(menu, "assign");
   assert.ok(assign, "menu lists the existing groups");
   assert.equal(assign.getAttribute("data-ui-mod-workspace-group-pick"), "g1");
-  assert.equal(childWithAttr(assign, "data-ui-mod-workspace-group-dot").getAttribute("data-ui-mod-workspace-group-dot"), "teal");
+  assert.equal(
+    assign.querySelector("[data-ui-mod-workspace-group-dot]").getAttribute("data-ui-mod-workspace-group-dot"),
+    "teal",
+    "the 8px colour dot lives inside a 14px icon slot",
+  );
+  assert.ok(childWithAttr(assign, "data-ui-mod-workspace-group-dot") === null, "dot is not a direct row child");
   assert.equal(panelAction(menu, "remove"), null, "nothing to remove for an ungrouped selection");
 
   panelAction(menu, "assign").dispatchEvent({ type: "click" });
@@ -2844,7 +2872,7 @@ test("right-clicking an unselected workspace targets just that row", async () =>
   assert.equal(card.querySelector(".ui-mod-workspace-group-cardTitle").textContent, "新建分组");
   assert.equal(card.querySelectorAll('[data-ui-mod-workspace-group-action="color"]').length, 6);
 
-  childWithAttr(card, "data-ui-mod-workspace-group-name-input").value = "新组";
+  card.querySelector("[data-ui-mod-workspace-group-name-input]").value = "新组";
   card.querySelector('[data-ui-mod-workspace-group-dot="amber"]').dispatchEvent({ type: "click" });
   assert.equal(card.querySelector('[data-ui-mod-workspace-group-dot="amber"]').getAttribute("data-ui-mod-workspace-group-dot-on"), "true");
   assert.equal(card.querySelector('[data-ui-mod-workspace-group-dot="blue"]').getAttribute("aria-pressed"), "false");
@@ -2872,11 +2900,11 @@ test("the header card edits colour and name and can dissolve the group", async (
   assert.ok(card);
   assert.equal(card.querySelector(".ui-mod-workspace-group-cardTitle").textContent, "分组设置");
   assert.ok(panelAction(card, "dissolve"), "an existing group can be dissolved");
-  assert.equal(childWithAttr(card, "data-ui-mod-workspace-group-name-input").value, "甲组");
+  assert.equal(card.querySelector("[data-ui-mod-workspace-group-name-input]").value, "甲组");
   assert.equal(card.querySelector('[data-ui-mod-workspace-group-dot="teal"]').getAttribute("data-ui-mod-workspace-group-dot-on"), "true");
 
   card.querySelector('[data-ui-mod-workspace-group-dot="plum"]').dispatchEvent({ type: "click" });
-  childWithAttr(card, "data-ui-mod-workspace-group-name-input").value = "改名";
+  card.querySelector("[data-ui-mod-workspace-group-name-input]").value = "改名";
   panelAction(card, "save").dispatchEvent({ type: "click" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData()), [
@@ -2892,7 +2920,7 @@ test("the header card edits colour and name and can dissolve the group", async (
   card = cardOf(dom);
   assert.ok(card, "··· opens the card");
   // Cancel keeps the stored value.
-  childWithAttr(card, "data-ui-mod-workspace-group-name-input").value = "丢弃";
+  card.querySelector("[data-ui-mod-workspace-group-name-input]").value = "丢弃";
   panelAction(card, "cancel").dispatchEvent({ type: "click" });
   await tick();
   assert.equal(cardOf(dom), null);
@@ -2909,6 +2937,68 @@ test("the header card edits colour and name and can dissolve the group", async (
   assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-end"), false);
   assert.equal(dom.sections[0].style.order, "0", "a dissolved group returns its rows to tree order");
   assert.equal(railOf(dom, "g1"), null, "the rail goes with the group");
+  mount.handle();
+});
+
+test("the group card is compact with a top-right delete icon and left-aligned ellipsis anchor", async () => {
+  const mount = mountWorkspaceGroups(groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["ws-1"] }]));
+  const { dom } = mount;
+  rightClick(headerOf(dom, "g1"));
+  let card = cardOf(dom);
+  assert.ok(card);
+  assert.deepEqual(
+    card.children.map((child) => child.className),
+    [
+      "ui-mod-workspace-group-cardHeader",
+      "ui-mod-workspace-group-input",
+      "ui-mod-workspace-group-dots",
+      "ui-mod-workspace-group-panelActions",
+    ],
+    "header → input → six dots → one right-aligned button row, all direct children",
+  );
+  const header = card.children[0];
+  assert.deepEqual(
+    header.children.map((child) => child.className),
+    ["ui-mod-workspace-group-cardTitle", "ui-mod-workspace-group-cardDeleteBtn"],
+  );
+  assert.equal(header.children[0].textContent, zhSettings["workspaceGroups.cardEdit"]);
+  const remove = header.children[1];
+  assert.equal(remove.getAttribute("data-ui-mod-workspace-group-action"), "dissolve");
+  assert.equal(remove.getAttribute("aria-label"), zhSettings["workspaceGroups.dissolve"]);
+  assert.equal(remove.getAttribute("data-ui-mod-tooltip"), zhSettings["workspaceGroups.dissolve"]);
+  assert.equal(remove.hasAttribute("title"), false);
+  assert.equal(remove.textContent, "", "icon-only button carries no label text");
+  assert.equal(spriteHref(remove), "#dsw-icon-trash-outline-regular");
+  assert.equal(card.querySelectorAll('[data-ui-mod-workspace-group-action="color"]').length, 6);
+  const footer = card.children[3];
+  assert.deepEqual(
+    footer.children.map((button) => [button.className, button.textContent]),
+    [
+      ["ui-mod-workspace-group-cancelBtn", zhSettings["workspaceGroups.cancel"]],
+      ["ui-mod-workspace-group-doneBtn", zhSettings["workspaceGroups.done"]],
+    ],
+  );
+
+  assert.equal(card.querySelector(".ui-mod-workspace-group-separator"), null, "no bottom separator");
+  assert.equal(card.querySelector(".ui-mod-workspace-group-danger"), null, "no full-width danger row");
+
+  // A new group reuses the same surface but owns no delete affordance.
+  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  rightClick(dom.rows[1]);
+  panelAction(menuOf(dom), "new-group").dispatchEvent({ type: "click" });
+  const newCard = cardOf(dom);
+  assert.equal(newCard.querySelectorAll(".ui-mod-workspace-group-cardDeleteBtn").length, 0);
+  assert.equal(panelAction(newCard, "dissolve"), null);
+  assert.equal(newCard.querySelector(".ui-mod-workspace-group-cardTitle").textContent, zhSettings["workspaceGroups.cardNew"]);
+
+  // The `···` button opens with start alignment: its left edge, not its right
+  // edge, is the popover origin (unlike the right-aligned eye-off panel).
+  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  const editButton = panelAction(headerOf(dom, "g1"), "edit");
+  editButton.getBoundingClientRect = () => ({ top: 40, left: 120, right: 144, bottom: 64, width: 24, height: 24 });
+  editButton.dispatchEvent({ type: "click" });
+  card = cardOf(dom);
+  assert.equal(card.style.left, "120px", "ellipsis popover starts at the button's left edge");
   mount.handle();
 });
 
@@ -3092,7 +3182,7 @@ test("a new group keeps the position of its first selected workspace", async () 
   await tick();
   rightClick(dom.rows[1]);
   panelAction(menuOf(dom), "new-group").dispatchEvent({ type: "click" });
-  childWithAttr(cardOf(dom), "data-ui-mod-workspace-group-name-input").value = "中段";
+  cardOf(dom).querySelector("[data-ui-mod-workspace-group-name-input]").value = "中段";
   panelAction(cardOf(dom), "save").dispatchEvent({ type: "click" });
   await tick();
 
@@ -4146,6 +4236,161 @@ test("createWorkspaceHider marks top-level segments, persists and prunes stale k
   hider.dispose();
 });
 
+test("top-level workspace rows get an inline eye-off button between the menu trigger and new-session", async () => {
+  const dom = installWorkspaceGroupsDom({
+    workspaces: [{ key: "a" }, { key: "b", nested: "nested-a" }],
+    rowActions: true,
+  });
+  resetHiddenStorage();
+  const hider = createWorkspaceHider({ t: translate });
+  const cluster = dom.rowActions[0];
+  const button = cluster.querySelector(`[${ROW_BUTTON_ATTR}]`);
+  assert.ok(button, "the inline button is mounted in the official action cluster");
+  const factory = cluster.children[0];
+  assert.equal(factory.getAttribute("data-slot-factory"), "contextMenu.button");
+  assert.ok(factory.querySelector("button[data-context-menu-trigger]"), "factory wraps the official trigger");
+  assert.equal(button.parentNode, cluster, "button lands in rowActions, not inside the display:contents wrapper");
+  assert.equal(button.previousSibling, factory, "button directly follows the factory wrapper");
+  assert.deepEqual(
+    cluster.children.map((child) => child.getAttribute("aria-label") ?? "trigger"),
+    ["trigger", zhSettings["workspaceHide.hide"], "new session"],
+    "official order: ··· → hide → new session",
+  );
+  assert.equal(button.getAttribute(ROW_KEY_DATA_ATTR), "a");
+  assert.equal(button.getAttribute("aria-label"), zhSettings["workspaceHide.hide"]);
+  assert.equal(button.getAttribute(TOOLTIP_ATTR), zhSettings["workspaceHide.hide"]);
+  assert.equal(button.hasAttribute("title"), false, "no native tooltip");
+  assert.equal(button.children[0].getAttribute("width"), "14");
+  assert.equal(spriteHref(button), "#dsw-icon-eye-off-outline-regular");
+
+  // Nested subworkspaces never receive a row button.
+  for (const nested of dom.nestedRows) {
+    assert.equal(nested.querySelector(`[${ROW_BUTTON_ATTR}]`), null);
+  }
+  // Every other top-level row gets exactly one keyed button.
+  assert.equal(dom.rowActions[1].querySelector(`[${ROW_BUTTON_ATTR}]`).getAttribute(ROW_KEY_DATA_ATTR), "b");
+
+  // A React re-mount that moves the factory wrapper behind our button is
+  // corrected on the next sync without touching official nodes.
+  const newSession = cluster.children[cluster.children.length - 1];
+  cluster.removeChild(factory);
+  cluster.insertBefore(factory, newSession);
+  assert.notEqual(button.previousSibling, factory);
+  hider.refresh();
+  assert.deepEqual(
+    cluster.children.map((child) => child.getAttribute("aria-label") ?? "trigger"),
+    ["trigger", zhSettings["workspaceHide.hide"], "new session"],
+    "re-sync restores ··· → hide → new session after a factory reorder",
+  );
+
+  const clickEvent = button.dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(hider.isHidden("a"), true);
+  assert.equal(clickEvent.propagationStopped, true, "the row click is stopped before expand/collapse handlers");
+  assert.equal(dom.sections[0].getAttribute(HIDDEN_ATTR), "true");
+
+  // A row that stops being top-level loses its stale button on the next sync.
+  const nestedGroup = dom.createElement("div");
+  nestedGroup.setAttribute("role", "group");
+  nestedGroup.appendChild(dom.sections[0]);
+  dom.sections[1].appendChild(nestedGroup);
+  hider.refresh();
+  const remaining = dom.body.querySelectorAll(`[${ROW_BUTTON_ATTR}]`);
+  assert.deepEqual(
+    remaining.map((node) => node.getAttribute(ROW_KEY_DATA_ATTR)),
+    ["b"],
+    "a row that stopped being top-level loses its stale button",
+  );
+
+  hider.dispose();
+  assert.equal(dom.body.querySelectorAll(`[${ROW_BUTTON_ATTR}]`).length, 0);
+});
+
+test("positionPopover measures the mounted panel, aligns right edges and guards the viewport", () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [] });
+  const panel = dom.createElement("div");
+  const previousWindow = globalThis.window;
+  globalThis.window = { innerWidth: 400, innerHeight: 300 };
+  try {
+    panel.getBoundingClientRect = () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 228, height: 100 });
+    positionPopover(panel, { left: 120, right: 320, top: 20, bottom: 48 }, "end", 999, 999);
+    assert.equal(panel.style.position, "fixed");
+    assert.equal(panel.style.left, "92px", "right edges align using the measured 228px width, not a constant subtraction");
+    assert.equal(panel.style.top, "52px", "4px below the anchor");
+
+    positionPopover(panel, { left: 380, right: 400, top: 20, bottom: 48 }, "end");
+    assert.equal(panel.style.left, "160px", "clamped to the 12px right safe margin");
+
+    panel.getBoundingClientRect = () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 228, height: 100 });
+    positionPopover(panel, { left: 10, right: 100, top: 200, bottom: 228 }, "end");
+    assert.equal(panel.style.top, "96px", "flips above when the panel does not fit below");
+
+    positionPopover(panel, { left: 100, right: 300, top: 10, bottom: 30 }, "start");
+    assert.equal(panel.style.left, "100px", "start alignment uses the anchor's left edge");
+
+    panel.getBoundingClientRect = () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 });
+    positionPopover(panel, { left: 100, right: 300, top: 10, bottom: 30 }, "end", 120, 40);
+    assert.equal(panel.style.left, "180px", "zero measurements fall back to the supplied size");
+    assert.equal(panel.style.top, "34px");
+  } finally {
+    globalThis.window = previousWindow;
+  }
+});
+
+test("the official tooltip is delayed, single-instance, dismissed immediately and fully cleaned up", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dom = installWorkspaceGroupsDom({ workspaces: [] });
+  const trigger = dom.createElement("button");
+  trigger.setAttribute(TOOLTIP_ATTR, "Visibility");
+  trigger.getBoundingClientRect = () => ({ top: 0, left: 0, right: 240, bottom: 20, width: 240, height: 20 });
+  dom.body.appendChild(trigger);
+  const dispose = installOfficialTooltip(document);
+  const popup = () => dom.body.children.find((child) => child.hasAttribute(TOOLTIP_POPUP_ATTR)) ?? null;
+
+  trigger.dispatchEvent({ type: "mouseover" });
+  assert.equal(popup(), null, "hover does not show synchronously");
+  t.mock.timers.tick(TOOLTIP_DELAY_MS - 1);
+  assert.equal(popup(), null, "delay matches the official 500ms");
+  t.mock.timers.tick(1);
+  assert.ok(popup());
+  assert.equal(popup().getAttribute("role"), "tooltip");
+  assert.equal(popup().textContent, "Visibility");
+  assert.equal(popup().style.position, "fixed");
+  assert.equal(popup().style.left, "70px", "centred under the trigger using the measured bubble width");
+  assert.equal(popup().style.top, "28px", "8px below the anchor");
+
+  trigger.dispatchEvent({ type: "pointerdown" });
+  assert.equal(popup(), null, "a pointer event dismisses at once");
+
+  // A trigger unmounted during the 500ms delay must not leave a stray bubble.
+  trigger.isConnected = false;
+  trigger.dispatchEvent({ type: "mouseover" });
+  t.mock.timers.tick(TOOLTIP_DELAY_MS);
+  assert.equal(popup(), null, "detached trigger never shows a tooltip");
+  trigger.isConnected = true;
+
+  trigger.setAttribute("data-ui-mod-tooltip-align", "end");
+  trigger.dispatchEvent({ type: "focusin" });
+  t.mock.timers.tick(TOOLTIP_DELAY_MS);
+  assert.equal(popup().style.left, "140px", "end alignment uses the trigger's right edge");
+  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(popup(), null);
+
+  const second = dom.createElement("button");
+  second.setAttribute(TOOLTIP_ATTR, "Another");
+  dom.body.appendChild(second);
+  second.dispatchEvent({ type: "mouseover" });
+  t.mock.timers.tick(TOOLTIP_DELAY_MS);
+  assert.equal(dom.body.children.filter((child) => child.hasAttribute(TOOLTIP_POPUP_ATTR)).length, 1);
+  assert.equal(popup().textContent, "Another");
+
+  dispose();
+  assert.equal(popup(), null);
+  second.dispatchEvent({ type: "mouseover" });
+  t.mock.timers.tick(TOOLTIP_DELAY_MS);
+  assert.equal(popup(), null, "delegated listeners are removed on dispose");
+});
+
 test("the sidebar visibility button and its persistent menu toggle every workspace", async () => {
   const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }] });
   resetHiddenStorage();
@@ -4166,6 +4411,15 @@ test("the sidebar visibility button and its persistent menu toggle every workspa
   assert.notEqual(button.parentNode, dom.searchSlot);
   assert.equal(dom.searchSlot.children.includes(button), false);
   assert.equal(dom.sectionLabel.children.includes(button), false);
+  assert.deepEqual(
+    dom.headerActions.children.map((child) => child.getAttribute("aria-label")),
+    ["view options", zhSettings["workspaceHide.menuLabel"], "add workspace"],
+    "the visibility button sits between view options and add workspace",
+  );
+  assert.equal(button.getAttribute("data-ui-mod-tooltip"), zhSettings["workspaceHide.menuLabel"]);
+  assert.equal(button.hasAttribute("title"), false, "native title is replaced by the shared tooltip");
+  assert.equal(button.children[0].getAttribute("width"), "16");
+  assert.equal(button.children[0].getAttribute("height"), "16");
   assert.equal(button.getAttribute("aria-label"), zhSettings["workspaceHide.menuLabel"]);
   assert.equal(button.getAttribute("aria-haspopup"), "menu");
   assert.equal(button.hasAttribute("aria-controls"), false, "no panel means no dangling aria-controls");
@@ -4185,6 +4439,12 @@ test("the sidebar visibility button and its persistent menu toggle every workspa
   assert.ok(items[1].textContent.includes("Workspace b"), "DOM row text is the title fallback");
   assert.ok(items[0].textContent.includes("Official A"), "official title wins");
   assert.equal(hidePanelAction(panel, "unhide-all").hasAttribute("disabled"), true);
+  const topbarShowAll = hidePanelAction(panel, "unhide-all");
+  assert.equal(
+    spriteHref(topbarShowAll.querySelector(".ui-mod-workspace-group-itemIcon")),
+    "#dsw-icon-eye-outline-regular",
+    "show-all aligns with the folder-close rows above",
+  );
 
   items[0].click();
   assert.equal(hider.isHidden("a"), true);
@@ -4267,7 +4527,7 @@ test("hider dispose removes marks, button, menu, listeners and inline styles", a
   hider.dispose();
 });
 
-test("official contextMenus contribution toggles the label, runs the hider and unloads on switch-off", async () => {
+test("official contextMenus: two mutually exclusive icon slots toggle the hider and unload on switch-off", async () => {
   const runtime = createRuntime({}, {
     contextMenus: true,
     workspaces: true,
@@ -4287,20 +4547,38 @@ test("official contextMenus contribution toggles the label, runs the hider and u
   client.apply(runtime.ctx);
   await tick();
 
-  assert.equal(runtime.contextMenuContributions.size, 1);
-  const contribution = [...runtime.contextMenuContributions.values()][0];
-  assert.equal(contribution.id, "dsh-ui-mod:workspace-hide");
-  assert.equal(contribution.target, "workspace");
-  assert.equal(contribution.order, 150);
+  assert.equal(runtime.contextMenuContributions.size, 2);
+  const hideContribution = runtime.contextMenuContributions.get("dsh-ui-mod.workspace-hide");
+  const unhideContribution = runtime.contextMenuContributions.get("dsh-ui-mod.workspace-unhide");
+  assert.ok(hideContribution && unhideContribution);
+  for (const contribution of [hideContribution, unhideContribution]) {
+    assert.equal(contribution.target, "workspace");
+    assert.equal(contribution.order, 150);
+  }
   const runtimeT = runtime.ctx.locale.bind("settings.uiMod");
-  let action = contribution.resolve({ workspaceId: "a" }, new AbortController().signal)[0];
+  const signal = new AbortController().signal;
+  assert.equal(unhideContribution.resolve({ workspaceId: "a" }, signal).length, 0, "hidden state owns no hide row");
+  let action = hideContribution.resolve({ workspaceId: "a" }, signal)[0];
+  assert.equal(action.icon?.key, "dsh-ui-mod.workspace-hide");
   assert.equal(action.label, runtimeT("workspaceHide.hide"));
   action.run();
   assert.equal(dom.sections[0].getAttribute(HIDDEN_ATTR), "true");
-  action = contribution.resolve({ workspaceId: "workspace:a" }, new AbortController().signal)[0];
+  assert.equal(hideContribution.resolve({ workspaceId: "workspace:a" }, signal).length, 0);
+  action = unhideContribution.resolve({ workspaceId: "workspace:a" }, signal)[0];
+  assert.equal(action.icon?.key, "dsh-ui-mod.workspace-unhide");
   assert.equal(action.label, runtimeT("workspaceHide.show"));
   action.run();
   assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
+
+  // The static icon keys are rendered through the keyed `contextMenu.icon` slot.
+  assert.deepEqual([...runtime.keyedSlots.keys()].sort(), [
+    "contextMenu.icon:dsh-ui-mod.workspace-hide",
+    "contextMenu.icon:dsh-ui-mod.workspace-unhide",
+  ]);
+  const hideIcon = render(runtime.keyedSlots.get("contextMenu.icon:dsh-ui-mod.workspace-hide").Component({}));
+  const unhideIcon = render(runtime.keyedSlots.get("contextMenu.icon:dsh-ui-mod.workspace-unhide").Component({}));
+  assert.match(hideIcon, /<use href="#dsw-icon-eye-off-outline-regular"/);
+  assert.match(unhideIcon, /<use href="#dsw-icon-eye-outline-regular"/);
 
   const { face } = renderSlot(runtime, "settings.section");
   face.choose("hideWorkspaces", false);
@@ -4308,13 +4586,16 @@ test("official contextMenus contribution toggles the label, runs the hider and u
   assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
   assert.equal(hideButtonOf(dom), null);
   assert.equal(runtime.contextMenuContributions.size, 0);
+  assert.equal(runtime.keyedSlots.size, 0, "icon slots follow the hot switch");
 
   face.choose("hideWorkspaces", true);
   await tick();
   assert.ok(hideButtonOf(dom));
-  assert.equal(runtime.contextMenuContributions.size, 1);
+  assert.equal(runtime.contextMenuContributions.size, 2);
+  assert.equal(runtime.keyedSlots.size, 2);
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.contextMenuContributions.size, 0);
+  assert.equal(runtime.keyedSlots.size, 0, "icon slots are released on teardown");
   assert.equal(hideButtonOf(dom), null);
 });
 
@@ -4589,11 +4870,12 @@ test("a ready-but-empty workspace snapshot really prunes to empty", async () => 
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
 });
 
-test("group header add-members and manage-hidden panels use sprite rows and stay open", async () => {
+test("group header project-add delegates to onAddWorkspace instead of a members panel", async () => {
   const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }, { key: "c" }] });
   resetHiddenStorage();
   let data = groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["a"] }]);
   const hider = createWorkspaceHider({ t: translate });
+  const added = [];
   let handle = null;
   handle = installWorkspaceGroups({
     getData: () => data,
@@ -4602,6 +4884,7 @@ test("group header add-members and manage-hidden panels use sprite rows and stay
       handle.refresh();
     },
     t: translate,
+    onAddWorkspace: (groupId) => added.push(groupId),
     isWorkspaceHidden: (key) => hider.isHidden(key),
     subscribeHidden: (fn) => hider.subscribe(fn),
     unhideWorkspaces: (keys) => hider.unhide(keys),
@@ -4611,24 +4894,15 @@ test("group header add-members and manage-hidden panels use sprite rows and stay
 
   const add = panelAction(header, "add-members");
   assert.ok(add);
-  assert.equal(spriteHref(add), "#dsw-icon-plus-outline-regular");
+  assert.equal(spriteHref(add), "#dsw-icon-project-add-outline-regular");
+  assert.equal(add.getAttribute("data-ui-mod-tooltip"), zhSettings["workspaceGroups.addMembers"]);
+  assert.equal(add.hasAttribute("title"), false);
+  assert.equal(add.hasAttribute("aria-haspopup"), false, "the directory chooser is not a dropdown menu");
   add.click();
-  let members = groupPanelOf(dom, "members");
-  assert.ok(members);
-  const candidates = members.querySelectorAll('[data-ui-mod-workspace-group-action="add-member"]');
-  assert.deepEqual(candidates.map((item) => item.getAttribute("data-ui-mod-workspace-group-pick")), ["b", "c"]);
-  assert.equal(spriteHref(candidates[0].querySelector(".ui-mod-workspace-group-itemIcon")), "#dsw-icon-folder-close-regular");
-  candidates[0].click();
-  await tick();
-  members = groupPanelOf(dom, "members");
-  assert.ok(members, "the add panel stays open after assigning a member");
-  assert.deepEqual(JSON.parse(data)[0].workspaces, ["a", "b"]);
-  assert.deepEqual(
-    members.querySelectorAll('[data-ui-mod-workspace-group-action="add-member"]').map((item) =>
-      item.getAttribute("data-ui-mod-workspace-group-pick"),
-    ),
-    ["c"],
-  );
+  assert.deepEqual(added, ["g1"], "the button only asks the host to open its directory picker");
+  assert.equal(groupPanelOf(dom, "members"), null, "the old members dropdown is gone");
+  assert.equal(document.querySelector('[data-ui-mod-workspace-group-panel="members"]'), null);
+  assert.deepEqual(JSON.parse(data)[0].workspaces, ["a"], "no group data is written before a path is picked");
 
   hider.hide(["c"]);
   await tick();
@@ -4643,16 +4917,78 @@ test("group header add-members and manage-hidden panels use sprite rows and stay
   const eye = panelAction(header, "manage-hidden");
   assert.ok(eye);
   assert.equal(spriteHref(eye), "#dsw-icon-eye-off-outline-regular");
+  assert.equal(eye.getAttribute("data-ui-mod-tooltip"), `${zhSettings["workspaceHide.manageHidden"]} (1)`);
+  assert.equal(eye.hasAttribute("title"), false);
+  assert.deepEqual(
+    header.querySelector(".ui-mod-workspace-group-actions").children.map((button) =>
+      button.getAttribute("data-ui-mod-workspace-group-action"),
+    ),
+    ["edit", "manage-hidden", "add-members"],
+    "three-button order stays ellipsis → eye-off → project-add",
+  );
   eye.click();
   const hiddenPanel = groupPanelOf(dom, "hidden");
   assert.ok(hiddenPanel);
+  assert.ok(hiddenPanel.querySelector(".ui-mod-workspace-hide-list"), "hidden rows share the scroll container");
   const rows = hiddenPanel.querySelectorAll('[data-ui-mod-workspace-group-action="unhide-member"]');
   assert.equal(rows.length, 1);
   assert.equal(spriteHref(rows[0].querySelector(".ui-mod-workspace-group-itemIcon")), "#dsw-icon-folder-close-regular");
+  const showAll = panelAction(hiddenPanel, "unhide-group-hidden");
+  assert.equal(spriteHref(showAll.querySelector(".ui-mod-workspace-group-itemIcon")), "#dsw-icon-eye-outline-regular");
+  assert.equal(showAll.textContent, zhSettings["workspaceHide.unhideAll"]);
   rows[0].click();
   await tick();
   assert.ok(groupPanelOf(dom, "hidden"), "the hidden panel stays open after restoring a row");
   assert.ok(groupPanelOf(dom, "hidden").textContent.includes(zhSettings["workspaceHide.manageHiddenEmpty"]));
+
+  handle();
+  hider.dispose();
+});
+
+test("workspace context menu rows use official sprite icons and a centred colour-dot slot", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }] });
+  resetHiddenStorage();
+  const hider = createWorkspaceHider({ t: translate });
+  let data = groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["a"] }]);
+  const handle = installWorkspaceGroups({
+    getData: () => data,
+    setData: (next) => {
+      data = next;
+      handle.refresh();
+    },
+    t: translate,
+    hideWorkspaces: (keys) => hider.hide(keys),
+    canHideWorkspaces: () => true,
+  });
+
+  dom.rows[1].dispatchEvent({ type: "click", shiftKey: true });
+  await tick();
+  rightClick(dom.rows[1]);
+  const menu = menuOf(dom);
+  assert.ok(menu);
+  assert.equal(
+    spriteHref(panelAction(menu, "new-group").querySelector(".ui-mod-workspace-group-itemIcon")),
+    "#dsw-icon-plus-outline-regular",
+  );
+  assert.equal(
+    spriteHref(panelAction(menu, "hide-workspaces").querySelector(".ui-mod-workspace-group-itemIcon")),
+    "#dsw-icon-eye-off-outline-regular",
+  );
+  const assign = panelAction(menu, "assign");
+  const dot = assign.querySelector("[data-ui-mod-workspace-group-dot]");
+  assert.equal(dot.parentNode.className, "ui-mod-workspace-group-itemIcon", "8px dot sits in a 14px icon slot");
+  assert.equal(dot.getAttribute("data-ui-mod-workspace-group-dot"), "teal");
+  assert.equal(panelAction(menu, "remove"), null);
+
+  dom.rows[0].dispatchEvent({ type: "click", shiftKey: true });
+  await tick();
+  rightClick(dom.rows[0]);
+  const remove = panelAction(menuOf(dom), "remove");
+  assert.ok(remove);
+  assert.equal(
+    spriteHref(remove.querySelector(".ui-mod-workspace-group-itemIcon")),
+    "#dsw-icon-close-outline-regular",
+  );
 
   handle();
   hider.dispose();
@@ -4673,7 +5009,8 @@ test("hide-workspace CSS and locale expose the documented visual contract", () =
     "--dsw-menu-backdrop-filter",
     "--dsw-elevation-prominent",
     "--dsw-elevation-stroke-color",
-    "--dsh-menu-row-height, 34px",
+    "min-height: 30px",
+    "padding: 4px 8px",
     "font-size: 13px",
     "line-height: 20px",
     "--dsw-alias-menu-icon",
@@ -4686,6 +5023,89 @@ test("hide-workspace CSS and locale expose the documented visual contract", () =
   assert.match(css, /\.ui-mod-workspace-group-item:focus-visible\s*\{[^}]*outline: none/);
   assert.match(css, /\[aria-disabled="true"\]\s*\{[^}]*opacity: \.4/);
   assert.match(css, /\.ui-mod-workspace-hide-check\s*\{[^}]*margin-inline-start: auto/);
+  assert.match(css, /\.ui-mod-workspace-group-label\s*\{[^}]*padding: 3px 8px;/);
+  assert.match(css, /\.ui-mod-workspace-group-actions\s*\{[^}]*gap: 12px;/);
+  assert.match(css, /\.ui-mod-workspace-group-iconBtn\s*\{[^}]*width: 24px;\s*height: 24px;\s*margin: -4px;/);
+  assert.match(css, /\.ui-mod-workspace-group-iconBtn:hover\s*\{[^}]*color: var\(--dsw-alias-label-primary\);[^}]*\}/);
+  assert.ok(
+    !/\.ui-mod-workspace-group-iconBtn:hover\s*\{[^}]*background:/.test(css),
+    "header icon hover only changes colour, without a background block",
+  );
+  // Official single tooltip bubble: token-driven, borderless, shadowless.
+  const tooltip = css.match(/\[data-ui-mod-tooltip-popup\] \{([^}]*)\}/)?.[1] ?? "";
+  for (const declaration of [
+    "position: fixed",
+    "z-index: 1100",
+    "pointer-events: none",
+    "background: var(--dsw-alias-tooltip-bg)",
+    "color: var(--dsw-alias-tooltip-label)",
+    "font-size: 13px",
+    "line-height: 20px",
+    "padding: 3px 7px",
+    "border-radius: var(--dsw-radius-sm)",
+    "white-space: pre-line",
+    "max-width: min(50vw, calc(100vw - 24px))",
+    "overflow-wrap: break-word",
+  ]) {
+    assert.ok(tooltip.includes(declaration), `tooltip drifted: missing ${declaration}`);
+  }
+  assert.ok(!tooltip.includes("border:"), "tooltip draws no border");
+  assert.ok(!tooltip.includes("box-shadow:"), "tooltip draws no shadow");
+  assert.ok(!tooltip.includes("transition:"), "tooltip has no opacity animation to replay");
+  // Inline row action mirrors the official 24px row button.
+  const rowButton = css.match(/\.ui-mod-workspace-hide-rowButton \{([^}]*)\}/)?.[1] ?? "";
+  for (const declaration of [
+    "display: inline-flex",
+    "width: 24px",
+    "height: 24px",
+    "margin: -4px",
+    "border-radius: var(--dsw-radius-xs)",
+    "color: var(--dsw-alias-label-tertiary)",
+  ]) {
+    assert.ok(rowButton.includes(declaration), `row button drifted: missing ${declaration}`);
+  }
+  assert.match(css, /\.ui-mod-workspace-hide-rowButton:hover \{[^}]*color: var\(--dsw-alias-label-primary\);[^}]*\}/);
+  assert.ok(!/\.ui-mod-workspace-hide-rowButton:hover\s*\{[^}]*background:/.test(css));
+  assert.match(css, /\.ui-mod-workspace-hide-rowButton:focus-visible \{[^}]*outline: 1\.5px solid var\(--dsw-alias-state-business-primary\);/);
+  // Compact group card: own 12px/10px rhythm, official title and delete icon.
+  assert.match(css, /\.ui-mod-workspace-group-card \{[^}]*width: 248px;\s*gap: 10px;\s*padding: 12px;/);
+  assert.match(css, /\.ui-mod-workspace-group-cardHeader \{[^}]*display: flex;\s*align-items: center;\s*justify-content: space-between;\s*gap: 8px;/);
+  assert.match(css, /\.ui-mod-workspace-group-cardTitle \{[^}]*color: var\(--dsw-alias-label-primary\);\s*font-size: 13px;\s*line-height: 20px;\s*font-weight: 500;/);
+  const deleteBtn = css.match(/\.ui-mod-workspace-group-cardDeleteBtn \{([^}]*)\}/)?.[1] ?? "";
+  for (const declaration of [
+    "width: 24px",
+    "height: 24px",
+    "margin: -4px",
+    "border-radius: var(--dsw-radius-sm)",
+    "color: var(--dsw-alias-label-tertiary)",
+  ]) {
+    assert.ok(deleteBtn.includes(declaration), `card delete button drifted: missing ${declaration}`);
+  }
+  assert.match(css, /\.ui-mod-workspace-group-cardDeleteBtn:hover \{[^}]*color: var\(--dsw-alias-state-error-primary\);/);
+  assert.match(css, /\.ui-mod-workspace-group-cardDeleteBtn:focus-visible \{[^}]*outline: 1\.5px solid var\(--dsw-alias-state-business-primary\);/);
+  assert.equal(css.includes("ui-mod-workspace-group-cardBody"), false, "cardBody wrapper is gone");
+  assert.equal(css.includes("ui-mod-workspace-group-danger"), false, "the bottom danger row is gone");
+  const input = css.match(/\.ui-mod-workspace-group-input \{([^}]*)\}/)?.[1] ?? "";
+  for (const declaration of [
+    "height: 32px",
+    "padding: 0 10px",
+    "border: 0.5px solid var(--dsw-alias-border-l4)",
+    "border-radius: var(--dsw-radius-md)",
+    "background: transparent;",
+    "font-size: 13px",
+    "line-height: 20px",
+  ]) {
+    assert.ok(input.includes(declaration), `card input drifted: missing ${declaration}`);
+  }
+  assert.match(css, /\.ui-mod-workspace-group-input::placeholder \{[^}]*color: var\(--dsw-alias-label-tertiary\);/);
+  assert.match(css, /\.ui-mod-workspace-group-dots \{[^}]*gap: 8px;/);
+  assert.match(css, /\.ui-mod-workspace-group-dot \{[^}]*width: 14px;\s*height: 14px;/);
+  assert.match(css, /\[aria-pressed="true"\] \.ui-mod-workspace-group-dot \{[^}]*box-shadow: 0 0 0 2px var\(--dsw-alias-bg-layer-2\),\s*0 0 0 3\.5px/);
+  assert.match(css, /\.ui-mod-workspace-group-panelActions \{[^}]*justify-content: flex-end;\s*gap: 8px;/);
+  assert.match(css, /\.ui-mod-workspace-group-cancelBtn \{[^}]*padding: 0 12px;/);
+  assert.match(css, /\.ui-mod-workspace-group-cancelBtn \{[^}]*box-shadow: inset 0 0 0 var\(--dsh-hairline-width, 0\.5px\) var\(--dsw-alias-border-l3\);/);
+  assert.match(css, /\.ui-mod-workspace-group-doneBtn \{[^}]*padding: 0 12px;/);
+  assert.match(css, /\.ui-mod-workspace-group-doneBtn \{[^}]*background: var\(--dsw-alias-button-primary-fill\);/);
   assert.match(css, /--dsh-scrollbar-width: 6px/);
   assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
   assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
@@ -4704,8 +5124,216 @@ test("hide-workspace CSS and locale expose the documented visual contract", () =
     "workspaceHide.empty",
     "workspaceHide.sectionLabel",
     "workspaceGroups.addMembers",
-    "workspaceGroups.addMembersEmpty",
   ]) {
     assert.ok(zhSettings[key], `missing ${key}`);
   }
+});
+
+// ── Group header → official directory picker ─────────────────────────────────
+async function makePickerRuntime(overrides, create, setupDom, useFallback = false) {
+  const hooks = createHookRuntime();
+  const calls = [];
+  const clientWithHooks = materialize(registered, hooks.reactHooks);
+  const workspaces = {
+    list: {
+      getSnapshot: () => ({
+        items: [
+          {
+            workspaceId: "ws-new",
+            path: "/work/new",
+            title: "New workspace",
+            sessionIds: [],
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+        archivedSessionIds: [],
+        pinnedSessionIds: [],
+        state: "idle",
+        phase: "ready",
+        error: null,
+      }),
+      subscribe: () => () => {},
+    },
+    create,
+  };
+  const runtime = createRuntime(overrides, { workspaces });
+  // `createRuntime` installs its own minimal document; the workspace-groups
+  // fixture must be installed after it and before `apply()`.
+  const dom = setupDom();
+  clientWithHooks.apply(runtime.ctx);
+  await tick(); // the grouping controller renders headers on a microtask
+  const overlay = runtime.slots["shell.overlay"];
+  assert.ok(overlay, "workspaceGroups registers the shell.overlay picker");
+  assert.equal(overlay.options.id, "dsh-ui-mod.group-directory-picker");
+  const mounted = hooks.mount(overlay.Component, {
+    renderFactorySlot: (name, props, options) => {
+      calls.push({ name, props, options });
+      if (useFallback) return options?.fallback ?? null;
+      return { type: "div", props: { "data-picker": "true" } };
+    },
+  });
+  return { runtime, calls, mounted, overlay, dom };
+}
+
+test("project-add opens directory.browser and onPicked creates, migrates, expands and unhides", async () => {
+  const created = [];
+  const { runtime, calls, mounted, dom } = await makePickerRuntime(
+    {
+      workspaceGroupsData: groupsJson([
+        { id: "g1", name: "甲组", workspaces: ["a"] },
+        { id: "g2", name: "乙组", workspaces: ["ws-new"] },
+      ]),
+    },
+    async (input) => {
+      created.push(input);
+      return { workspaceId: "workspace:ws-new", path: input.path, title: "New workspace" };
+    },
+    () => {
+      const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }] });
+      resetHiddenStorage();
+      dom.storage.set(GROUP_STORAGE_KEY, JSON.stringify(["g1"]));
+      writeHiddenWorkspaces(["ws-new"]);
+      return dom;
+    },
+  );
+  const header = headerOf(dom, "g1");
+  assert.equal(header.getAttribute("aria-expanded"), "false", "g1 starts collapsed");
+  assert.equal(calls[0].name, "directory.browser");
+  assert.equal(calls[0].props.open, false);
+  assert.deepEqual(Object.keys(calls[0].options), ["fallback"]);
+  assert.equal(calls[0].options.fallback.__uiModPickerFallback, true, "sentinel identifies a missing host factory");
+
+  const add = panelAction(header, "add-members");
+  assert.ok(add);
+  assert.equal(add.hasAttribute("aria-haspopup"), false);
+  add.click();
+  assert.equal(groupPanelOf(dom, "members"), null, "no legacy members dropdown");
+  assert.equal(calls.at(-1).props.open, true);
+  assert.equal(calls.at(-1).props.busy, false);
+
+  calls.at(-1).props.onPicked("/work/new");
+  assert.equal(calls.at(-1).props.busy, true, "busy flips before the create call settles");
+  await tick();
+  await tick();
+  assert.deepEqual(created, [{ path: "/work/new" }]);
+  const groups = JSON.parse(runtime.settings.workspaceGroupsData);
+  assert.deepEqual(
+    groups.find((group) => group.id === "g1").workspaces,
+    ["a", "ws-new"],
+    "the created workspace joins the target group",
+  );
+  assert.equal(groups.some((group) => group.id === "g2"), false, "it migrates out of its old group");
+  assert.equal(headerOf(dom, "g1").getAttribute("aria-expanded"), "true", "the target group expands");
+  assert.deepEqual(JSON.parse(dom.storage.get(GROUP_STORAGE_KEY)), []);
+  assert.equal(readHiddenWorkspaces().size, 0, "an adopted hidden workspace becomes visible");
+  assert.equal(calls.at(-1).props.open, false, "the picker closes after success");
+  assert.equal(calls.at(-1).props.busy, false);
+
+  mounted.unmount();
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+});
+
+test("a missing directory.browser factory closes the picker instead of leaving it open", async () => {
+  const created = [];
+  const { runtime, calls, mounted, dom } = await makePickerRuntime(
+    { workspaceGroupsData: groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["a"] }]) },
+    async (input) => {
+      created.push(input);
+      return { workspaceId: "ws-never" };
+    },
+    () => {
+      const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+      resetHiddenStorage();
+      return dom;
+    },
+    true,
+  );
+  assert.equal(mounted.tree, null, "the fallback sentinel renders nothing");
+  const add = panelAction(headerOf(dom, "g1"), "add-members");
+  add.click();
+  assert.equal(calls.at(-1).props.open, true, "the open request reached the factory slot");
+  assert.equal(mounted.tree, null, "fallback still renders nothing");
+
+  // The render-phase fallback reset must close the picker synchronously, so
+  // the previously captured onPicked callback is now inert.
+  calls.at(-1).props.onPicked("/work/new");
+  await tick();
+  await tick();
+  assert.deepEqual(created, [], "a closed picker cannot create a workspace");
+  mounted.unmount();
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+});
+
+test("directory picker cancel, error and create rejection reset busy and close cleanly", async () => {
+  let rejectCreate = true;
+  const { runtime, calls, mounted, dom } = await makePickerRuntime(
+    { workspaceGroupsData: groupsJson([{ id: "g1", name: "甲组", workspaces: ["a"] }]) },
+    async () => {
+      if (rejectCreate) throw new Error("host refused");
+      return { workspaceId: "ws-later" };
+    },
+    () => {
+      const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+      resetHiddenStorage();
+      return dom;
+    },
+  );
+  const add = panelAction(headerOf(dom, "g1"), "add-members");
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.map(String).join(" "));
+
+  try {
+    add.click();
+    calls.at(-1).props.onPicked("/work/fails");
+    assert.equal(calls.at(-1).props.busy, true);
+    await tick();
+    await tick();
+    assert.equal(calls.at(-1).props.open, false, "a rejected create still closes the picker");
+    assert.equal(calls.at(-1).props.busy, false, "busy never sticks after a rejection");
+
+    add.click();
+    assert.equal(calls.at(-1).props.open, true);
+    calls.at(-1).props.onCancel();
+    assert.equal(calls.at(-1).props.open, false);
+    assert.equal(calls.at(-1).props.busy, false);
+
+    add.click();
+    assert.equal(calls.at(-1).props.open, true);
+    calls.at(-1).props.onError("chooser unavailable");
+    assert.equal(calls.at(-1).props.open, false);
+    assert.equal(calls.at(-1).props.busy, false);
+
+    // A fresh request works after all three closing paths.
+    rejectCreate = false;
+    add.click();
+    calls.at(-1).props.onPicked("/work/ok");
+    await tick();
+    await tick();
+    assert.equal(calls.at(-1).props.open, false);
+    assert.deepEqual(JSON.parse(runtime.settings.workspaceGroupsData)[0].workspaces, ["a", "ws-later"]);
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.ok(warnings.some((line) => line.includes("workspace create failed")), "a rejected create is logged, not thrown");
+  assert.ok(warnings.some((line) => line.includes("directory picker failed")), "onError is logged, not thrown");
+  mounted.unmount();
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+});
+
+test("workspaceGroups hot switch and plugin teardown dispose the shell.overlay slot", async () => {
+  installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+  const runtime = createRuntime();
+  client.apply(runtime.ctx);
+  assert.ok(runtime.slots["shell.overlay"]);
+
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("workspaceGroups", false);
+  assert.equal(runtime.slots["shell.overlay"], undefined, "no stray overlay slot while groups are off");
+  face.choose("workspaceGroups", true);
+  assert.ok(runtime.slots["shell.overlay"], "the slot comes back with the feature");
+
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.equal(runtime.slots["shell.overlay"], undefined, "plugin teardown removes the slot");
 });

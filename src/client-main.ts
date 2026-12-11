@@ -12,7 +12,7 @@ import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
 import { installStepAutoAccordion } from "./step-accordion.ts";
 import { aggregateWorkspaceStatuses, installWorkspaceGroups } from "./workspace-groups.ts";
-import { createWorkspaceHider, workspaceKeyOf } from "./workspace-hide.ts";
+import { createWorkspaceHider, installOfficialTooltip, workspaceKeyOf } from "./workspace-hide.ts";
 import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
 import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
@@ -28,6 +28,7 @@ import type {
   LocaleDictionaries,
   ReactUseEffect,
   ReactUseState,
+  SlotPropsLike,
   Settings,
   SettingsField,
   SidebarPanelOption,
@@ -49,6 +50,13 @@ const SOURCE = "dsh-ui-mod";
 const LOCALE_NS = "settings.uiMod";
 const ROW_ORDER = 10.8;
 const SECTION_ORDER = 17;
+/** Static `contextMenu.icon` keys; the official contribution type is key-only. */
+const HIDE_ICON_KEY = "dsh-ui-mod.workspace-hide";
+const UNHIDE_ICON_KEY = "dsh-ui-mod.workspace-unhide";
+/** Id of the single `shell.overlay` entry that hosts the group directory picker. */
+const GROUP_PICKER_OVERLAY_ID = "dsh-ui-mod.group-directory-picker";
+/** Sentinel returned by `renderFactorySlot` when `directory.browser` is absent. */
+const PICKER_UNAVAILABLE = Object.freeze({ __uiModPickerFallback: true });
 
 const ui = createComponents(h, { useState: React.useState, useEffect: React.useEffect });
 const sidebarPanels = createSidebarPanels(h, { useState: React.useState, useEffect: React.useEffect });
@@ -68,6 +76,22 @@ function toDisposer(handle: InjectHandle): Disposer | null {
     };
   }
   return null;
+}
+
+/**
+ * The renderer always supplies React's hooks; a bare host/test may not. These
+ * shims keep the tiny overlay component honest without adding a hook dependency.
+ */
+function overlayUseState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+  const useState = React.useState;
+  if (typeof useState === "function") return useState<T>(initial);
+  const value = typeof initial === "function" ? (initial as () => T)() : initial;
+  return [value, () => {}];
+}
+
+function overlayUseEffect(effect: () => unknown, deps?: readonly unknown[]): void {
+  const useEffect = React.useEffect;
+  if (typeof useEffect === "function") useEffect(effect, deps);
 }
 
 interface FaceActions {
@@ -111,6 +135,8 @@ export function apply(ctx: ClientContext): void {
     return () => tag.remove();
   }, "dsh-ui-mod: stylesheet");
 
+  ctx.effect(() => installOfficialTooltip(document), "dsh-ui-mod: tooltip");
+
   ctx.effect(
     () => ctx.locale.register(LOCALE_NS, { zh: LOCALE.zh.settings, en: LOCALE.en.settings }),
     "dsh-ui-mod: dictionaries",
@@ -145,32 +171,143 @@ export function apply(ctx: ClientContext): void {
   let workspacesInjectDispose: Disposer | null = null;
   let contextMenusInjectDispose: Disposer | null = null;
   let contextMenuDispose: Disposer | null = null;
+  let contextMenuIconDispose: Disposer | null = null;
   let registerHideMenu: (() => Disposer | null) | null = null;
+  let groupPickerDispose: Disposer | null = null;
+  let workspacesCreate: ((input: { path: string }) => Promise<{
+    workspaceId?: string;
+    path?: string;
+    title?: string;
+  }>) | null = null;
   let workspaceList: readonly WorkspaceHideItem[] | null = null;
   let workspaceServiceAvailable = false;
+  /** Minimal controller for the one directory-picker request in flight. */
+  const groupPicker = {
+    targetGroupId: null as string | null,
+    busy: false,
+    listeners: new Set<() => void>(),
+  };
   const hiddenListeners = new Set<() => void>();
   const faces = new Map<string, FaceActions>();
 
   const injectSlot = (owner: string, register: () => Disposer): Disposer => {
     let innerDispose: Disposer | null = null;
-    const outerDispose = ctx.slots.inject(owner, () => {
+    const registerOnce = (): Disposer => {
       innerDispose = register();
-      return () => {
-        if (innerDispose !== null) {
-          const fn = innerDispose;
-          innerDispose = null;
-          fn();
-        }
-      };
-    });
+      return innerDispose;
+    };
+    let outerDispose: Disposer | null = null;
+    if (typeof ctx.slots.inject === "function") {
+      outerDispose = toDisposer(ctx.slots.inject(owner, registerOnce));
+    } else {
+      // A lightweight host without `slots.inject` still gets the registration;
+      // its disposer travels with this wrapper.
+      registerOnce();
+    }
     return () => {
-      if (typeof outerDispose === "function") outerDispose();
+      outerDispose?.();
       if (innerDispose !== null) {
         const fn = innerDispose;
         innerDispose = null;
         fn();
       }
     };
+  };
+
+  // ── Group directory picker ─────────────────────────────────────────────────
+  const notifyGroupPicker = (): void => {
+    for (const listener of Array.from(groupPicker.listeners)) {
+      try {
+        listener();
+      } catch (error) {
+        console.error("dsh-ui-mod: directory picker listener failed", error);
+      }
+    }
+  };
+
+  const closeGroupPicker = (): void => {
+    groupPicker.targetGroupId = null;
+    groupPicker.busy = false;
+    notifyGroupPicker();
+  };
+
+  const openGroupDirectoryPicker = (groupId: string): void => {
+    if (destroyed || workspacesCreate === null) return;
+    groupPicker.targetGroupId = groupId;
+    groupPicker.busy = false;
+    notifyGroupPicker();
+  };
+
+  /** Picked path → official `workspaces.create` → join the group and expand it. */
+  const onPickerPicked = (path: string): void => {
+    if (
+      destroyed ||
+      groupPicker.busy ||
+      groupPicker.targetGroupId === null ||
+      workspacesCreate === null ||
+      typeof path !== "string" ||
+      path.trim() === ""
+    ) {
+      return;
+    }
+    const groupId = groupPicker.targetGroupId;
+    groupPicker.busy = true;
+    notifyGroupPicker();
+    void (async () => {
+      try {
+        const created = await workspacesCreate({ path });
+        const key = workspaceKeyOf(typeof created?.workspaceId === "string" ? created.workspaceId : "");
+        if (key !== "" && !destroyed) {
+          workspaceGroupsDispose?.addWorkspaceToGroup(groupId, key);
+          if (hiderHandle?.isHidden(key) === true) hiderHandle.unhide([key]);
+        }
+      } catch (error) {
+        console.warn("dsh-ui-mod: workspace create failed", error);
+      } finally {
+        if (!destroyed) closeGroupPicker();
+      }
+    })();
+  };
+
+  const onPickerCancel = (): void => {
+    if (!destroyed) closeGroupPicker();
+  };
+
+  const onPickerError = (message: string): void => {
+    console.warn("dsh-ui-mod: directory picker failed", message);
+    if (!destroyed) closeGroupPicker();
+  };
+
+  /** Renderless overlay: forwards the picker conversation to DSH's Factory slot. */
+  const GroupDirectoryPickerOverlay = (props: SlotPropsLike): unknown => {
+    const [, setRevision] = overlayUseState(0);
+    overlayUseEffect(() => {
+      const listener = (): void => setRevision((prev) => prev + 1);
+      groupPicker.listeners.add(listener);
+      return () => {
+        groupPicker.listeners.delete(listener);
+      };
+    }, []);
+    const renderFactorySlot = props?.renderFactorySlot;
+    if (typeof renderFactorySlot !== "function") return null;
+    const rendered = renderFactorySlot(
+      "directory.browser",
+      {
+        open: groupPicker.targetGroupId !== null,
+        busy: groupPicker.busy,
+        onPicked: onPickerPicked,
+        onCancel: onPickerCancel,
+        onError: onPickerError,
+      },
+      { fallback: PICKER_UNAVAILABLE },
+    );
+    if (rendered === PICKER_UNAVAILABLE) {
+      // No host factory: close immediately. Never notify from render phase.
+      groupPicker.targetGroupId = null;
+      groupPicker.busy = false;
+      return null;
+    }
+    return rendered;
   };
 
   const notifySubagentModel = (): void => {
@@ -309,13 +446,33 @@ export function apply(ctx: ClientContext): void {
     if (current.hideWorkspaces !== true || typeof registerHideMenu !== "function") return;
     const dispose = registerHideMenu();
     if (typeof dispose === "function") contextMenuDispose = dispose;
+    if (contextMenuIconDispose === null) contextMenuIconDispose = installContextMenuIcons();
   };
 
   const uninstallHideMenu = (): void => {
-    if (contextMenuDispose === null) return;
-    const dispose = contextMenuDispose;
-    contextMenuDispose = null;
-    dispose();
+    if (contextMenuDispose !== null) {
+      const dispose = contextMenuDispose;
+      contextMenuDispose = null;
+      dispose();
+    }
+    if (contextMenuIconDispose !== null) {
+      const icons = contextMenuIconDispose;
+      contextMenuIconDispose = null;
+      icons();
+    }
+  };
+
+  /** Keyed icon slots for the two mutually exclusive workspace menu actions. */
+  const installContextMenuIcons = (): Disposer => {
+    const icon = (glyph: string) => (): unknown =>
+      h("svg", { width: 14, height: 14, "aria-hidden": "true", focusable: "false" },
+        h("use", { href: `#dsw-icon-${glyph}-regular` }));
+    const hide = ctx.slots.register({ name: "contextMenu.icon", key: HIDE_ICON_KEY }, icon("eye-off-outline"));
+    const unhide = ctx.slots.register({ name: "contextMenu.icon", key: UNHIDE_ICON_KEY }, icon("eye-outline"));
+    return () => {
+      hide();
+      unhide();
+    };
   };
 
   /** Create or destroy the visual hider; the setting is a true hot switch. */
@@ -360,10 +517,21 @@ export function apply(ctx: ClientContext): void {
           getStatuses: () => workspaceStatuses,
           isWorkspaceHidden: (key) => hiderHandle?.isHidden(key) === true,
           subscribeHidden,
+          onAddWorkspace: openGroupDirectoryPicker,
           unhideWorkspaces: (keys) => hiderHandle?.unhide(keys),
           hideWorkspaces: (keys) => hiderHandle?.hide(keys),
           canHideWorkspaces: () => current.hideWorkspaces === true,
         });
+        // The frame-wide overlay has the same lifetime as the grouping feature:
+        // it is not registered while `workspaceGroups` is off.
+        if (groupPickerDispose === null) {
+          groupPickerDispose = injectSlot("shell.overlay", () =>
+            ctx.slots.register(
+              { name: "shell.overlay", id: GROUP_PICKER_OVERLAY_ID },
+              GroupDirectoryPickerOverlay,
+            ),
+          );
+        }
       } else {
         workspaceGroupsDispose.refresh();
       }
@@ -373,6 +541,11 @@ export function apply(ctx: ClientContext): void {
         workspaceGroupsDispose();
         workspaceGroupsDispose = null;
       }
+      if (groupPickerDispose !== null) {
+        groupPickerDispose();
+        groupPickerDispose = null;
+      }
+      closeGroupPicker();
     }
   };
 
@@ -639,6 +812,14 @@ export function apply(ctx: ClientContext): void {
         workspaceGroupsDispose();
         workspaceGroupsDispose = null;
       }
+      if (groupPickerDispose !== null) {
+        groupPickerDispose();
+        groupPickerDispose = null;
+      }
+      groupPicker.targetGroupId = null;
+      groupPicker.busy = false;
+      groupPicker.listeners.clear();
+      workspacesCreate = null;
       hiddenUnsub?.();
       hiddenUnsub = null;
       hiderDispose?.();
@@ -829,12 +1010,18 @@ export function apply(ctx: ClientContext): void {
     // fallback both when titles are empty and when the service is unavailable.
     const handle: InjectHandle = ctx.inject(["workspaces"], (subCtx) => {
       if (destroyed) return;
-      const observable = subCtx.workspaces?.list;
-      if (!observable || typeof observable.getSnapshot !== "function" || typeof observable.subscribe !== "function") {
-        return;
-      }
+      const service = subCtx.workspaces;
+      const create = service?.create;
+      // Keep the official create/reuse call available to the group picker even
+      // when the list observable is absent; bound so `this` stays on the service.
+      workspacesCreate = typeof create === "function" ? create.bind(service) : null;
+      const observable = service?.list;
+      const canList =
+        observable !== undefined &&
+        typeof observable.getSnapshot === "function" &&
+        typeof observable.subscribe === "function";
       const recompute = (): void => {
-        if (destroyed) return;
+        if (destroyed || !canList || observable === undefined) return;
         const snapshot = observable.getSnapshot();
         // The initial snapshot is `items: []` with phase `pending`/`loading`.
         // Treating that empty list as an authoritative "no workspaces exist"
@@ -860,8 +1047,21 @@ export function apply(ctx: ClientContext): void {
         hiderHandle?.refresh();
       };
       subCtx.effect(() => {
+        if (!canList || observable === undefined) {
+          return () => {
+            workspacesCreate = null;
+            closeGroupPicker();
+          };
+        }
         recompute();
-        return observable.subscribe(recompute);
+        const unsubscribe = observable.subscribe(recompute);
+        return () => {
+          unsubscribe();
+          // A service reload or fiber disposal invalidates the bound call; drop
+          // it and dismiss any picker waiting on it.
+          workspacesCreate = null;
+          closeGroupPicker();
+        };
       });
     });
     workspacesInjectDispose = toDisposer(handle);
@@ -874,28 +1074,49 @@ export function apply(ctx: ClientContext): void {
       if (destroyed) return;
       const menus = subCtx.contextMenus;
       if (!menus || typeof menus.register !== "function") return;
-      registerHideMenu = () =>
-        menus.register({
-          id: "dsh-ui-mod:workspace-hide",
+      registerHideMenu = () => {
+        // `ContextMenuContribution.icon` is a static `{ key }`, so the two
+        // states are separate, mutually exclusive contributions whose `resolve`
+        // empties the other one at open time.
+        const hide = menus.register({
+          id: HIDE_ICON_KEY,
           target: "workspace",
           order: 150,
           resolve: (target) => {
             const key = workspaceKeyOf(typeof target?.workspaceId === "string" ? target.workspaceId : "");
-            if (key === "") return [];
-            const isHidden = hiderHandle?.isHidden(key) === true;
+            if (key === "" || hiderHandle === null || hiderHandle.isHidden(key)) return [];
             return [
               {
                 id: "hide-workspace",
-                label: t(isHidden ? "workspaceHide.show" : "workspaceHide.hide"),
-                run: () => {
-                  if (hiderHandle === null) return;
-                  if (hiderHandle.isHidden(key)) hiderHandle.unhide([key]);
-                  else hiderHandle.hide([key]);
-                },
+                label: t("workspaceHide.hide"),
+                icon: { key: HIDE_ICON_KEY },
+                run: () => hiderHandle?.hide([key]),
               },
             ];
           },
         });
+        const unhide = menus.register({
+          id: UNHIDE_ICON_KEY,
+          target: "workspace",
+          order: 150,
+          resolve: (target) => {
+            const key = workspaceKeyOf(typeof target?.workspaceId === "string" ? target.workspaceId : "");
+            if (key === "" || hiderHandle?.isHidden(key) !== true) return [];
+            return [
+              {
+                id: "unhide-workspace",
+                label: t("workspaceHide.show"),
+                icon: { key: UNHIDE_ICON_KEY },
+                run: () => hiderHandle?.unhide([key]),
+              },
+            ];
+          },
+        });
+        return () => {
+          hide();
+          unhide();
+        };
+      };
       installHideMenu();
     });
     contextMenusInjectDispose = toDisposer(handle);

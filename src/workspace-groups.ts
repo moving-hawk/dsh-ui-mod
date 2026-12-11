@@ -45,11 +45,15 @@ import {
   collectWorkspaceSegments,
   createSpriteIcon,
   HEADER_ATTR,
+  POPOVER_EDGE_MARGIN,
+  POPOVER_GAP,
+  positionPopover,
   RAIL_ATTR,
   ROW_KEY_ATTR,
+  TOOLTIP_ATTR,
   WORKSPACE_ROW_PREFIX,
 } from "./workspace-hide.ts";
-import type { SegmentLike } from "./workspace-hide.ts";
+import type { PopoverRect, SegmentLike } from "./workspace-hide.ts";
 import type { AccentId, HostSessionStatusMap, HostSessionSummary, HostSessionsListSnapshot, HostWorkspacesListSnapshot, Translate, WorkspaceGroupDef } from "./types.ts";
 
 export type CollapsedStatus = "ongoing" | "error" | "warning" | "done";
@@ -262,6 +266,8 @@ export interface WorkspaceGroupsOptions {
   readonly isWorkspaceHidden?: (key: string) => boolean;
   /** Subscribe to hide/unhide changes so the grouping can drop hidden members. */
   readonly subscribeHidden?: (fn: () => void) => () => void;
+  /** Header `project-add`: ask the host to open its directory picker for this group. */
+  readonly onAddWorkspace?: (groupId: string) => void;
   /** Restore every hidden workspace of a group from its header shortcut. */
   readonly unhideWorkspaces?: (keys: readonly string[]) => void;
   /** Hide the current multi-selection from the group context menu. */
@@ -273,6 +279,8 @@ export interface WorkspaceGroupsOptions {
 export type WorkspaceGroupsHandle = (() => void) & {
   refresh: () => void;
   setStatuses: (next: ReadonlyMap<string, CollapsedStatus>) => void;
+  /** Add a key to a still-existing group, migrating it and expanding the group. */
+  addWorkspaceToGroup: (groupId: string, key: string) => void;
 };
 
 const TREE_SELECTOR = '[role="tree"]';
@@ -302,9 +310,8 @@ const GROUP_ORDER_STRIDE = 1000;
 const DEFAULT_COLOR: AccentId = "blue";
 const MENU_WIDTH = 216;
 const MENU_HEIGHT = 232;
-const CARD_WIDTH = 236;
+const CARD_WIDTH = 248;
 const CARD_HEIGHT = 188;
-const EDGE_MARGIN = 8;
 /** Fallback cleanup delay after the 180ms CSS fold transition. */
 const FOLD_CLEANUP_MS = 220;
 
@@ -336,13 +343,6 @@ function isInside(node: Node, ancestor: Node): boolean {
 
 function createElement<K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K] {
   return document.createElement(tag);
-}
-
-function createSvgElement(tag: string): Element {
-  if (typeof document.createElementNS === "function") {
-    return document.createElementNS("http://www.w3.org/2000/svg", tag);
-  }
-  return document.createElement(tag as "div");
 }
 
 function clearChildren(el: Element): void {
@@ -533,25 +533,6 @@ function serializeGroups(groups: readonly WorkspaceGroupDef[]): string {
   );
 }
 
-/** The chevron used by a group header; rotates with `aria-expanded`. */
-function createChevron(): Element {
-  const svg = createSvgElement("svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("width", "12");
-  svg.setAttribute("height", "12");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const path = createSvgElement("path");
-  path.setAttribute("d", "M6.2 3.6 10.4 8l-4.2 4.4");
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.7");
-  path.setAttribute("stroke-linecap", "round");
-  path.setAttribute("stroke-linejoin", "round");
-  svg.appendChild(path);
-  return svg;
-}
-
 /**
  * Observe `[role="tree"]` containers, apply the Flex-`order` grouping, mount the
  * group headers and the single floating panel (context menu or group card).
@@ -564,7 +545,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     typeof document.body.querySelectorAll !== "function" ||
     typeof document.body.addEventListener !== "function"
   ) {
-    return Object.assign(() => {}, { refresh: () => {}, setStatuses: () => {} });
+    return Object.assign(() => {}, { refresh: () => {}, setStatuses: () => {}, addWorkspaceToGroup: () => {} });
   }
 
   const body = document.body;
@@ -588,7 +569,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   const selected = new Set<string>();
 
   let panel: HTMLElement | null = null;
-  let panelKind: "menu" | "card" | "members" | "hidden" | null = null;
+  let panelKind: "menu" | "card" | "hidden" | null = null;
   let panelGroupId: string | null = null;
   let panelKeys: string[] = [];
   /** Card target; `null` means “create a new group”. */
@@ -596,7 +577,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let cardColor: AccentId = DEFAULT_COLOR;
   let cardInput: HTMLInputElement | null = null;
 
-  let lastAnchor: { x: number; y: number } = { x: EDGE_MARGIN, y: EDGE_MARGIN };
+  let lastAnchor: { x: number; y: number } = { x: POPOVER_EDGE_MARGIN, y: POPOVER_EDGE_MARGIN };
   /** Pending `requestAnimationFrame` handle for rail measuring. */
   let railFrame: number | null = null;
   /** Pending frame and remaining budget of the loader chase loop. */
@@ -666,6 +647,33 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       return { ...group, workspaces: [...group.workspaces, ...keys.filter((key) => !group.workspaces.includes(key))] };
     });
     if (found) commitGroups(next);
+  };
+
+  /**
+   * Add one key to `groupId`: migrate it out of any other group, keep it a
+   * single member of the target, and expand a collapsed target so the new
+   * workspace is immediately visible. A group that no longer exists is a no-op.
+   */
+  const addWorkspaceToGroup = (groupId: string, key: string): void => {
+    if (disposed || key === "") return;
+    const groups = readGroups(options.getData);
+    if (!groups.some((group) => group.id === groupId)) return;
+    const next: WorkspaceGroupDef[] = [];
+    for (const group of groups) {
+      const remains = group.workspaces.filter((item) => item !== key);
+      if (group.id === groupId) {
+        next.push({ ...group, workspaces: [...remains, key] });
+      } else if (remains.length > 0) {
+        next.push({ ...group, workspaces: remains });
+      }
+    }
+    if (collapsed.has(groupId)) {
+      const expanded = new Set(collapsed);
+      expanded.delete(groupId);
+      collapsed = expanded;
+      writeCollapsed(expanded);
+    }
+    commitGroups(next);
   };
 
   const ungroupKeys = (keys: readonly string[]): void => {
@@ -1147,7 +1155,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const arrow = createElement("span");
     arrow.className = WG_CLASS.arrow;
     arrow.setAttribute("aria-hidden", "true");
-    arrow.appendChild(createChevron());
+    arrow.appendChild(createSpriteIcon("chevron-right-outline", 14));
     header.appendChild(arrow);
 
     const name = createElement("span");
@@ -1163,18 +1171,17 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
 
     const actions = createElement("span");
     actions.className = WG_CLASS.actions;
-    // Fixed order: add members → manage hidden → edit group. All three use
-    // the same official-sized icon button and the sprite icons shipped by
-    // ui-theme; no text glyphs or hand-drawn paths.
-    const add = createElement("button");
-    add.setAttribute("type", "button");
-    add.setAttribute(ACTION_ATTR, "add-members");
-    add.className = WG_CLASS.iconBtn;
-    add.setAttribute("aria-label", label("workspaceGroups.addMembers"));
-    add.setAttribute("title", label("workspaceGroups.addMembers"));
-    add.setAttribute("aria-haspopup", "menu");
-    add.appendChild(createSpriteIcon("plus-outline", 14));
-    actions.appendChild(add);
+    // Official ProjectRow order: `···` (edit) first, then manage-hidden when
+    // there are hidden members, and `project-add` pinned last. Only the two
+    // real actions carry a tooltip; the ellipsis keeps its aria-label alone.
+    const more = createElement("button");
+    more.setAttribute("type", "button");
+    more.setAttribute(ACTION_ATTR, "edit");
+    more.className = WG_CLASS.iconBtn;
+    more.setAttribute("aria-label", label("workspaceGroups.edit"));
+    more.setAttribute("aria-haspopup", "dialog");
+    more.appendChild(createSpriteIcon("ellipsis-outline", 14));
+    actions.appendChild(more);
 
     if (hiddenCount > 0) {
       const manage = createElement("button");
@@ -1183,21 +1190,20 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       manage.className = WG_CLASS.iconBtn;
       const manageLabel = `${label("workspaceHide.manageHidden")} (${hiddenCount})`;
       manage.setAttribute("aria-label", manageLabel);
-      manage.setAttribute("title", manageLabel);
+      manage.setAttribute(TOOLTIP_ATTR, manageLabel);
       manage.setAttribute("aria-haspopup", "menu");
       manage.appendChild(createSpriteIcon("eye-off-outline", 14));
       actions.appendChild(manage);
     }
 
-    const more = createElement("button");
-    more.setAttribute("type", "button");
-    more.setAttribute(ACTION_ATTR, "edit");
-    more.className = WG_CLASS.iconBtn;
-    more.setAttribute("aria-label", label("workspaceGroups.edit"));
-    more.setAttribute("title", label("workspaceGroups.edit"));
-    more.setAttribute("aria-haspopup", "dialog");
-    more.appendChild(createSpriteIcon("ellipsis-outline", 14));
-    actions.appendChild(more);
+    const add = createElement("button");
+    add.setAttribute("type", "button");
+    add.setAttribute(ACTION_ATTR, "add-members");
+    add.className = WG_CLASS.iconBtn;
+    add.setAttribute("aria-label", label("workspaceGroups.addMembers"));
+    add.setAttribute(TOOLTIP_ATTR, label("workspaceGroups.addMembers"));
+    add.appendChild(createSpriteIcon("project-add-outline", 14));
+    actions.appendChild(add);
     header.appendChild(actions);
   };
 
@@ -1361,28 +1367,34 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     height: number,
     anchor: HTMLElement | null,
     event?: Event,
+    align: "start" | "end" = "end",
   ): void => {
     const point = event as MouseEvent | undefined;
-    const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
-    const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
-    const rect =
-      anchor && typeof anchor.getBoundingClientRect === "function" ? anchor.getBoundingClientRect() : null;
     const atPoint = typeof point?.clientX === "number";
-    // A header `···` (no pointer event) opens the card under the header's
-    // trailing edge; a right click opens it at the pointer.
-    const rawX = atPoint
-      ? (point?.clientX ?? 0)
-      : rect
-        ? rect.left + rect.width - width
-        : lastAnchor.x;
-    const rawY = atPoint ? (point?.clientY ?? 0) + 4 : rect ? rect.top + rect.height + 2 : lastAnchor.y;
-    const x = viewportWidth > 0 ? Math.max(EDGE_MARGIN, Math.min(rawX, viewportWidth - width - EDGE_MARGIN)) : rawX;
-    const y = viewportHeight > 0 ? Math.max(EDGE_MARGIN, Math.min(rawY, viewportHeight - height - EDGE_MARGIN)) : rawY;
-    lastAnchor = { x, y };
-    el.style.position = "fixed";
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.style.zIndex = "2147483000";
+    if (atPoint && point) {
+      // Pointer menus stay left-aligned at the cursor, with the same measured
+      // width/height and viewport guard as every other popover.
+      const x = point.clientX;
+      const y = point.clientY;
+      const at: PopoverRect = {
+        left: x,
+        right: x,
+        top: y - POPOVER_GAP,
+        bottom: y - POPOVER_GAP,
+      };
+      positionPopover(el, at, "start", width, height);
+    } else {
+      const rect = anchor && typeof anchor.getBoundingClientRect === "function"
+        ? anchor.getBoundingClientRect()
+        : null;
+      const at: PopoverRect = rect
+        ?? { left: lastAnchor.x, right: lastAnchor.x, top: lastAnchor.y - POPOVER_GAP, bottom: lastAnchor.y - POPOVER_GAP };
+      positionPopover(el, at, align, width, height);
+    }
+    lastAnchor = {
+      x: Number.parseFloat(el.style.left) || lastAnchor.x,
+      y: Number.parseFloat(el.style.top) || lastAnchor.y,
+    };
   };
 
   const panelButton = (attrs: Record<string, string>, className: string, text: string): HTMLButtonElement => {
@@ -1443,10 +1455,11 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     clearChildren(panel);
 
     panel.appendChild(
-      panelButton(
+      spriteMenuRow(
         { [ACTION_ATTR]: "new-group" },
-        `${WG_CLASS.item} ${WG_CLASS.primary}`,
+        "plus-outline",
         label("workspaceGroups.new"),
+        false,
       ),
     );
 
@@ -1458,7 +1471,11 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       panel.appendChild(caption);
       for (const group of groups) {
         const item = panelButton({ [ACTION_ATTR]: "assign", [PICK_ATTR]: group.id }, WG_CLASS.item, "");
-        item.appendChild(colorDot(group.color ?? DEFAULT_COLOR, WG_CLASS.itemDot));
+        const icon = createElement("span");
+        icon.className = WG_CLASS.itemIcon;
+        icon.setAttribute("aria-hidden", "true");
+        icon.appendChild(colorDot(group.color ?? DEFAULT_COLOR, WG_CLASS.itemDot));
+        item.appendChild(icon);
         const text = createElement("span");
         text.className = WG_CLASS.itemName;
         text.textContent = group.name;
@@ -1477,13 +1494,13 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         hideable.length > 1
           ? label("workspaceHide.hideMany").replace("{count}", String(hideable.length))
           : label("workspaceHide.hide");
-      panel.appendChild(panelButton({ [ACTION_ATTR]: "hide-workspaces" }, WG_CLASS.item, text));
+      panel.appendChild(spriteMenuRow({ [ACTION_ATTR]: "hide-workspaces" }, "eye-off-outline", text, false));
     }
 
     const grouped = groups.some((group) => panelKeys.some((key) => group.workspaces.includes(key)));
     if (grouped) {
       panel.appendChild(
-        panelButton({ [ACTION_ATTR]: "remove" }, WG_CLASS.item, label("workspaceGroups.remove")),
+        spriteMenuRow({ [ACTION_ATTR]: "remove" }, "close-outline", label("workspaceGroups.remove"), false),
       );
     }
   };
@@ -1510,10 +1527,32 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       return;
     }
     cardColor = group?.color ?? cardColor;
+    const header = createElement("div");
+    header.className = WG_CLASS.cardHeader;
+    panel.appendChild(header);
     const title = createElement("div");
     title.className = WG_CLASS.cardTitle;
     title.textContent = label(group ? "workspaceGroups.cardEdit" : "workspaceGroups.cardNew");
-    panel.appendChild(title);
+    header.appendChild(title);
+    if (group) {
+      // Top-right delete affordance: icon only, with tooltip instead of a
+      // native title and no full-width destructive menu row.
+      const remove = panelButton({ [ACTION_ATTR]: "dissolve" }, WG_CLASS.cardDeleteBtn, "");
+      remove.setAttribute("aria-label", label("workspaceGroups.dissolve"));
+      remove.setAttribute(TOOLTIP_ATTR, label("workspaceGroups.dissolve"));
+      remove.appendChild(createSpriteIcon("trash-outline", 14));
+      header.appendChild(remove);
+    }
+
+    const input = createElement("input");
+    input.setAttribute("type", "text");
+    input.setAttribute(NAME_INPUT_ATTR, "true");
+    input.setAttribute("placeholder", label("workspaceGroups.namePlaceholder"));
+    input.setAttribute("aria-label", label("workspaceGroups.name"));
+    input.className = WG_CLASS.input;
+    input.value = group?.name ?? "";
+    panel.appendChild(input);
+    cardInput = input;
 
     const dots = createElement("div");
     dots.className = WG_CLASS.dots;
@@ -1530,33 +1569,13 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     }
     panel.appendChild(dots);
 
-    const input = createElement("input");
-    input.setAttribute("type", "text");
-    input.setAttribute(NAME_INPUT_ATTR, "true");
-    input.setAttribute("placeholder", label("workspaceGroups.namePlaceholder"));
-    input.setAttribute("aria-label", label("workspaceGroups.name"));
-    input.className = WG_CLASS.input;
-    input.value = group?.name ?? "";
-    panel.appendChild(input);
-    cardInput = input;
-
     const actions = createElement("div");
     actions.className = WG_CLASS.actionsRow;
-    actions.appendChild(panelButton({ [ACTION_ATTR]: "cancel" }, WG_CLASS.item, label("workspaceGroups.cancel")));
+    actions.appendChild(panelButton({ [ACTION_ATTR]: "cancel" }, WG_CLASS.cancelBtn, label("workspaceGroups.cancel")));
     actions.appendChild(
-      panelButton({ [ACTION_ATTR]: "save" }, `${WG_CLASS.item} ${WG_CLASS.primary}`, label("workspaceGroups.done")),
+      panelButton({ [ACTION_ATTR]: "save" }, WG_CLASS.doneBtn, label("workspaceGroups.done")),
     );
     panel.appendChild(actions);
-
-    if (group) {
-      panel.appendChild(
-        panelButton(
-          { [ACTION_ATTR]: "dissolve" },
-          `${WG_CLASS.item} ${WG_CLASS.danger}`,
-          label("workspaceGroups.dissolve"),
-        ),
-      );
-    }
     paintCardDots();
     if (typeof input.focus === "function") {
       input.focus();
@@ -1577,7 +1596,12 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     anchorPanel(panel, MENU_WIDTH, MENU_HEIGHT, null, event);
   };
 
-  const openCard = (groupId: string | null, anchor: HTMLElement | null, event?: Event): void => {
+  const openCard = (
+    groupId: string | null,
+    anchor: HTMLElement | null,
+    event?: Event,
+    align: "start" | "end" = "end",
+  ): void => {
     closePanel();
     panel = createElement("div");
     panel.setAttribute(CARD_ATTR, groupId ?? "");
@@ -1589,48 +1613,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     cardColor = group?.color ?? DEFAULT_COLOR;
     body.appendChild(panel);
     renderCard();
-    anchorPanel(panel, CARD_WIDTH, CARD_HEIGHT, anchor, event);
-  };
-
-  /** `+` on a header: top-level rows that are visible and not yet in the group. */
-  const renderMembers = (): void => {
-    if (!panel) return;
-    const group = panelGroupId === null ? null : readGroups(options.getData).find((item) => item.id === panelGroupId);
-    if (!group) {
-      closePanel();
-      return;
-    }
-    clearChildren(panel);
-    const caption = createElement("div");
-    caption.className = WG_CLASS.label;
-    caption.textContent = label("workspaceGroups.addMembers");
-    panel.appendChild(caption);
-
-    const seen = new Set<string>();
-    const candidates = Array.from(segmentByEl.values())
-      .filter((segment) => {
-        if (seen.has(segment.key) || isHidden(segment.key) || group.workspaces.includes(segment.key)) return false;
-        seen.add(segment.key);
-        return true;
-      })
-      .sort((a, b) => a.index - b.index);
-    if (candidates.length === 0) {
-      const empty = createElement("div");
-      empty.className = WG_CLASS.label;
-      empty.textContent = label("workspaceGroups.addMembersEmpty");
-      panel.appendChild(empty);
-      return;
-    }
-    for (const segment of candidates) {
-      panel.appendChild(
-        spriteMenuRow(
-          { [ACTION_ATTR]: "add-member", [PICK_ATTR]: segment.key },
-          "folder-close",
-          segmentTitle(segment.key),
-          false,
-        ),
-      );
-    }
+    anchorPanel(panel, CARD_WIDTH, CARD_HEIGHT, anchor, event, align);
   };
 
   /** Eye-off on a header: only this group's hidden members, restorable in place. */
@@ -1647,16 +1630,20 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     caption.textContent = label("workspaceHide.manageHidden");
     panel.appendChild(caption);
 
+    const list = createElement("div");
+    list.className = WH_CLASS.list;
+    list.setAttribute("role", "group");
+    panel.appendChild(list);
     const keys = group.workspaces.filter(isHidden);
     if (keys.length === 0) {
       const empty = createElement("div");
       empty.className = WG_CLASS.label;
       empty.textContent = label("workspaceHide.manageHiddenEmpty");
-      panel.appendChild(empty);
+      list.appendChild(empty);
       return;
     }
     for (const key of keys) {
-      panel.appendChild(
+      list.appendChild(
         spriteMenuRow(
           { [ACTION_ATTR]: "unhide-member", [PICK_ATTR]: key },
           "folder-close",
@@ -1672,29 +1659,37 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const all = panelButton(
       { [ACTION_ATTR]: "unhide-group-hidden" },
       `${WG_CLASS.item} ${WG_CLASS.primary}`,
-      label("workspaceHide.unhideAll"),
+      "",
     );
+    const allIcon = createElement("span");
+    allIcon.className = WG_CLASS.itemIcon;
+    allIcon.setAttribute("aria-hidden", "true");
+    allIcon.appendChild(createSpriteIcon("eye-outline", 14));
+    all.appendChild(allIcon);
+    const allName = createElement("span");
+    allName.className = WG_CLASS.itemName;
+    allName.textContent = label("workspaceHide.unhideAll");
+    all.appendChild(allName);
     panel.appendChild(all);
   };
 
-  const openGroupPanel = (kind: "members" | "hidden", groupId: string, anchor: HTMLElement): void => {
+  /** The only header panel left: restore hidden members of one group. */
+  const openGroupPanel = (groupId: string, anchor: HTMLElement): void => {
     closePanel();
     panel = createElement("div");
-    panel.setAttribute(GROUP_PANEL_ATTR, kind);
+    panel.setAttribute(GROUP_PANEL_ATTR, "hidden");
     panel.setAttribute("role", "menu");
     panel.className = `${WG_CLASS.panel} ${WG_CLASS.menu}`;
-    panelKind = kind;
+    panelKind = "hidden";
     panelGroupId = groupId;
     body.appendChild(panel);
-    if (kind === "members") renderMembers();
-    else renderHidden();
+    renderHidden();
     anchorPanel(panel, MENU_WIDTH, MENU_HEIGHT, anchor);
   };
 
   const refreshPanel = (): void => {
     if (!panel) return;
-    if (panelKind === "members") renderMembers();
-    else if (panelKind === "hidden") renderHidden();
+    if (panelKind === "hidden") renderHidden();
     else if (panelKind === "menu") renderMenu();
   };
 
@@ -1742,15 +1737,6 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         const groupId = cardGroupId;
         closePanel();
         if (groupId !== null) dissolveGroup(groupId);
-      }
-      return;
-    }
-    if (panelKind === "members") {
-      const groupId = panelGroupId;
-      const key = target.getAttribute(PICK_ATTR);
-      if (action === "add-member" && groupId && key) {
-        assignKeysToGroup(groupId, [key]);
-        refreshPanel();
       }
       return;
     }
@@ -1829,15 +1815,17 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       const action = holder?.getAttribute(ACTION_ATTR) ?? null;
       closePanel();
       if (action === "edit") {
-        openCard(groupId === "" ? null : groupId, header);
+        // Anchor the edit card to the clicked `···` button (left edges aligned,
+        // like the official `ContextMenuButton`) rather than the whole row.
+        openCard(groupId === "" ? null : groupId, holder ?? header, undefined, "start");
         return;
       }
       if (action === "add-members" && groupId !== "" && holder) {
-        openGroupPanel("members", groupId, holder);
+        options.onAddWorkspace?.(groupId);
         return;
       }
       if (action === "manage-hidden" && groupId !== "" && holder) {
-        openGroupPanel("hidden", groupId, holder);
+        openGroupPanel(groupId, holder);
         return;
       }
       if (groupId !== "") toggleGroup(groupId, header);
@@ -2430,7 +2418,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       closePanel();
     }
     if (
-      (panelKind === "members" || panelKind === "hidden") &&
+      panelKind === "hidden" &&
       panelGroupId !== null &&
       !groups.some((group) => group.id === panelGroupId)
     ) {
@@ -2634,6 +2622,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         workspaceStatuses = next;
         if (!disposed) scheduleSync();
       },
+      addWorkspaceToGroup,
     },
   );
   return dispose;

@@ -976,6 +976,22 @@ export function installWorkspaceGroupsDom(spec = {}) {
     Object.defineProperty(el, "parentElement", {
       get: () => (el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null),
     });
+    Object.defineProperty(el, "nextSibling", {
+      get: () => {
+        const parent = el.parentNode;
+        if (!parent) return null;
+        const index = parent.childNodes.indexOf(el);
+        return index >= 0 ? parent.childNodes[index + 1] ?? null : null;
+      },
+    });
+    Object.defineProperty(el, "previousSibling", {
+      get: () => {
+        const parent = el.parentNode;
+        if (!parent) return null;
+        const index = parent.childNodes.indexOf(el);
+        return index > 0 ? parent.childNodes[index - 1] : null;
+      },
+    });
     Object.defineProperty(el, "textContent", {
       get: () => ownText + el.childNodes.map((node) => node.textContent ?? "").join(""),
       set: (value) => {
@@ -987,6 +1003,14 @@ export function installWorkspaceGroupsDom(spec = {}) {
       if (node.parentNode) node.parentNode.removeChild(node);
       node.parentNode = el;
       el.childNodes.push(node);
+      return node;
+    };
+    el.insertBefore = (node, reference) => {
+      if (node.parentNode) node.parentNode.removeChild(node);
+      node.parentNode = el;
+      const index = reference ? el.childNodes.indexOf(reference) : -1;
+      if (index >= 0) el.childNodes.splice(index, 0, node);
+      else el.childNodes.push(node);
       return node;
     };
     el.removeChild = (node) => {
@@ -1092,6 +1116,7 @@ export function installWorkspaceGroupsDom(spec = {}) {
   let searchInput = null;
   let headerActions = null;
   let officialHeaderButton = null;
+  let addWorkspaceHeaderButton = null;
   if (spec.header !== false) {
     header = createElement("div");
     header.setAttribute("data-sidebar-workspace-header", "");
@@ -1107,6 +1132,11 @@ export function installWorkspaceGroupsDom(spec = {}) {
     officialHeaderButton = createElement("button");
     officialHeaderButton.setAttribute("aria-label", "view options");
     headerActions.appendChild(officialHeaderButton);
+    // Official trailing action: `Add workspace`. Our visibility button must
+    // be inserted before it, after `View options`.
+    addWorkspaceHeaderButton = createElement("button");
+    addWorkspaceHeaderButton.setAttribute("aria-label", "add workspace");
+    headerActions.appendChild(addWorkspaceHeaderButton);
     header.appendChild(sectionLabel);
     header.appendChild(searchSlot);
     header.appendChild(headerActions);
@@ -1140,6 +1170,28 @@ export function installWorkspaceGroupsDom(spec = {}) {
   const sections = [];
   const rows = [];
   const nestedRows = [];
+  const rowActions = [];
+
+  // Official ProjectRow: `span.rowActions` holds the `···` trigger on the left
+  // and the new-session button on the right. Opt-in so the many grouping tests
+  // that assert a zero-child row keep their original fixture.
+  const addRowActions = (row) => {
+    const actions = createElement("span");
+    actions.className = "rowActions";
+    const trigger = createElement("button");
+    trigger.setAttribute("data-context-menu-trigger", "");
+    trigger.setAttribute("aria-label", "workspace options");
+    const factory = createElement("span");
+    factory.setAttribute("data-slot-factory", "contextMenu.button");
+    factory.setAttribute("style", "display:contents");
+    factory.appendChild(trigger);
+    const newSession = createElement("button");
+    newSession.setAttribute("aria-label", "new session");
+    actions.appendChild(factory);
+    actions.appendChild(newSession);
+    row.appendChild(actions);
+    rowActions.push(actions);
+  };
 
   const addWorkspace = (workspaceSpec, parent = tree) => {
     const config = typeof workspaceSpec === "string" ? { key: workspaceSpec } : workspaceSpec;
@@ -1152,6 +1204,7 @@ export function installWorkspaceGroupsDom(spec = {}) {
     row.setAttribute("data-row-key", `workspace:${config.key}`);
     row.setAttribute("role", "treeitem");
     row.textContent = `Workspace ${config.key}`;
+    if (spec.rowActions === true) addRowActions(row);
     hover.appendChild(row);
     section.appendChild(hover);
 
@@ -1169,6 +1222,7 @@ export function installWorkspaceGroupsDom(spec = {}) {
       const nestedRow = createElement("div");
       nestedRow.setAttribute("data-row-key", `workspace:${config.nested}`);
       nestedRow.setAttribute("role", "treeitem");
+      if (spec.rowActions === true) addRowActions(nestedRow);
       nestedGroup.appendChild(nestedRow);
       section.appendChild(nestedGroup);
       nestedRows.push(nestedRow);
@@ -1275,12 +1329,14 @@ export function installWorkspaceGroupsDom(spec = {}) {
     searchInput,
     headerActions,
     officialHeaderButton,
+    addWorkspaceHeaderButton,
     flatList,
     flatRow,
     searchTree,
     sections,
     rows,
     nestedRows,
+    rowActions,
     createElement,
     addWorkspace,
     localStorage: localStorageStub,

@@ -185,8 +185,7 @@ window.__ModuleLoader__.load({
           "workspaceGroups.off": "关",
           "workspaceGroups.on": "开",
           "workspaceGroups.edit": "编辑分组",
-          "workspaceGroups.addMembers": "加入工作区",
-          "workspaceGroups.addMembersEmpty": "没有可加入的工作区",
+          "workspaceGroups.addMembers": "添加工作区到此分组",
           "workspaceGroups.new": "新建分组…",
           "workspaceGroups.into": "加入分组",
           "workspaceGroups.remove": "移出分组",
@@ -337,8 +336,7 @@ window.__ModuleLoader__.load({
           "workspaceGroups.off": "Off",
           "workspaceGroups.on": "On",
           "workspaceGroups.edit": "Edit group",
-          "workspaceGroups.addMembers": "Add workspaces",
-          "workspaceGroups.addMembersEmpty": "No workspaces to add",
+          "workspaceGroups.addMembers": "Add workspace to group",
           "workspaceGroups.new": "New group…",
           "workspaceGroups.into": "Add to group",
           "workspaceGroups.remove": "Remove from group",
@@ -1270,7 +1268,9 @@ window.__ModuleLoader__.load({
         panel: "ui-mod-workspace-group-panel",
         menu: "ui-mod-workspace-group-menu",
         card: "ui-mod-workspace-group-card",
+        cardHeader: "ui-mod-workspace-group-cardHeader",
         cardTitle: "ui-mod-workspace-group-cardTitle",
+        cardDeleteBtn: "ui-mod-workspace-group-cardDeleteBtn",
         dots: "ui-mod-workspace-group-dots",
         dotBtn: "ui-mod-workspace-group-dotBtn",
         dot: "ui-mod-workspace-group-dot",
@@ -1281,13 +1281,15 @@ window.__ModuleLoader__.load({
         itemName: "ui-mod-workspace-group-itemName",
         separator: "ui-mod-workspace-group-separator",
         primary: "ui-mod-workspace-group-primary",
-        danger: "ui-mod-workspace-group-danger",
         actionsRow: "ui-mod-workspace-group-panelActions",
         input: "ui-mod-workspace-group-input",
+        cancelBtn: "ui-mod-workspace-group-cancelBtn",
+        doneBtn: "ui-mod-workspace-group-doneBtn",
     });
     /** Class names for the workspace visibility manager's toolbar button and menu. */
     const WH_CLASS = Object.freeze({
         button: "ui-mod-workspace-hide-button",
+        rowButton: "ui-mod-workspace-hide-rowButton",
         list: "ui-mod-workspace-hide-list",
         check: "ui-mod-workspace-hide-check",
     });
@@ -1408,7 +1410,24 @@ window.__ModuleLoader__.load({
             "  background: transparent;",
             "  color: var(--dsw-alias-label-secondary);",
             "  cursor: pointer;",
-        ].join("\n")), rule(`.${WH_CLASS.button} > svg`, "  display: block;"), rule(`.${WH_CLASS.button}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);"), rule(`.${WH_CLASS.button}:focus-visible`, "  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: -2px;"), rule(`.${WH_CLASS.list}`, [
+        ].join("\n")), rule(`.${WH_CLASS.button} > svg`, "  display: block;\n  width: 16px;\n  height: 16px;"), 
+        // Inline row action, geometrically identical to the official 24px row
+        // icon button (negative margin keeps the 16px layout footprint).
+        rule(`.${WH_CLASS.rowButton}`, [
+            "  appearance: none;",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  width: 24px;",
+            "  height: 24px;",
+            "  margin: -4px;",
+            "  padding: 0;",
+            "  border: 0;",
+            "  border-radius: var(--dsw-radius-xs);",
+            "  background: transparent;",
+            "  color: var(--dsw-alias-label-tertiary);",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`.${WH_CLASS.rowButton} > svg`, "  display: block;"), rule(`.${WH_CLASS.rowButton}:hover`, "  color: var(--dsw-alias-label-primary);"), rule(`.${WH_CLASS.rowButton}:focus-visible`, "  outline: 1.5px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -1px;"), rule(`.${WH_CLASS.button}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);"), rule(`.${WH_CLASS.button}:focus-visible`, "  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: -2px;"), rule(`.${WH_CLASS.list}`, [
             "  max-height: 260px;",
             "  overflow-y: auto;",
             "  --dsh-scrollbar-width: 6px;",
@@ -1632,28 +1651,24 @@ window.__ModuleLoader__.load({
             "  display: none;",
             "  flex: none;",
             "  align-items: center;",
+            "  gap: 12px;",
             "  margin-inline-start: auto;",
         ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}`, [
             "  appearance: none;",
             "  display: inline-flex;",
             "  align-items: center;",
             "  justify-content: center;",
-            "  width: 20px;",
-            "  height: 18px;",
+            "  width: 24px;",
+            "  height: 24px;",
+            "  margin: -4px;",
             "  padding: 0;",
             "  border: 0;",
             "  border-radius: var(--dsw-radius-xs);",
             "  background: transparent;",
             "  color: var(--dsw-alias-label-tertiary);",
             "  font: inherit;",
-            "  font-size: 12px;",
-            "  letter-spacing: 1px;",
-            "  line-height: 1;",
             "  cursor: pointer;",
-        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:hover`, [
-            "  color: var(--dsw-alias-label-primary);",
-            "  background: var(--dsw-alias-interactive-bg-hover);",
-        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`${wsgTree} > [data-ui-mod-workspace-group-member]`, [
+        ].join("\n")), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:hover`, "  color: var(--dsw-alias-label-primary);"), rule(`${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;"), rule(`${wsgTree} > [data-ui-mod-workspace-group-member]`, [
             "  transition: max-height var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1)), opacity var(--dsh-ui-mod-fold-duration, 180ms) var(--dsh-ui-mod-fold-ease, cubic-bezier(0.2, 0, 0, 1));",
         ].join("\n")), rule(`${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-animating="true"]`, "  overflow: hidden;"), rule(`${wsgTree} > [data-ui-mod-workspace-group-member][data-ui-mod-workspace-group-collapsed="true"]`, [
             "  max-height: 0;",
@@ -1714,14 +1729,31 @@ window.__ModuleLoader__.load({
             "  line-height: 20px;",
             "  color: var(--dsw-alias-label-primary);",
             "  user-select: none;",
-        ].join("\n")), rule(`.${WG_CLASS.menu}`, "  min-width: 200px;\n  max-width: 260px;"), rule(`.${WG_CLASS.card}`, "  width: 232px;\n  gap: 6px;\n  padding: 8px;"), rule(`.${WG_CLASS.cardTitle}`, [
-            "  padding: 0 2px;",
+        ].join("\n")), rule(`.${WG_CLASS.menu}`, "  min-width: 200px;\n  max-width: 260px;"), 
+        // Compact dialog variant of the menu surface: same elevation/tokens, but
+        // its own padding and row rhythm so the header and footer are self-contained.
+        rule(`.${WG_CLASS.card}`, "  width: 248px;\n  gap: 10px;\n  padding: 12px;"), rule(`.${WG_CLASS.cardHeader}`, "  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;"), rule(`.${WG_CLASS.cardTitle}`, [
+            "  padding: 0;",
+            "  color: var(--dsw-alias-label-primary);",
+            "  font-size: 13px;",
+            "  line-height: 20px;",
+            "  font-weight: 500;",
+        ].join("\n")), rule(`.${WG_CLASS.cardDeleteBtn}`, [
+            "  appearance: none;",
+            "  display: inline-flex;",
+            "  align-items: center;",
+            "  justify-content: center;",
+            "  width: 24px;",
+            "  height: 24px;",
+            "  margin: -4px;",
+            "  padding: 0;",
+            "  border: 0;",
+            "  border-radius: var(--dsw-radius-sm);",
+            "  background: transparent;",
             "  color: var(--dsw-alias-label-tertiary);",
-            "  font-size: 11px;",
-            "  line-height: 16px;",
-            "  font-weight: 600;",
-        ].join("\n")), rule(`.${WG_CLASS.label}`, [
-            "  padding: 6px 8px;",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`.${WG_CLASS.cardDeleteBtn}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-state-error-primary);"), rule(`.${WG_CLASS.cardDeleteBtn}:focus-visible`, "  outline: 1.5px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -1px;"), rule(`.${WG_CLASS.label}`, [
+            "  padding: 3px 8px;",
             "  color: var(--dsw-alias-label-tertiary);",
             "  font-size: 11px;",
             "  line-height: 15px;",
@@ -1731,9 +1763,9 @@ window.__ModuleLoader__.load({
             "  align-items: center;",
             "  gap: 6px;",
             "  width: 100%;",
-            "  min-height: var(--dsh-menu-row-height, 34px);",
+            "  min-height: 30px;",
             "  box-sizing: border-box;",
-            "  padding: 6px 8px;",
+            "  padding: 4px 8px;",
             "  border: 0;",
             "  border-radius: var(--dsw-radius-md);",
             "  background: transparent;",
@@ -1757,15 +1789,15 @@ window.__ModuleLoader__.load({
             "  height: .5px;",
             "  margin: 3px 8px;",
             "  background: var(--dsw-alias-border-l2);",
-        ].join("\n")), rule(`.${WG_CLASS.primary}`, "  font-weight: 500;"), rule(`.${WG_CLASS.danger}`, "  color: var(--dsw-alias-state-error-primary);"), rule(`.${WG_CLASS.itemDot}`, [
+        ].join("\n")), rule(`.${WG_CLASS.primary}`, "  font-weight: 500;"), rule(`.${WG_CLASS.itemDot}`, [
             "  flex: none;",
             "  width: 8px;",
             "  height: 8px;",
             "  border-radius: 999px;",
             "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
         ].join("\n")), rule(`.${WG_CLASS.itemName}`, "  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;"), 
-        // Six 12px dots; the selected one carries the double ring.
-        rule(`.${WG_CLASS.dots}`, "  display: flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 2px;"), rule(`.${WG_CLASS.dotBtn}`, [
+        // Six 14px dots; the selected one carries a compact double ring.
+        rule(`.${WG_CLASS.dots}`, "  display: flex;\n  align-items: center;\n  gap: 8px;"), rule(`.${WG_CLASS.dotBtn}`, [
             "  appearance: none;",
             "  display: inline-flex;",
             "  align-items: center;",
@@ -1778,36 +1810,59 @@ window.__ModuleLoader__.load({
             "  background: transparent;",
             "  cursor: pointer;",
         ].join("\n")), rule(`.${WG_CLASS.dot}`, [
-            "  width: 12px;",
-            "  height: 12px;",
+            "  width: 14px;",
+            "  height: 14px;",
             "  border-radius: 999px;",
             "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
             "  transition: transform .12s ease;",
-        ].join("\n")), rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"), rule(`.${WG_CLASS.dotBtn}[data-ui-mod-workspace-group-dot-on="true"]`, [
-            "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1),",
+        ].join("\n")), rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"), rule(`.${WG_CLASS.dotBtn}[aria-pressed="true"] .${WG_CLASS.dot}`, [
+            "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-2),",
             "    0 0 0 3.5px var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
         ].join("\n")), rule(`.${WG_CLASS.dotBtn}:focus-visible`, "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: 1px;"), rule(`.${WG_CLASS.actionsRow}`, [
             "  display: flex;",
+            "  align-items: center;",
             "  justify-content: flex-end;",
-            "  gap: 4px;",
-            "  width: 100%;",
-            "  box-sizing: border-box;",
-            "  margin-top: 2px;",
-            "  padding-top: 6px;",
-            "  border-top: .5px solid var(--dsh-ui-mod-divider, var(--dsw-alias-border-l2));",
-        ].join("\n")), rule(`.${WG_CLASS.actionsRow} > .${WG_CLASS.item}`, "  width: auto;\n  padding: 4px 10px;"), rule(`.${WG_CLASS.input}`, [
-            "  box-sizing: border-box;",
-            "  width: 100%;",
-            "  padding: 5px 8px;",
-            "  border: .5px solid var(--dsw-alias-border-l2);",
-            "  border-radius: var(--dsw-radius-xs);",
-            "  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-base));",
-            "  color: var(--dsw-alias-label-primary);",
+            "  gap: 8px;",
+        ].join("\n")), rule(`.${WG_CLASS.cancelBtn}`, [
+            "  appearance: none;",
+            "  height: 28px;",
+            "  padding: 0 12px;",
+            "  border: 0;",
+            "  border-radius: var(--dsw-radius-sm);",
+            "  background: transparent;",
+            "  color: var(--dsw-alias-label-secondary);",
             "  font: inherit;",
             "  font-size: 12px;",
             "  line-height: 18px;",
+            "  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsw-alias-border-l3);",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`.${WG_CLASS.cancelBtn}:hover`, "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);"), rule(`.${WG_CLASS.doneBtn}`, [
+            "  appearance: none;",
+            "  height: 28px;",
+            "  padding: 0 12px;",
+            "  border: 0;",
+            "  border-radius: var(--dsw-radius-sm);",
+            "  background: var(--dsw-alias-button-primary-fill);",
+            "  color: var(--dsw-alias-label-primary-foreground);",
+            "  font: inherit;",
+            "  font-size: 12px;",
+            "  line-height: 18px;",
+            "  font-weight: 500;",
+            "  cursor: pointer;",
+        ].join("\n")), rule(`.${WG_CLASS.doneBtn}:hover`, "  background: var(--dsw-alias-button-primary-hover);"), rule(`.${WG_CLASS.input}`, [
+            "  box-sizing: border-box;",
+            "  width: 100%;",
+            "  height: 32px;",
+            "  padding: 0 10px;",
+            "  border: 0.5px solid var(--dsw-alias-border-l4);",
+            "  border-radius: var(--dsw-radius-md);",
+            "  background: transparent;",
+            "  color: var(--dsw-alias-label-primary);",
+            "  font: inherit;",
+            "  font-size: 13px;",
+            "  line-height: 20px;",
             "  outline: none;",
-        ].join("\n")), rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"));
+        ].join("\n")), rule(`.${WG_CLASS.input}:focus`, "  border-color: var(--dsw-alias-state-business-primary);"), rule(`.${WG_CLASS.input}::placeholder`, "  color: var(--dsw-alias-label-tertiary);"));
         blocks.push([
             "@media (prefers-reduced-motion: reduce) {",
             `  ${rule(":root", "    --dsh-ui-mod-fold-duration: 0ms;")}`,
@@ -2328,6 +2383,23 @@ window.__ModuleLoader__.load({
         ]
             .map((block) => block.replace(/^/gm, "  "))
             .join("\n")}\n}`);
+        // Single delegated tooltip bubble. Mirrors the official Tooltip.module.css
+        // (including the 500ms hover delay handled in `installOfficialTooltip`) with
+        // no border, shadow or arrow; position/left/top are set inline per trigger.
+        blocks.push(rule("[data-ui-mod-tooltip-popup]", [
+            "  position: fixed;",
+            "  z-index: 1100;",
+            "  pointer-events: none;",
+            "  background: var(--dsw-alias-tooltip-bg);",
+            "  color: var(--dsw-alias-tooltip-label);",
+            "  font-size: 13px;",
+            "  line-height: 20px;",
+            "  padding: 3px 7px;",
+            "  border-radius: var(--dsw-radius-sm);",
+            "  white-space: pre-line;",
+            "  max-width: min(50vw, calc(100vw - 24px));",
+            "  overflow-wrap: break-word;",
+        ].join("\n")));
         return blocks.join("\n\n");
     }
 
@@ -2364,12 +2436,200 @@ window.__ModuleLoader__.load({
     const HIDE_ACTION_ATTR = "data-ui-mod-workspace-hide-action";
     const KEY_ATTR = "data-ui-mod-workspace-hide-key";
     const BUTTON_ATTR = "data-ui-mod-workspace-hide-button";
+    /** Inline hide button mounted in the official `ProjectRow` action cluster. */
+    const ROW_BUTTON_ATTR = "data-ui-mod-workspace-hide-row-button";
+    const ROW_KEY_DATA_ATTR = "data-ui-mod-workspace-key";
     const PANEL_ATTR = "data-ui-mod-workspace-hide-menu";
     /** Stable element id used by `aria-controls` while the manager is open. */
     const PANEL_ID = "dsh-ui-mod-workspace-hide-menu";
+    /** Shared, official-aligned popover geometry (12px viewport guard, 4px gap). */
+    const POPOVER_EDGE_MARGIN = 12;
+    const POPOVER_GAP = 4;
+    /** The single tooltip bubble uses the official sidebar's 500ms hover delay. */
+    const TOOLTIP_DELAY_MS = 500;
+    const TOOLTIP_ATTR = "data-ui-mod-tooltip";
+    const TOOLTIP_POPUP_ATTR = "data-ui-mod-tooltip-popup";
     const HIDE_MENU_WIDTH = 228;
     const HIDE_MENU_HEIGHT = 268;
-    const HIDE_EDGE_MARGIN = 8;
+    /**
+     * Place an already-mounted, already-filled popover against an anchor rect.
+     * Real measurements win; the fallbacks only cover empty/zero boxes (e.g. a
+     * freshly created element or a headless DOM without layout). Alignment is
+     * `end` (right edges) or `start` (left edges); both are clamped inside the
+     * official 12px viewport safe area, and a panel that cannot fit below an
+     * anchor flips above it when that side has room.
+     * The stacking order comes from the `.ui-mod-workspace-group-panel` stylesheet
+     * (or the tooltip's own rule); this helper only owns geometry.
+     */
+    function positionPopover(panel, anchorRect, align, fallbackWidth = 0, fallbackHeight = 0) {
+        const measured = typeof panel.getBoundingClientRect === "function" ? panel.getBoundingClientRect() : null;
+        const width = measured && typeof measured.width === "number" && measured.width > 0 ? measured.width : fallbackWidth;
+        const height = measured && typeof measured.height === "number" && measured.height > 0 ? measured.height : fallbackHeight;
+        const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
+        const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
+        // A DOMRect always carries right/bottom; a minimal headless DOM may expose
+        // only left/top + width/height, so derive the missing edges.
+        const left = typeof anchorRect.left === "number" ? anchorRect.left : 0;
+        const right = typeof anchorRect.right === "number" ? anchorRect.right : left + (anchorRect.width ?? 0);
+        const top = typeof anchorRect.top === "number" ? anchorRect.top : 0;
+        const bottom = typeof anchorRect.bottom === "number" ? anchorRect.bottom : top + (anchorRect.height ?? 0);
+        const rawX = align === "end" ? right - width : left;
+        const rawY = bottom + POPOVER_GAP;
+        const above = top - POPOVER_GAP - height;
+        const overflowsBelow = viewportHeight > 0 && rawY + height > viewportHeight - POPOVER_EDGE_MARGIN;
+        const y = overflowsBelow && above >= POPOVER_EDGE_MARGIN
+            ? above
+            : viewportHeight > 0
+                ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawY, Math.max(POPOVER_EDGE_MARGIN, viewportHeight - height - POPOVER_EDGE_MARGIN)))
+                : rawY;
+        const x = viewportWidth > 0
+            ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawX, Math.max(POPOVER_EDGE_MARGIN, viewportWidth - width - POPOVER_EDGE_MARGIN)))
+            : rawX;
+        panel.style.position = "fixed";
+        panel.style.left = `${x}px`;
+        panel.style.top = `${y}px`;
+    }
+    /**
+     * One delegated, single-instance tooltip bubble matching the official
+     * `Tooltip.module.css`: no border, no shadow, no arrow. Hover/focus targets are
+     * found through `data-ui-mod-tooltip` so React may rebuild the trigger at any
+     * time; pointer, click, Escape and scroll dismiss it immediately.
+     */
+    function installOfficialTooltip(doc) {
+        if (!doc ||
+            !doc.body ||
+            typeof doc.body.addEventListener !== "function" ||
+            typeof doc.createElement !== "function") {
+            return () => { };
+        }
+        const body = doc.body;
+        let node = null;
+        let anchor = null;
+        let timer = null;
+        let disposed = false;
+        const clearTimer = () => {
+            if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        };
+        const hide = () => {
+            clearTimer();
+            if (node)
+                hideRemoveNode(node);
+            node = null;
+            anchor = null;
+        };
+        const place = (trigger) => {
+            if (!node || disposed)
+                return;
+            const rect = typeof trigger.getBoundingClientRect === "function"
+                ? trigger.getBoundingClientRect()
+                : { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
+            const rectBottom = typeof rect.bottom === "number"
+                ? rect.bottom
+                : (typeof rect.top === "number" ? rect.top : 0) + (typeof rect.height === "number" ? rect.height : 0);
+            const measured = typeof node.getBoundingClientRect === "function" ? node.getBoundingClientRect() : null;
+            const width = measured && typeof measured.width === "number" && measured.width > 0 ? measured.width : 0;
+            const height = measured && typeof measured.height === "number" && measured.height > 0 ? measured.height : 0;
+            const end = trigger.getAttribute("data-ui-mod-tooltip-align") === "end";
+            const rawX = end
+                ? (rect.right ?? 0) - width
+                : (rect.left ?? 0) + (rect.width ?? 0) / 2 - width / 2;
+            const rawY = rectBottom + 8;
+            const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
+            const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
+            const x = viewportWidth > 0
+                ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawX, Math.max(POPOVER_EDGE_MARGIN, viewportWidth - width - POPOVER_EDGE_MARGIN)))
+                : rawX;
+            const y = viewportHeight > 0
+                ? Math.max(POPOVER_EDGE_MARGIN, Math.min(rawY, Math.max(POPOVER_EDGE_MARGIN, viewportHeight - height - POPOVER_EDGE_MARGIN)))
+                : rawY;
+            node.style.position = "fixed";
+            node.style.left = `${x}px`;
+            node.style.top = `${y}px`;
+        };
+        const show = (trigger) => {
+            if (disposed)
+                return;
+            node = doc.createElement("div");
+            node.setAttribute("role", "tooltip");
+            node.setAttribute(TOOLTIP_POPUP_ATTR, "true");
+            node.textContent = trigger.getAttribute(TOOLTIP_ATTR) ?? "";
+            body.appendChild(node);
+            place(trigger);
+        };
+        const schedule = (trigger) => {
+            if (disposed || (anchor === trigger && node !== null))
+                return;
+            hide();
+            anchor = trigger;
+            timer = setTimeout(() => {
+                timer = null;
+                if (!disposed && anchor === trigger) {
+                    // A React rebuild may have dropped the trigger during the delay; a
+                    // detached node would otherwise render a stray bubble at (12, 12).
+                    if (trigger.isConnected === false) {
+                        hide();
+                        return;
+                    }
+                    show(trigger);
+                }
+            }, TOOLTIP_DELAY_MS);
+        };
+        const targetOf = (event, related) => hideClosestAttr(related
+            ? (event.relatedTarget ?? null)
+            : event.target, TOOLTIP_ATTR);
+        const handlers = [
+            ["mouseover", (event) => {
+                    const target = targetOf(event, false);
+                    if (target)
+                        schedule(target);
+                }],
+            ["mouseout", (event) => {
+                    const left = targetOf(event, false);
+                    if (left && left !== targetOf(event, true))
+                        hide();
+                }],
+            ["focusin", (event) => {
+                    const target = targetOf(event, false);
+                    if (target)
+                        schedule(target);
+                }],
+            ["focusout", (event) => {
+                    const left = targetOf(event, false);
+                    if (left && left !== targetOf(event, true))
+                        hide();
+                }],
+            ["pointerdown", () => hide()],
+            ["click", () => hide()],
+            ["keydown", (event) => {
+                    if (event.key === "Escape")
+                        hide();
+                }],
+        ];
+        for (const [name, handler] of handlers)
+            body.addEventListener(name, handler, true);
+        const onScroll = () => hide();
+        if (typeof doc.addEventListener === "function")
+            doc.addEventListener("scroll", onScroll, true);
+        if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+            window.addEventListener("scroll", onScroll, true);
+        }
+        return () => {
+            if (disposed)
+                return;
+            disposed = true;
+            hide();
+            for (const [name, handler] of handlers)
+                body.removeEventListener?.(name, handler, true);
+            if (typeof doc.removeEventListener === "function")
+                doc.removeEventListener("scroll", onScroll, true);
+            if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+                window.removeEventListener("scroll", onScroll, true);
+            }
+        };
+    }
     /** Strip the official row prefix so storage keys equal `workspaceId`. */
     function workspaceKeyOf(value) {
         return value.startsWith(WORKSPACE_ROW_PREFIX) ? value.slice(WORKSPACE_ROW_PREFIX.length) : value;
@@ -2613,6 +2873,55 @@ window.__ModuleLoader__.load({
             hideRemoveAttr(el, ATTR.hiddenWorkspaceCluster);
             markedClusters.delete(el);
         }
+        /**
+         * Mount one inline hide button per top-level workspace row, immediately
+         * after the official `···` trigger and before the new-session button. The
+         * official `span.rowActions` is never re-owned: we only insert our own node
+         * and remove it again when the row disappears or stops being top-level.
+         */
+        const syncRowButtons = (topLevel) => {
+            const live = new Set();
+            for (const segment of topLevel) {
+                const trigger = segment.row.querySelector?.("button[data-context-menu-trigger]");
+                if (!trigger)
+                    continue;
+                // Real DOM wraps the trigger in a `display:contents` factory span; the
+                // fake DOM has no wrapper. Anchor on the wrapper when present, but our
+                // button always goes into the outer `span.rowActions` next to it.
+                const anchor = trigger.parentElement?.hasAttribute?.("data-slot-factory")
+                    ? trigger.parentElement
+                    : trigger;
+                const cluster = anchor.parentElement;
+                if (!cluster)
+                    continue;
+                let button = cluster.querySelector?.(`[${ROW_BUTTON_ATTR}]`);
+                if (!button) {
+                    button = hideCreateElement("button");
+                    button.setAttribute("type", "button");
+                    button.setAttribute(ROW_BUTTON_ATTR, "true");
+                    button.className = WH_CLASS.rowButton;
+                    button.appendChild(createSpriteIcon("eye-off-outline", 14));
+                }
+                // Re-anchor on every sync: a React rebuild can move the factory wrapper
+                // behind our button even when the button itself was not replaced.
+                if (button.parentElement !== cluster || button.previousSibling !== anchor) {
+                    if (typeof cluster.insertBefore === "function")
+                        cluster.insertBefore(button, anchor.nextSibling ?? null);
+                    else
+                        cluster.appendChild(button);
+                }
+                hideSetAttr(button, ROW_KEY_DATA_ATTR, segment.key);
+                hideSetAttr(button, "aria-label", label("workspaceHide.hide"));
+                hideSetAttr(button, TOOLTIP_ATTR, label("workspaceHide.hide"));
+                live.add(button);
+            }
+            if (typeof document.querySelectorAll === "function") {
+                for (const node of Array.from(document.querySelectorAll(`[${ROW_BUTTON_ATTR}]`))) {
+                    if (!live.has(node))
+                        hideRemoveNode(node);
+                }
+            }
+        };
         const applyAttributes = () => {
             const trees = typeof document.querySelectorAll === "function"
                 ? Array.from(document.querySelectorAll(HIDE_TREE_SELECTOR))
@@ -2624,6 +2933,7 @@ window.__ModuleLoader__.load({
                 found.push(...collectWorkspaceSegments(tree));
             }
             segments = found;
+            syncRowButtons(found);
             // Prune against the official workspace list, never against the currently
             // rendered tree: an "only archived" or flat view legitimately omits some
             // workspaces while they still exist. Without the service, keep stale keys
@@ -2696,14 +3006,22 @@ window.__ModuleLoader__.load({
                 button.setAttribute(BUTTON_ATTR, "true");
                 button.className = WH_CLASS.button;
                 button.setAttribute("aria-label", label("workspaceHide.menuLabel"));
-                button.setAttribute("title", label("workspaceHide.menuLabel"));
+                button.setAttribute(TOOLTIP_ATTR, label("workspaceHide.menuLabel"));
                 button.setAttribute("aria-haspopup", "menu");
                 if (panel !== null)
                     button.setAttribute("aria-controls", PANEL_ID);
                 button.setAttribute("aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");
-                button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 14));
+                button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 16));
                 buttonSlashed.set(button, hidden.size > 0);
-                findActionCluster(header).appendChild(button);
+                const cluster = findActionCluster(header);
+                // Official order: search → view options → visibility → add workspace.
+                // A bare header with fewer than two actions has no "add" button to
+                // precede, so it keeps the simple append fallback.
+                const last = cluster.children[cluster.children.length - 1] ?? null;
+                if (cluster.children.length >= 2)
+                    cluster.insertBefore(button, last);
+                else
+                    cluster.appendChild(button);
                 buttons.set(header, button);
             }
             if (items.length === 0 && panel !== null)
@@ -2751,12 +3069,12 @@ window.__ModuleLoader__.load({
             const slashed = hidden.size > 0;
             if (buttonSlashed.get(button) !== slashed) {
                 hideClearChildren(button);
-                button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 14));
+                button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 16));
                 buttonSlashed.set(button, slashed);
             }
             hideSetAttr(button, "aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");
             hideSetAttr(button, "aria-label", label("workspaceHide.menuLabel"));
-            hideSetAttr(button, "title", label("workspaceHide.menuLabel"));
+            hideSetAttr(button, TOOLTIP_ATTR, label("workspaceHide.menuLabel"));
             if (panel !== null)
                 hideSetAttr(button, "aria-controls", PANEL_ID);
             else
@@ -2850,7 +3168,15 @@ window.__ModuleLoader__.load({
             unhideAll.setAttribute("type", "button");
             unhideAll.setAttribute(HIDE_ACTION_ATTR, "unhide-all");
             unhideAll.className = `${WG_CLASS.item} ${WG_CLASS.primary}`;
-            unhideAll.textContent = label("workspaceHide.unhideAll");
+            const icon = hideCreateElement("span");
+            icon.className = WG_CLASS.itemIcon;
+            icon.setAttribute("aria-hidden", "true");
+            icon.appendChild(createSpriteIcon("eye-outline", 14));
+            unhideAll.appendChild(icon);
+            const name = hideCreateElement("span");
+            name.className = WG_CLASS.itemName;
+            name.textContent = label("workspaceHide.unhideAll");
+            unhideAll.appendChild(name);
             // `disabled` is a boolean attribute: disabled="false" still disables it.
             if (hidden.size === 0)
                 unhideAll.setAttribute("disabled", "true");
@@ -2876,16 +3202,7 @@ window.__ModuleLoader__.load({
             if (!panel)
                 return;
             const rect = anchor.getBoundingClientRect?.() ?? { top: 0, left: 0, right: 0, bottom: 0 };
-            const rawX = typeof rect.right === "number" && rect.right > 0 ? rect.right - HIDE_MENU_WIDTH : HIDE_EDGE_MARGIN;
-            const rawY = typeof rect.bottom === "number" && rect.bottom > 0 ? rect.bottom + 4 : HIDE_EDGE_MARGIN;
-            const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
-            const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
-            const x = viewportWidth > 0 ? Math.max(HIDE_EDGE_MARGIN, Math.min(rawX, viewportWidth - HIDE_MENU_WIDTH - HIDE_EDGE_MARGIN)) : rawX;
-            const y = viewportHeight > 0 ? Math.max(HIDE_EDGE_MARGIN, Math.min(rawY, viewportHeight - HIDE_MENU_HEIGHT - HIDE_EDGE_MARGIN)) : rawY;
-            panel.style.position = "fixed";
-            panel.style.left = `${x}px`;
-            panel.style.top = `${y}px`;
-            panel.style.zIndex = "2147483000";
+            positionPopover(panel, rect, "end", HIDE_MENU_WIDTH, HIDE_MENU_HEIGHT);
         };
         const openPanel = (anchor) => {
             closePanel();
@@ -2934,6 +3251,16 @@ window.__ModuleLoader__.load({
             const target = event.target;
             if (!target || target.nodeType !== 1) {
                 closePanel();
+                return;
+            }
+            const rowButton = hideClosestAttr(target, ROW_BUTTON_ATTR);
+            if (rowButton) {
+                event.preventDefault?.();
+                event.stopPropagation?.();
+                closePanel();
+                const key = workspaceKeyOf((rowButton.getAttribute(ROW_KEY_DATA_ATTR) ?? "").trim());
+                if (key !== "")
+                    hide([key]);
                 return;
             }
             if (panel && hideIsInside(target, panel)) {
@@ -3071,6 +3398,11 @@ window.__ModuleLoader__.load({
                     hideRemoveNode(button);
                 }
                 buttons.clear();
+                if (typeof document.querySelectorAll === "function") {
+                    for (const node of Array.from(document.querySelectorAll(`[${ROW_BUTTON_ATTR}]`))) {
+                        hideRemoveNode(node);
+                    }
+                }
                 for (const cluster of markedClusters)
                     hideRemoveAttr(cluster, ATTR.hiddenWorkspaceCluster);
                 markedClusters.clear();
@@ -4436,9 +4768,8 @@ window.__ModuleLoader__.load({
     const DEFAULT_COLOR = "blue";
     const MENU_WIDTH = 216;
     const MENU_HEIGHT = 232;
-    const CARD_WIDTH = 236;
+    const CARD_WIDTH = 248;
     const CARD_HEIGHT = 188;
-    const EDGE_MARGIN = 8;
     /** Fallback cleanup delay after the 180ms CSS fold transition. */
     const FOLD_CLEANUP_MS = 220;
     /** Element children without depending on a live `HTMLCollection`. */
@@ -4457,12 +4788,6 @@ window.__ModuleLoader__.load({
         return false;
     }
     function createElement(tag) {
-        return document.createElement(tag);
-    }
-    function createSvgElement(tag) {
-        if (typeof document.createElementNS === "function") {
-            return document.createElementNS("http://www.w3.org/2000/svg", tag);
-        }
         return document.createElement(tag);
     }
     function clearChildren(el) {
@@ -4665,24 +4990,6 @@ window.__ModuleLoader__.load({
             return record;
         }));
     }
-    /** The chevron used by a group header; rotates with `aria-expanded`. */
-    function createChevron() {
-        const svg = createSvgElement("svg");
-        svg.setAttribute("viewBox", "0 0 16 16");
-        svg.setAttribute("width", "12");
-        svg.setAttribute("height", "12");
-        svg.setAttribute("aria-hidden", "true");
-        svg.setAttribute("focusable", "false");
-        const path = createSvgElement("path");
-        path.setAttribute("d", "M6.2 3.6 10.4 8l-4.2 4.4");
-        path.setAttribute("fill", "none");
-        path.setAttribute("stroke", "currentColor");
-        path.setAttribute("stroke-width", "1.7");
-        path.setAttribute("stroke-linecap", "round");
-        path.setAttribute("stroke-linejoin", "round");
-        svg.appendChild(path);
-        return svg;
-    }
     /**
      * Observe `[role="tree"]` containers, apply the Flex-`order` grouping, mount the
      * group headers and the single floating panel (context menu or group card).
@@ -4693,7 +5000,7 @@ window.__ModuleLoader__.load({
             !document.body ||
             typeof document.body.querySelectorAll !== "function" ||
             typeof document.body.addEventListener !== "function") {
-            return Object.assign(() => { }, { refresh: () => { }, setStatuses: () => { } });
+            return Object.assign(() => { }, { refresh: () => { }, setStatuses: () => { }, addWorkspaceToGroup: () => { } });
         }
         const body = document.body;
         let disposed = false;
@@ -4721,7 +5028,7 @@ window.__ModuleLoader__.load({
         let cardGroupId = null;
         let cardColor = DEFAULT_COLOR;
         let cardInput = null;
-        let lastAnchor = { x: EDGE_MARGIN, y: EDGE_MARGIN };
+        let lastAnchor = { x: POPOVER_EDGE_MARGIN, y: POPOVER_EDGE_MARGIN };
         /** Pending `requestAnimationFrame` handle for rail measuring. */
         let railFrame = null;
         /** Pending frame and remaining budget of the loader chase loop. */
@@ -4787,6 +5094,35 @@ window.__ModuleLoader__.load({
             });
             if (found)
                 commitGroups(next);
+        };
+        /**
+         * Add one key to `groupId`: migrate it out of any other group, keep it a
+         * single member of the target, and expand a collapsed target so the new
+         * workspace is immediately visible. A group that no longer exists is a no-op.
+         */
+        const addWorkspaceToGroup = (groupId, key) => {
+            if (disposed || key === "")
+                return;
+            const groups = readGroups(options.getData);
+            if (!groups.some((group) => group.id === groupId))
+                return;
+            const next = [];
+            for (const group of groups) {
+                const remains = group.workspaces.filter((item) => item !== key);
+                if (group.id === groupId) {
+                    next.push({ ...group, workspaces: [...remains, key] });
+                }
+                else if (remains.length > 0) {
+                    next.push({ ...group, workspaces: remains });
+                }
+            }
+            if (collapsed.has(groupId)) {
+                const expanded = new Set(collapsed);
+                expanded.delete(groupId);
+                collapsed = expanded;
+                writeCollapsed(expanded);
+            }
+            commitGroups(next);
         };
         const ungroupKeys = (keys) => {
             commitGroups(withoutKeys(readGroups(options.getData), new Set(keys)));
@@ -5265,7 +5601,7 @@ window.__ModuleLoader__.load({
             const arrow = createElement("span");
             arrow.className = WG_CLASS.arrow;
             arrow.setAttribute("aria-hidden", "true");
-            arrow.appendChild(createChevron());
+            arrow.appendChild(createSpriteIcon("chevron-right-outline", 14));
             header.appendChild(arrow);
             const name = createElement("span");
             name.className = WG_CLASS.name;
@@ -5278,18 +5614,17 @@ window.__ModuleLoader__.load({
             header.appendChild(badge);
             const actions = createElement("span");
             actions.className = WG_CLASS.actions;
-            // Fixed order: add members → manage hidden → edit group. All three use
-            // the same official-sized icon button and the sprite icons shipped by
-            // ui-theme; no text glyphs or hand-drawn paths.
-            const add = createElement("button");
-            add.setAttribute("type", "button");
-            add.setAttribute(ACTION_ATTR, "add-members");
-            add.className = WG_CLASS.iconBtn;
-            add.setAttribute("aria-label", label("workspaceGroups.addMembers"));
-            add.setAttribute("title", label("workspaceGroups.addMembers"));
-            add.setAttribute("aria-haspopup", "menu");
-            add.appendChild(createSpriteIcon("plus-outline", 14));
-            actions.appendChild(add);
+            // Official ProjectRow order: `···` (edit) first, then manage-hidden when
+            // there are hidden members, and `project-add` pinned last. Only the two
+            // real actions carry a tooltip; the ellipsis keeps its aria-label alone.
+            const more = createElement("button");
+            more.setAttribute("type", "button");
+            more.setAttribute(ACTION_ATTR, "edit");
+            more.className = WG_CLASS.iconBtn;
+            more.setAttribute("aria-label", label("workspaceGroups.edit"));
+            more.setAttribute("aria-haspopup", "dialog");
+            more.appendChild(createSpriteIcon("ellipsis-outline", 14));
+            actions.appendChild(more);
             if (hiddenCount > 0) {
                 const manage = createElement("button");
                 manage.setAttribute("type", "button");
@@ -5297,20 +5632,19 @@ window.__ModuleLoader__.load({
                 manage.className = WG_CLASS.iconBtn;
                 const manageLabel = `${label("workspaceHide.manageHidden")} (${hiddenCount})`;
                 manage.setAttribute("aria-label", manageLabel);
-                manage.setAttribute("title", manageLabel);
+                manage.setAttribute(TOOLTIP_ATTR, manageLabel);
                 manage.setAttribute("aria-haspopup", "menu");
                 manage.appendChild(createSpriteIcon("eye-off-outline", 14));
                 actions.appendChild(manage);
             }
-            const more = createElement("button");
-            more.setAttribute("type", "button");
-            more.setAttribute(ACTION_ATTR, "edit");
-            more.className = WG_CLASS.iconBtn;
-            more.setAttribute("aria-label", label("workspaceGroups.edit"));
-            more.setAttribute("title", label("workspaceGroups.edit"));
-            more.setAttribute("aria-haspopup", "dialog");
-            more.appendChild(createSpriteIcon("ellipsis-outline", 14));
-            actions.appendChild(more);
+            const add = createElement("button");
+            add.setAttribute("type", "button");
+            add.setAttribute(ACTION_ATTR, "add-members");
+            add.className = WG_CLASS.iconBtn;
+            add.setAttribute("aria-label", label("workspaceGroups.addMembers"));
+            add.setAttribute(TOOLTIP_ATTR, label("workspaceGroups.addMembers"));
+            add.appendChild(createSpriteIcon("project-add-outline", 14));
+            actions.appendChild(add);
             header.appendChild(actions);
         };
         const ensureHeader = (tree, groupId) => {
@@ -5473,27 +5807,34 @@ window.__ModuleLoader__.load({
             cardInput = null;
         };
         /** Anchor for the next panel: a pointer event, a row rect, or the last spot. */
-        const anchorPanel = (el, width, height, anchor, event) => {
+        const anchorPanel = (el, width, height, anchor, event, align = "end") => {
             const point = event;
-            const viewportWidth = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : 0;
-            const viewportHeight = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 0;
-            const rect = anchor && typeof anchor.getBoundingClientRect === "function" ? anchor.getBoundingClientRect() : null;
             const atPoint = typeof point?.clientX === "number";
-            // A header `···` (no pointer event) opens the card under the header's
-            // trailing edge; a right click opens it at the pointer.
-            const rawX = atPoint
-                ? (point?.clientX ?? 0)
-                : rect
-                    ? rect.left + rect.width - width
-                    : lastAnchor.x;
-            const rawY = atPoint ? (point?.clientY ?? 0) + 4 : rect ? rect.top + rect.height + 2 : lastAnchor.y;
-            const x = viewportWidth > 0 ? Math.max(EDGE_MARGIN, Math.min(rawX, viewportWidth - width - EDGE_MARGIN)) : rawX;
-            const y = viewportHeight > 0 ? Math.max(EDGE_MARGIN, Math.min(rawY, viewportHeight - height - EDGE_MARGIN)) : rawY;
-            lastAnchor = { x, y };
-            el.style.position = "fixed";
-            el.style.left = `${x}px`;
-            el.style.top = `${y}px`;
-            el.style.zIndex = "2147483000";
+            if (atPoint && point) {
+                // Pointer menus stay left-aligned at the cursor, with the same measured
+                // width/height and viewport guard as every other popover.
+                const x = point.clientX;
+                const y = point.clientY;
+                const at = {
+                    left: x,
+                    right: x,
+                    top: y - POPOVER_GAP,
+                    bottom: y - POPOVER_GAP,
+                };
+                positionPopover(el, at, "start", width, height);
+            }
+            else {
+                const rect = anchor && typeof anchor.getBoundingClientRect === "function"
+                    ? anchor.getBoundingClientRect()
+                    : null;
+                const at = rect
+                    ?? { left: lastAnchor.x, right: lastAnchor.x, top: lastAnchor.y - POPOVER_GAP, bottom: lastAnchor.y - POPOVER_GAP };
+                positionPopover(el, at, align, width, height);
+            }
+            lastAnchor = {
+                x: Number.parseFloat(el.style.left) || lastAnchor.x,
+                y: Number.parseFloat(el.style.top) || lastAnchor.y,
+            };
         };
         const panelButton = (attrs, className, text) => {
             const button = createElement("button");
@@ -5548,7 +5889,7 @@ window.__ModuleLoader__.load({
             if (!panel)
                 return;
             clearChildren(panel);
-            panel.appendChild(panelButton({ [ACTION_ATTR]: "new-group" }, `${WG_CLASS.item} ${WG_CLASS.primary}`, label("workspaceGroups.new")));
+            panel.appendChild(spriteMenuRow({ [ACTION_ATTR]: "new-group" }, "plus-outline", label("workspaceGroups.new"), false));
             const groups = readGroups(options.getData);
             if (groups.length > 0) {
                 const caption = createElement("div");
@@ -5557,7 +5898,11 @@ window.__ModuleLoader__.load({
                 panel.appendChild(caption);
                 for (const group of groups) {
                     const item = panelButton({ [ACTION_ATTR]: "assign", [PICK_ATTR]: group.id }, WG_CLASS.item, "");
-                    item.appendChild(colorDot(group.color ?? DEFAULT_COLOR, WG_CLASS.itemDot));
+                    const icon = createElement("span");
+                    icon.className = WG_CLASS.itemIcon;
+                    icon.setAttribute("aria-hidden", "true");
+                    icon.appendChild(colorDot(group.color ?? DEFAULT_COLOR, WG_CLASS.itemDot));
+                    item.appendChild(icon);
                     const text = createElement("span");
                     text.className = WG_CLASS.itemName;
                     text.textContent = group.name;
@@ -5572,11 +5917,11 @@ window.__ModuleLoader__.load({
                 const text = hideable.length > 1
                     ? label("workspaceHide.hideMany").replace("{count}", String(hideable.length))
                     : label("workspaceHide.hide");
-                panel.appendChild(panelButton({ [ACTION_ATTR]: "hide-workspaces" }, WG_CLASS.item, text));
+                panel.appendChild(spriteMenuRow({ [ACTION_ATTR]: "hide-workspaces" }, "eye-off-outline", text, false));
             }
             const grouped = groups.some((group) => panelKeys.some((key) => group.workspaces.includes(key)));
             if (grouped) {
-                panel.appendChild(panelButton({ [ACTION_ATTR]: "remove" }, WG_CLASS.item, label("workspaceGroups.remove")));
+                panel.appendChild(spriteMenuRow({ [ACTION_ATTR]: "remove" }, "close-outline", label("workspaceGroups.remove"), false));
             }
         };
         const paintCardDots = () => {
@@ -5604,10 +5949,31 @@ window.__ModuleLoader__.load({
                 return;
             }
             cardColor = group?.color ?? cardColor;
+            const header = createElement("div");
+            header.className = WG_CLASS.cardHeader;
+            panel.appendChild(header);
             const title = createElement("div");
             title.className = WG_CLASS.cardTitle;
             title.textContent = label(group ? "workspaceGroups.cardEdit" : "workspaceGroups.cardNew");
-            panel.appendChild(title);
+            header.appendChild(title);
+            if (group) {
+                // Top-right delete affordance: icon only, with tooltip instead of a
+                // native title and no full-width destructive menu row.
+                const remove = panelButton({ [ACTION_ATTR]: "dissolve" }, WG_CLASS.cardDeleteBtn, "");
+                remove.setAttribute("aria-label", label("workspaceGroups.dissolve"));
+                remove.setAttribute(TOOLTIP_ATTR, label("workspaceGroups.dissolve"));
+                remove.appendChild(createSpriteIcon("trash-outline", 14));
+                header.appendChild(remove);
+            }
+            const input = createElement("input");
+            input.setAttribute("type", "text");
+            input.setAttribute(NAME_INPUT_ATTR, "true");
+            input.setAttribute("placeholder", label("workspaceGroups.namePlaceholder"));
+            input.setAttribute("aria-label", label("workspaceGroups.name"));
+            input.className = WG_CLASS.input;
+            input.value = group?.name ?? "";
+            panel.appendChild(input);
+            cardInput = input;
             const dots = createElement("div");
             dots.className = WG_CLASS.dots;
             for (const color of ACCENT_IDS) {
@@ -5622,23 +5988,11 @@ window.__ModuleLoader__.load({
                 dots.appendChild(button);
             }
             panel.appendChild(dots);
-            const input = createElement("input");
-            input.setAttribute("type", "text");
-            input.setAttribute(NAME_INPUT_ATTR, "true");
-            input.setAttribute("placeholder", label("workspaceGroups.namePlaceholder"));
-            input.setAttribute("aria-label", label("workspaceGroups.name"));
-            input.className = WG_CLASS.input;
-            input.value = group?.name ?? "";
-            panel.appendChild(input);
-            cardInput = input;
             const actions = createElement("div");
             actions.className = WG_CLASS.actionsRow;
-            actions.appendChild(panelButton({ [ACTION_ATTR]: "cancel" }, WG_CLASS.item, label("workspaceGroups.cancel")));
-            actions.appendChild(panelButton({ [ACTION_ATTR]: "save" }, `${WG_CLASS.item} ${WG_CLASS.primary}`, label("workspaceGroups.done")));
+            actions.appendChild(panelButton({ [ACTION_ATTR]: "cancel" }, WG_CLASS.cancelBtn, label("workspaceGroups.cancel")));
+            actions.appendChild(panelButton({ [ACTION_ATTR]: "save" }, WG_CLASS.doneBtn, label("workspaceGroups.done")));
             panel.appendChild(actions);
-            if (group) {
-                panel.appendChild(panelButton({ [ACTION_ATTR]: "dissolve" }, `${WG_CLASS.item} ${WG_CLASS.danger}`, label("workspaceGroups.dissolve")));
-            }
             paintCardDots();
             if (typeof input.focus === "function") {
                 input.focus();
@@ -5657,7 +6011,7 @@ window.__ModuleLoader__.load({
             body.appendChild(panel);
             anchorPanel(panel, MENU_WIDTH, MENU_HEIGHT, null, event);
         };
-        const openCard = (groupId, anchor, event) => {
+        const openCard = (groupId, anchor, event, align = "end") => {
             closePanel();
             panel = createElement("div");
             panel.setAttribute(CARD_ATTR, groupId ?? "");
@@ -5669,41 +6023,7 @@ window.__ModuleLoader__.load({
             cardColor = group?.color ?? DEFAULT_COLOR;
             body.appendChild(panel);
             renderCard();
-            anchorPanel(panel, CARD_WIDTH, CARD_HEIGHT, anchor, event);
-        };
-        /** `+` on a header: top-level rows that are visible and not yet in the group. */
-        const renderMembers = () => {
-            if (!panel)
-                return;
-            const group = panelGroupId === null ? null : readGroups(options.getData).find((item) => item.id === panelGroupId);
-            if (!group) {
-                closePanel();
-                return;
-            }
-            clearChildren(panel);
-            const caption = createElement("div");
-            caption.className = WG_CLASS.label;
-            caption.textContent = label("workspaceGroups.addMembers");
-            panel.appendChild(caption);
-            const seen = new Set();
-            const candidates = Array.from(segmentByEl.values())
-                .filter((segment) => {
-                if (seen.has(segment.key) || isHidden(segment.key) || group.workspaces.includes(segment.key))
-                    return false;
-                seen.add(segment.key);
-                return true;
-            })
-                .sort((a, b) => a.index - b.index);
-            if (candidates.length === 0) {
-                const empty = createElement("div");
-                empty.className = WG_CLASS.label;
-                empty.textContent = label("workspaceGroups.addMembersEmpty");
-                panel.appendChild(empty);
-                return;
-            }
-            for (const segment of candidates) {
-                panel.appendChild(spriteMenuRow({ [ACTION_ATTR]: "add-member", [PICK_ATTR]: segment.key }, "folder-close", segmentTitle(segment.key), false));
-            }
+            anchorPanel(panel, CARD_WIDTH, CARD_HEIGHT, anchor, event, align);
         };
         /** Eye-off on a header: only this group's hidden members, restorable in place. */
         const renderHidden = () => {
@@ -5719,45 +6039,54 @@ window.__ModuleLoader__.load({
             caption.className = WG_CLASS.label;
             caption.textContent = label("workspaceHide.manageHidden");
             panel.appendChild(caption);
+            const list = createElement("div");
+            list.className = WH_CLASS.list;
+            list.setAttribute("role", "group");
+            panel.appendChild(list);
             const keys = group.workspaces.filter(isHidden);
             if (keys.length === 0) {
                 const empty = createElement("div");
                 empty.className = WG_CLASS.label;
                 empty.textContent = label("workspaceHide.manageHiddenEmpty");
-                panel.appendChild(empty);
+                list.appendChild(empty);
                 return;
             }
             for (const key of keys) {
-                panel.appendChild(spriteMenuRow({ [ACTION_ATTR]: "unhide-member", [PICK_ATTR]: key }, "folder-close", segmentTitle(key), false));
+                list.appendChild(spriteMenuRow({ [ACTION_ATTR]: "unhide-member", [PICK_ATTR]: key }, "folder-close", segmentTitle(key), false));
             }
             const separator = createElement("div");
             separator.className = WG_CLASS.separator;
             separator.setAttribute("aria-hidden", "true");
             panel.appendChild(separator);
-            const all = panelButton({ [ACTION_ATTR]: "unhide-group-hidden" }, `${WG_CLASS.item} ${WG_CLASS.primary}`, label("workspaceHide.unhideAll"));
+            const all = panelButton({ [ACTION_ATTR]: "unhide-group-hidden" }, `${WG_CLASS.item} ${WG_CLASS.primary}`, "");
+            const allIcon = createElement("span");
+            allIcon.className = WG_CLASS.itemIcon;
+            allIcon.setAttribute("aria-hidden", "true");
+            allIcon.appendChild(createSpriteIcon("eye-outline", 14));
+            all.appendChild(allIcon);
+            const allName = createElement("span");
+            allName.className = WG_CLASS.itemName;
+            allName.textContent = label("workspaceHide.unhideAll");
+            all.appendChild(allName);
             panel.appendChild(all);
         };
-        const openGroupPanel = (kind, groupId, anchor) => {
+        /** The only header panel left: restore hidden members of one group. */
+        const openGroupPanel = (groupId, anchor) => {
             closePanel();
             panel = createElement("div");
-            panel.setAttribute(GROUP_PANEL_ATTR, kind);
+            panel.setAttribute(GROUP_PANEL_ATTR, "hidden");
             panel.setAttribute("role", "menu");
             panel.className = `${WG_CLASS.panel} ${WG_CLASS.menu}`;
-            panelKind = kind;
+            panelKind = "hidden";
             panelGroupId = groupId;
             body.appendChild(panel);
-            if (kind === "members")
-                renderMembers();
-            else
-                renderHidden();
+            renderHidden();
             anchorPanel(panel, MENU_WIDTH, MENU_HEIGHT, anchor);
         };
         const refreshPanel = () => {
             if (!panel)
                 return;
-            if (panelKind === "members")
-                renderMembers();
-            else if (panelKind === "hidden")
+            if (panelKind === "hidden")
                 renderHidden();
             else if (panelKind === "menu")
                 renderMenu();
@@ -5806,15 +6135,6 @@ window.__ModuleLoader__.load({
                     closePanel();
                     if (groupId !== null)
                         dissolveGroup(groupId);
-                }
-                return;
-            }
-            if (panelKind === "members") {
-                const groupId = panelGroupId;
-                const key = target.getAttribute(PICK_ATTR);
-                if (action === "add-member" && groupId && key) {
-                    assignKeysToGroup(groupId, [key]);
-                    refreshPanel();
                 }
                 return;
             }
@@ -5894,15 +6214,17 @@ window.__ModuleLoader__.load({
                 const action = holder?.getAttribute(ACTION_ATTR) ?? null;
                 closePanel();
                 if (action === "edit") {
-                    openCard(groupId === "" ? null : groupId, header);
+                    // Anchor the edit card to the clicked `···` button (left edges aligned,
+                    // like the official `ContextMenuButton`) rather than the whole row.
+                    openCard(groupId === "" ? null : groupId, holder ?? header, undefined, "start");
                     return;
                 }
                 if (action === "add-members" && groupId !== "" && holder) {
-                    openGroupPanel("members", groupId, holder);
+                    options.onAddWorkspace?.(groupId);
                     return;
                 }
                 if (action === "manage-hidden" && groupId !== "" && holder) {
-                    openGroupPanel("hidden", groupId, holder);
+                    openGroupPanel(groupId, holder);
                     return;
                 }
                 if (groupId !== "")
@@ -6513,7 +6835,7 @@ window.__ModuleLoader__.load({
             if (panelKind === "card" && cardGroupId !== null && !groups.some((group) => group.id === cardGroupId)) {
                 closePanel();
             }
-            if ((panelKind === "members" || panelKind === "hidden") &&
+            if (panelKind === "hidden" &&
                 panelGroupId !== null &&
                 !groups.some((group) => group.id === panelGroupId)) {
                 closePanel();
@@ -6723,6 +7045,7 @@ window.__ModuleLoader__.load({
                 if (!disposed)
                     scheduleSync();
             },
+            addWorkspaceToGroup,
         });
         return dispose;
     }
@@ -8003,6 +8326,13 @@ window.__ModuleLoader__.load({
     const LOCALE_NS = "settings.uiMod";
     const ROW_ORDER = 10.8;
     const SECTION_ORDER = 17;
+    /** Static `contextMenu.icon` keys; the official contribution type is key-only. */
+    const HIDE_ICON_KEY = "dsh-ui-mod.workspace-hide";
+    const UNHIDE_ICON_KEY = "dsh-ui-mod.workspace-unhide";
+    /** Id of the single `shell.overlay` entry that hosts the group directory picker. */
+    const GROUP_PICKER_OVERLAY_ID = "dsh-ui-mod.group-directory-picker";
+    /** Sentinel returned by `renderFactorySlot` when `directory.browser` is absent. */
+    const PICKER_UNAVAILABLE = Object.freeze({ __uiModPickerFallback: true });
     const ui = createComponents(h, { useState: React.useState, useEffect: React.useEffect });
     const sidebarPanels = createSidebarPanels(h, { useState: React.useState, useEffect: React.useEffect });
     /**
@@ -8019,6 +8349,22 @@ window.__ModuleLoader__.load({
             };
         }
         return null;
+    }
+    /**
+     * The renderer always supplies React's hooks; a bare host/test may not. These
+     * shims keep the tiny overlay component honest without adding a hook dependency.
+     */
+    function overlayUseState(initial) {
+        const useState = React.useState;
+        if (typeof useState === "function")
+            return useState(initial);
+        const value = typeof initial === "function" ? initial() : initial;
+        return [value, () => { }];
+    }
+    function overlayUseEffect(effect, deps) {
+        const useEffect = React.useEffect;
+        if (typeof useEffect === "function")
+            useEffect(effect, deps);
     }
     function createStore() {
         return storeModule.defineStore({
@@ -8053,6 +8399,7 @@ window.__ModuleLoader__.load({
             document.head.appendChild(tag);
             return () => tag.remove();
         }, "dsh-ui-mod: stylesheet");
+        ctx.effect(() => installOfficialTooltip(document), "dsh-ui-mod: tooltip");
         ctx.effect(() => ctx.locale.register(LOCALE_NS, { zh: LOCALE.zh.settings, en: LOCALE.en.settings }), "dsh-ui-mod: dictionaries");
         const t = ctx.locale.bind(LOCALE_NS);
         const form = ctx.configForms.get(NAMESPACE);
@@ -8082,32 +8429,135 @@ window.__ModuleLoader__.load({
         let workspacesInjectDispose = null;
         let contextMenusInjectDispose = null;
         let contextMenuDispose = null;
+        let contextMenuIconDispose = null;
         let registerHideMenu = null;
+        let groupPickerDispose = null;
+        let workspacesCreate = null;
         let workspaceList = null;
         let workspaceServiceAvailable = false;
+        /** Minimal controller for the one directory-picker request in flight. */
+        const groupPicker = {
+            targetGroupId: null,
+            busy: false,
+            listeners: new Set(),
+        };
         const hiddenListeners = new Set();
         const faces = new Map();
         const injectSlot = (owner, register) => {
             let innerDispose = null;
-            const outerDispose = ctx.slots.inject(owner, () => {
+            const registerOnce = () => {
                 innerDispose = register();
-                return () => {
-                    if (innerDispose !== null) {
-                        const fn = innerDispose;
-                        innerDispose = null;
-                        fn();
-                    }
-                };
-            });
+                return innerDispose;
+            };
+            let outerDispose = null;
+            if (typeof ctx.slots.inject === "function") {
+                outerDispose = toDisposer(ctx.slots.inject(owner, registerOnce));
+            }
+            else {
+                // A lightweight host without `slots.inject` still gets the registration;
+                // its disposer travels with this wrapper.
+                registerOnce();
+            }
             return () => {
-                if (typeof outerDispose === "function")
-                    outerDispose();
+                outerDispose?.();
                 if (innerDispose !== null) {
                     const fn = innerDispose;
                     innerDispose = null;
                     fn();
                 }
             };
+        };
+        // ── Group directory picker ─────────────────────────────────────────────────
+        const notifyGroupPicker = () => {
+            for (const listener of Array.from(groupPicker.listeners)) {
+                try {
+                    listener();
+                }
+                catch (error) {
+                    console.error("dsh-ui-mod: directory picker listener failed", error);
+                }
+            }
+        };
+        const closeGroupPicker = () => {
+            groupPicker.targetGroupId = null;
+            groupPicker.busy = false;
+            notifyGroupPicker();
+        };
+        const openGroupDirectoryPicker = (groupId) => {
+            if (destroyed || workspacesCreate === null)
+                return;
+            groupPicker.targetGroupId = groupId;
+            groupPicker.busy = false;
+            notifyGroupPicker();
+        };
+        /** Picked path → official `workspaces.create` → join the group and expand it. */
+        const onPickerPicked = (path) => {
+            if (destroyed ||
+                groupPicker.busy ||
+                groupPicker.targetGroupId === null ||
+                workspacesCreate === null ||
+                typeof path !== "string" ||
+                path.trim() === "") {
+                return;
+            }
+            const groupId = groupPicker.targetGroupId;
+            groupPicker.busy = true;
+            notifyGroupPicker();
+            void (async () => {
+                try {
+                    const created = await workspacesCreate({ path });
+                    const key = workspaceKeyOf(typeof created?.workspaceId === "string" ? created.workspaceId : "");
+                    if (key !== "" && !destroyed) {
+                        workspaceGroupsDispose?.addWorkspaceToGroup(groupId, key);
+                        if (hiderHandle?.isHidden(key) === true)
+                            hiderHandle.unhide([key]);
+                    }
+                }
+                catch (error) {
+                    console.warn("dsh-ui-mod: workspace create failed", error);
+                }
+                finally {
+                    if (!destroyed)
+                        closeGroupPicker();
+                }
+            })();
+        };
+        const onPickerCancel = () => {
+            if (!destroyed)
+                closeGroupPicker();
+        };
+        const onPickerError = (message) => {
+            console.warn("dsh-ui-mod: directory picker failed", message);
+            if (!destroyed)
+                closeGroupPicker();
+        };
+        /** Renderless overlay: forwards the picker conversation to DSH's Factory slot. */
+        const GroupDirectoryPickerOverlay = (props) => {
+            const [, setRevision] = overlayUseState(0);
+            overlayUseEffect(() => {
+                const listener = () => setRevision((prev) => prev + 1);
+                groupPicker.listeners.add(listener);
+                return () => {
+                    groupPicker.listeners.delete(listener);
+                };
+            }, []);
+            const renderFactorySlot = props?.renderFactorySlot;
+            if (typeof renderFactorySlot !== "function")
+                return null;
+            const rendered = renderFactorySlot("directory.browser", {
+                open: groupPicker.targetGroupId !== null,
+                busy: groupPicker.busy,
+                onPicked: onPickerPicked,
+                onCancel: onPickerCancel,
+                onError: onPickerError,
+            }, { fallback: PICKER_UNAVAILABLE });
+            if (rendered === PICKER_UNAVAILABLE) {
+                // No host factory: close immediately. Never notify from render phase.
+                groupPicker.targetGroupId = null;
+                groupPicker.busy = false;
+                return null;
+            }
+            return rendered;
         };
         const notifySubagentModel = () => {
             const enabled = current.subagentModel === true;
@@ -8248,13 +8698,30 @@ window.__ModuleLoader__.load({
             const dispose = registerHideMenu();
             if (typeof dispose === "function")
                 contextMenuDispose = dispose;
+            if (contextMenuIconDispose === null)
+                contextMenuIconDispose = installContextMenuIcons();
         };
         const uninstallHideMenu = () => {
-            if (contextMenuDispose === null)
-                return;
-            const dispose = contextMenuDispose;
-            contextMenuDispose = null;
-            dispose();
+            if (contextMenuDispose !== null) {
+                const dispose = contextMenuDispose;
+                contextMenuDispose = null;
+                dispose();
+            }
+            if (contextMenuIconDispose !== null) {
+                const icons = contextMenuIconDispose;
+                contextMenuIconDispose = null;
+                icons();
+            }
+        };
+        /** Keyed icon slots for the two mutually exclusive workspace menu actions. */
+        const installContextMenuIcons = () => {
+            const icon = (glyph) => () => h("svg", { width: 14, height: 14, "aria-hidden": "true", focusable: "false" }, h("use", { href: `#dsw-icon-${glyph}-regular` }));
+            const hide = ctx.slots.register({ name: "contextMenu.icon", key: HIDE_ICON_KEY }, icon("eye-off-outline"));
+            const unhide = ctx.slots.register({ name: "contextMenu.icon", key: UNHIDE_ICON_KEY }, icon("eye-outline"));
+            return () => {
+                hide();
+                unhide();
+            };
         };
         /** Create or destroy the visual hider; the setting is a true hot switch. */
         const syncWorkspaceHider = () => {
@@ -8300,10 +8767,16 @@ window.__ModuleLoader__.load({
                         getStatuses: () => workspaceStatuses,
                         isWorkspaceHidden: (key) => hiderHandle?.isHidden(key) === true,
                         subscribeHidden,
+                        onAddWorkspace: openGroupDirectoryPicker,
                         unhideWorkspaces: (keys) => hiderHandle?.unhide(keys),
                         hideWorkspaces: (keys) => hiderHandle?.hide(keys),
                         canHideWorkspaces: () => current.hideWorkspaces === true,
                     });
+                    // The frame-wide overlay has the same lifetime as the grouping feature:
+                    // it is not registered while `workspaceGroups` is off.
+                    if (groupPickerDispose === null) {
+                        groupPickerDispose = injectSlot("shell.overlay", () => ctx.slots.register({ name: "shell.overlay", id: GROUP_PICKER_OVERLAY_ID }, GroupDirectoryPickerOverlay));
+                    }
                 }
                 else {
                     workspaceGroupsDispose.refresh();
@@ -8315,6 +8788,11 @@ window.__ModuleLoader__.load({
                     workspaceGroupsDispose();
                     workspaceGroupsDispose = null;
                 }
+                if (groupPickerDispose !== null) {
+                    groupPickerDispose();
+                    groupPickerDispose = null;
+                }
+                closeGroupPicker();
             }
         };
         const syncDirectSettings = () => {
@@ -8570,6 +9048,14 @@ window.__ModuleLoader__.load({
                 workspaceGroupsDispose();
                 workspaceGroupsDispose = null;
             }
+            if (groupPickerDispose !== null) {
+                groupPickerDispose();
+                groupPickerDispose = null;
+            }
+            groupPicker.targetGroupId = null;
+            groupPicker.busy = false;
+            groupPicker.listeners.clear();
+            workspacesCreate = null;
             hiddenUnsub?.();
             hiddenUnsub = null;
             hiderDispose?.();
@@ -8726,12 +9212,17 @@ window.__ModuleLoader__.load({
             const handle = ctx.inject(["workspaces"], (subCtx) => {
                 if (destroyed)
                     return;
-                const observable = subCtx.workspaces?.list;
-                if (!observable || typeof observable.getSnapshot !== "function" || typeof observable.subscribe !== "function") {
-                    return;
-                }
+                const service = subCtx.workspaces;
+                const create = service?.create;
+                // Keep the official create/reuse call available to the group picker even
+                // when the list observable is absent; bound so `this` stays on the service.
+                workspacesCreate = typeof create === "function" ? create.bind(service) : null;
+                const observable = service?.list;
+                const canList = observable !== undefined &&
+                    typeof observable.getSnapshot === "function" &&
+                    typeof observable.subscribe === "function";
                 const recompute = () => {
-                    if (destroyed)
+                    if (destroyed || !canList || observable === undefined)
                         return;
                     const snapshot = observable.getSnapshot();
                     // The initial snapshot is `items: []` with phase `pending`/`loading`.
@@ -8758,8 +9249,21 @@ window.__ModuleLoader__.load({
                     hiderHandle?.refresh();
                 };
                 subCtx.effect(() => {
+                    if (!canList || observable === undefined) {
+                        return () => {
+                            workspacesCreate = null;
+                            closeGroupPicker();
+                        };
+                    }
                     recompute();
-                    return observable.subscribe(recompute);
+                    const unsubscribe = observable.subscribe(recompute);
+                    return () => {
+                        unsubscribe();
+                        // A service reload or fiber disposal invalidates the bound call; drop
+                        // it and dismiss any picker waiting on it.
+                        workspacesCreate = null;
+                        closeGroupPicker();
+                    };
                 });
             });
             workspacesInjectDispose = toDisposer(handle);
@@ -8773,31 +9277,51 @@ window.__ModuleLoader__.load({
                 const menus = subCtx.contextMenus;
                 if (!menus || typeof menus.register !== "function")
                     return;
-                registerHideMenu = () => menus.register({
-                    id: "dsh-ui-mod:workspace-hide",
-                    target: "workspace",
-                    order: 150,
-                    resolve: (target) => {
-                        const key = workspaceKeyOf(typeof target?.workspaceId === "string" ? target.workspaceId : "");
-                        if (key === "")
-                            return [];
-                        const isHidden = hiderHandle?.isHidden(key) === true;
-                        return [
-                            {
-                                id: "hide-workspace",
-                                label: t(isHidden ? "workspaceHide.show" : "workspaceHide.hide"),
-                                run: () => {
-                                    if (hiderHandle === null)
-                                        return;
-                                    if (hiderHandle.isHidden(key))
-                                        hiderHandle.unhide([key]);
-                                    else
-                                        hiderHandle.hide([key]);
+                registerHideMenu = () => {
+                    // `ContextMenuContribution.icon` is a static `{ key }`, so the two
+                    // states are separate, mutually exclusive contributions whose `resolve`
+                    // empties the other one at open time.
+                    const hide = menus.register({
+                        id: HIDE_ICON_KEY,
+                        target: "workspace",
+                        order: 150,
+                        resolve: (target) => {
+                            const key = workspaceKeyOf(typeof target?.workspaceId === "string" ? target.workspaceId : "");
+                            if (key === "" || hiderHandle === null || hiderHandle.isHidden(key))
+                                return [];
+                            return [
+                                {
+                                    id: "hide-workspace",
+                                    label: t("workspaceHide.hide"),
+                                    icon: { key: HIDE_ICON_KEY },
+                                    run: () => hiderHandle?.hide([key]),
                                 },
-                            },
-                        ];
-                    },
-                });
+                            ];
+                        },
+                    });
+                    const unhide = menus.register({
+                        id: UNHIDE_ICON_KEY,
+                        target: "workspace",
+                        order: 150,
+                        resolve: (target) => {
+                            const key = workspaceKeyOf(typeof target?.workspaceId === "string" ? target.workspaceId : "");
+                            if (key === "" || hiderHandle?.isHidden(key) !== true)
+                                return [];
+                            return [
+                                {
+                                    id: "unhide-workspace",
+                                    label: t("workspaceHide.show"),
+                                    icon: { key: UNHIDE_ICON_KEY },
+                                    run: () => hiderHandle?.unhide([key]),
+                                },
+                            ];
+                        },
+                    });
+                    return () => {
+                        hide();
+                        unhide();
+                    };
+                };
                 installHideMenu();
             });
             contextMenusInjectDispose = toDisposer(handle);

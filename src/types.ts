@@ -208,7 +208,12 @@ export interface SlotOptions {
 }
 
 export interface SlotsService {
-  inject(owner: string, register: () => unknown): (() => void) | void;
+  /**
+   * DSH's SlotRegistry.inject: the callback creates one registration effect
+   * (a disposer, or nothing); the return belongs to the caller's fiber and may
+   * be a plain disposer or a Cordis `Fiber` with `dispose()`.
+   */
+  inject(name: string, callback: () => (() => void) | void): InjectHandle;
   register(options: SlotOptions, component: ComponentFn): () => void;
   entries?(name: string): readonly StoredSlotEntry[];
   entriesOfSlot?(name: string): readonly StoredSlotEntry[];
@@ -242,6 +247,8 @@ export interface ContextMenuActionLike {
   readonly id: string;
   readonly label: string;
   readonly run?: () => void | Promise<void>;
+  /** Static key dispatched to the `contextMenu.icon` keyed slot. */
+  readonly icon?: { readonly key: string };
 }
 
 export interface WorkspaceMenuTargetLike {
@@ -277,8 +284,13 @@ export type UseSidebarRightTabInfo = () => SidebarRightTabInfo | undefined;
 export type RenderFactorySlot = (
   name: string,
   props: Record<string, unknown>,
-  options?: Record<string, unknown>,
+  options?: { fallback?: unknown },
 ) => unknown;
+
+/** Minimal framework props received by a registered overlay component. */
+export interface SlotPropsLike {
+  renderFactorySlot?: RenderFactorySlot;
+}
 
 /**
  * Return of `ctx.inject`. Cordis hands back a `Fiber` (an object with
@@ -376,6 +388,12 @@ export interface HostWorkspacesListSnapshot {
 
 export interface HostWorkspacesService {
   readonly list: HostObservable<HostWorkspacesListSnapshot>;
+  /** Official `workspaces.create({ path })`: create or reuse a workspace by path. */
+  create?(input: { path: string }): Promise<{
+    workspaceId?: string;
+    path?: string;
+    title?: string;
+  }>;
 }
 
 export interface HostUiSessionService {

@@ -110,7 +110,9 @@ export const WG_CLASS = Object.freeze({
   panel: "ui-mod-workspace-group-panel",
   menu: "ui-mod-workspace-group-menu",
   card: "ui-mod-workspace-group-card",
+  cardHeader: "ui-mod-workspace-group-cardHeader",
   cardTitle: "ui-mod-workspace-group-cardTitle",
+  cardDeleteBtn: "ui-mod-workspace-group-cardDeleteBtn",
   dots: "ui-mod-workspace-group-dots",
   dotBtn: "ui-mod-workspace-group-dotBtn",
   dot: "ui-mod-workspace-group-dot",
@@ -121,14 +123,16 @@ export const WG_CLASS = Object.freeze({
   itemName: "ui-mod-workspace-group-itemName",
   separator: "ui-mod-workspace-group-separator",
   primary: "ui-mod-workspace-group-primary",
-  danger: "ui-mod-workspace-group-danger",
   actionsRow: "ui-mod-workspace-group-panelActions",
   input: "ui-mod-workspace-group-input",
+  cancelBtn: "ui-mod-workspace-group-cancelBtn",
+  doneBtn: "ui-mod-workspace-group-doneBtn",
 } as const);
 
 /** Class names for the workspace visibility manager's toolbar button and menu. */
 export const WH_CLASS = Object.freeze({
   button: "ui-mod-workspace-hide-button",
+  rowButton: "ui-mod-workspace-hide-rowButton",
   list: "ui-mod-workspace-hide-list",
   check: "ui-mod-workspace-hide-check",
 } as const);
@@ -338,7 +342,33 @@ export function buildSurfaceCss(): string {
         "  cursor: pointer;",
       ].join("\n"),
     ),
-    rule(`.${WH_CLASS.button} > svg`, "  display: block;"),
+    rule(`.${WH_CLASS.button} > svg`, "  display: block;\n  width: 16px;\n  height: 16px;"),
+    // Inline row action, geometrically identical to the official 24px row
+    // icon button (negative margin keeps the 16px layout footprint).
+    rule(
+      `.${WH_CLASS.rowButton}`,
+      [
+        "  appearance: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 24px;",
+        "  height: 24px;",
+        "  margin: -4px;",
+        "  padding: 0;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-xs);",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(`.${WH_CLASS.rowButton} > svg`, "  display: block;"),
+    rule(`.${WH_CLASS.rowButton}:hover`, "  color: var(--dsw-alias-label-primary);"),
+    rule(
+      `.${WH_CLASS.rowButton}:focus-visible`,
+      "  outline: 1.5px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -1px;",
+    ),
     rule(
       `.${WH_CLASS.button}:hover`,
       "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);",
@@ -687,6 +717,7 @@ export function buildSurfaceCss(): string {
         "  display: none;",
         "  flex: none;",
         "  align-items: center;",
+        "  gap: 12px;",
         "  margin-inline-start: auto;",
       ].join("\n"),
     ),
@@ -697,26 +728,21 @@ export function buildSurfaceCss(): string {
         "  display: inline-flex;",
         "  align-items: center;",
         "  justify-content: center;",
-        "  width: 20px;",
-        "  height: 18px;",
+        "  width: 24px;",
+        "  height: 24px;",
+        "  margin: -4px;",
         "  padding: 0;",
         "  border: 0;",
         "  border-radius: var(--dsw-radius-xs);",
         "  background: transparent;",
         "  color: var(--dsw-alias-label-tertiary);",
         "  font: inherit;",
-        "  font-size: 12px;",
-        "  letter-spacing: 1px;",
-        "  line-height: 1;",
         "  cursor: pointer;",
       ].join("\n"),
     ),
     rule(
       `${wsgHeader} .${WG_CLASS.iconBtn}:hover`,
-      [
-        "  color: var(--dsw-alias-label-primary);",
-        "  background: var(--dsw-alias-interactive-bg-hover);",
-      ].join("\n"),
+      "  color: var(--dsw-alias-label-primary);",
     ),
     rule(
       `${wsgHeader} .${WG_CLASS.iconBtn}:focus-visible`,
@@ -822,21 +848,53 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(`.${WG_CLASS.menu}`, "  min-width: 200px;\n  max-width: 260px;"),
-    rule(`.${WG_CLASS.card}`, "  width: 232px;\n  gap: 6px;\n  padding: 8px;"),
+    // Compact dialog variant of the menu surface: same elevation/tokens, but
+    // its own padding and row rhythm so the header and footer are self-contained.
+    rule(`.${WG_CLASS.card}`, "  width: 248px;\n  gap: 10px;\n  padding: 12px;"),
+    rule(
+      `.${WG_CLASS.cardHeader}`,
+      "  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;",
+    ),
     rule(
       `.${WG_CLASS.cardTitle}`,
       [
-        "  padding: 0 2px;",
-        "  color: var(--dsw-alias-label-tertiary);",
-        "  font-size: 11px;",
-        "  line-height: 16px;",
-        "  font-weight: 600;",
+        "  padding: 0;",
+        "  color: var(--dsw-alias-label-primary);",
+        "  font-size: 13px;",
+        "  line-height: 20px;",
+        "  font-weight: 500;",
       ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.cardDeleteBtn}`,
+      [
+        "  appearance: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 24px;",
+        "  height: 24px;",
+        "  margin: -4px;",
+        "  padding: 0;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-sm);",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-tertiary);",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.cardDeleteBtn}:hover`,
+      "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-state-error-primary);",
+    ),
+    rule(
+      `.${WG_CLASS.cardDeleteBtn}:focus-visible`,
+      "  outline: 1.5px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -1px;",
     ),
     rule(
       `.${WG_CLASS.label}`,
       [
-        "  padding: 6px 8px;",
+        "  padding: 3px 8px;",
         "  color: var(--dsw-alias-label-tertiary);",
         "  font-size: 11px;",
         "  line-height: 15px;",
@@ -850,9 +908,9 @@ export function buildSurfaceCss(): string {
         "  align-items: center;",
         "  gap: 6px;",
         "  width: 100%;",
-        "  min-height: var(--dsh-menu-row-height, 34px);",
+        "  min-height: 30px;",
         "  box-sizing: border-box;",
-        "  padding: 6px 8px;",
+        "  padding: 4px 8px;",
         "  border: 0;",
         "  border-radius: var(--dsw-radius-md);",
         "  background: transparent;",
@@ -895,7 +953,6 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(`.${WG_CLASS.primary}`, "  font-weight: 500;"),
-    rule(`.${WG_CLASS.danger}`, "  color: var(--dsw-alias-state-error-primary);"),
     rule(
       `.${WG_CLASS.itemDot}`,
       [
@@ -910,10 +967,10 @@ export function buildSurfaceCss(): string {
       `.${WG_CLASS.itemName}`,
       "  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;",
     ),
-    // Six 12px dots; the selected one carries the double ring.
+    // Six 14px dots; the selected one carries a compact double ring.
     rule(
       `.${WG_CLASS.dots}`,
-      "  display: flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 2px;",
+      "  display: flex;\n  align-items: center;\n  gap: 8px;",
     ),
     rule(
       `.${WG_CLASS.dotBtn}`,
@@ -934,8 +991,8 @@ export function buildSurfaceCss(): string {
     rule(
       `.${WG_CLASS.dot}`,
       [
-        "  width: 12px;",
-        "  height: 12px;",
+        "  width: 14px;",
+        "  height: 14px;",
         "  border-radius: 999px;",
         "  background: var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
         "  transition: transform .12s ease;",
@@ -943,9 +1000,9 @@ export function buildSurfaceCss(): string {
     ),
     rule(`.${WG_CLASS.dotBtn}:hover .${WG_CLASS.dot}`, "  transform: scale(1.12);"),
     rule(
-      `.${WG_CLASS.dotBtn}[data-ui-mod-workspace-group-dot-on="true"]`,
+      `.${WG_CLASS.dotBtn}[aria-pressed="true"] .${WG_CLASS.dot}`,
       [
-        "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1),",
+        "  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-2),",
         "    0 0 0 3.5px var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-label-tertiary));",
       ].join("\n"),
     ),
@@ -957,29 +1014,64 @@ export function buildSurfaceCss(): string {
       `.${WG_CLASS.actionsRow}`,
       [
         "  display: flex;",
+        "  align-items: center;",
         "  justify-content: flex-end;",
-        "  gap: 4px;",
-        "  width: 100%;",
-        "  box-sizing: border-box;",
-        "  margin-top: 2px;",
-        "  padding-top: 6px;",
-        "  border-top: .5px solid var(--dsh-ui-mod-divider, var(--dsw-alias-border-l2));",
+        "  gap: 8px;",
       ].join("\n"),
     ),
-    rule(`.${WG_CLASS.actionsRow} > .${WG_CLASS.item}`, "  width: auto;\n  padding: 4px 10px;"),
+    rule(
+      `.${WG_CLASS.cancelBtn}`,
+      [
+        "  appearance: none;",
+        "  height: 28px;",
+        "  padding: 0 12px;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-sm);",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-secondary);",
+        "  font: inherit;",
+        "  font-size: 12px;",
+        "  line-height: 18px;",
+        "  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsw-alias-border-l3);",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.cancelBtn}:hover`,
+      "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);",
+    ),
+    rule(
+      `.${WG_CLASS.doneBtn}`,
+      [
+        "  appearance: none;",
+        "  height: 28px;",
+        "  padding: 0 12px;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-sm);",
+        "  background: var(--dsw-alias-button-primary-fill);",
+        "  color: var(--dsw-alias-label-primary-foreground);",
+        "  font: inherit;",
+        "  font-size: 12px;",
+        "  line-height: 18px;",
+        "  font-weight: 500;",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(`.${WG_CLASS.doneBtn}:hover`, "  background: var(--dsw-alias-button-primary-hover);"),
     rule(
       `.${WG_CLASS.input}`,
       [
         "  box-sizing: border-box;",
         "  width: 100%;",
-        "  padding: 5px 8px;",
-        "  border: .5px solid var(--dsw-alias-border-l2);",
-        "  border-radius: var(--dsw-radius-xs);",
-        "  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-base));",
+        "  height: 32px;",
+        "  padding: 0 10px;",
+        "  border: 0.5px solid var(--dsw-alias-border-l4);",
+        "  border-radius: var(--dsw-radius-md);",
+        "  background: transparent;",
         "  color: var(--dsw-alias-label-primary);",
         "  font: inherit;",
-        "  font-size: 12px;",
-        "  line-height: 18px;",
+        "  font-size: 13px;",
+        "  line-height: 20px;",
         "  outline: none;",
       ].join("\n"),
     ),
@@ -987,6 +1079,7 @@ export function buildSurfaceCss(): string {
       `.${WG_CLASS.input}:focus`,
       "  border-color: var(--dsw-alias-state-business-primary);",
     ),
+    rule(`.${WG_CLASS.input}::placeholder`, "  color: var(--dsw-alias-label-tertiary);"),
   );
 
   blocks.push(
@@ -1855,6 +1948,29 @@ export function buildUiCss(): string {
     ]
       .map((block) => block.replace(/^/gm, "  "))
       .join("\n")}\n}`,
+  );
+
+  // Single delegated tooltip bubble. Mirrors the official Tooltip.module.css
+  // (including the 500ms hover delay handled in `installOfficialTooltip`) with
+  // no border, shadow or arrow; position/left/top are set inline per trigger.
+  blocks.push(
+    rule(
+      "[data-ui-mod-tooltip-popup]",
+      [
+        "  position: fixed;",
+        "  z-index: 1100;",
+        "  pointer-events: none;",
+        "  background: var(--dsw-alias-tooltip-bg);",
+        "  color: var(--dsw-alias-tooltip-label);",
+        "  font-size: 13px;",
+        "  line-height: 20px;",
+        "  padding: 3px 7px;",
+        "  border-radius: var(--dsw-radius-sm);",
+        "  white-space: pre-line;",
+        "  max-width: min(50vw, calc(100vw - 24px));",
+        "  overflow-wrap: break-word;",
+      ].join("\n"),
+    ),
   );
 
   return blocks.join("\n\n");
