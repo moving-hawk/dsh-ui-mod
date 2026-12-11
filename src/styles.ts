@@ -812,6 +812,12 @@ export function buildSurfaceCss(): string {
     ),
     rule(`${wsgTree} > [data-ui-mod-workspace-group-drop="before"]::after`, "  top: -3px;"),
     rule(`${wsgTree} > [data-ui-mod-workspace-group-drop="after"]::after`, "  bottom: -3px;"),
+    // A top-level insertion is not membership: use the default accent instead
+    // of the target group's rail colour. Group-internal before/after keeps it.
+    rule(
+      `${wsgTree} > [data-ui-mod-workspace-group-drop][data-ui-mod-workspace-group-drop-top="true"]::after`,
+      "  background: var(--dsw-alias-state-business-primary);",
+    ),
     rule(
       `${wsgHeader}[data-ui-mod-workspace-group-drop="into"]`,
       [

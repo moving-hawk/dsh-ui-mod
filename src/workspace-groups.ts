@@ -293,6 +293,8 @@ const COLOR_ATTR = "data-ui-mod-workspace-group-color";
 const END_ATTR = "data-ui-mod-workspace-group-end";
 const STATUS_ATTR = "data-ui-mod-workspace-group-status";
 const DROP_ATTR = "data-ui-mod-workspace-group-drop";
+/** Marks a before/after line as a top-level insertion (default colour, no group tint). */
+const DROP_TOP_ATTR = "data-ui-mod-workspace-group-drop-top";
 const MENU_ATTR = "data-ui-mod-workspace-group-menu";
 const CARD_ATTR = "data-ui-mod-workspace-group-card";
 const GROUP_PANEL_ATTR = "data-ui-mod-workspace-group-panel";
@@ -305,6 +307,7 @@ const NATIVE_ATTR = "data-ui-mod-workspace-group-native-loader";
 const HIDDEN_ATTR = "data-ui-mod-workspace-group-hidden";
 const LOADER_CLASS = "ui-mod-workspace-group-loader";
 const STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
+const TOP_ORDER_STORAGE_KEY = "dsh-ui-mod:workspace-groups-top-order:v1";
 /** One flex-order step per rendered block; members sit inside one block. */
 const GROUP_ORDER_STRIDE = 1000;
 const DEFAULT_COLOR: AccentId = "blue";
@@ -314,6 +317,10 @@ const CARD_WIDTH = 248;
 const CARD_HEIGHT = 188;
 /** Fallback cleanup delay after the 180ms CSS fold transition. */
 const FOLD_CLEANUP_MS = 220;
+/** Outer band of a group header that resolves to a top-level before/after drop. */
+const HEADER_EDGE_MIN = 4;
+const HEADER_EDGE_MAX = 8;
+const HEADER_EDGE_RATIO = 0.25;
 
 type TreeSegment = SegmentLike;
 
@@ -437,6 +444,38 @@ function writeCollapsed(ids: ReadonlySet<string>): void {
   }
 }
 
+/** Top-level block tokens (`group:<id>` / `ws:<key>`) in user-chosen visual order. */
+function readTopOrder(): string[] {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(TOP_ORDER_STORAGE_KEY);
+    if (typeof raw !== "string" || raw === "") return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const order: string[] = [];
+    const seen = new Set<string>();
+    for (const entry of parsed) {
+      if (typeof entry !== "string" || entry === "" || seen.has(entry)) continue;
+      if (!entry.startsWith("group:") && !entry.startsWith("ws:")) continue;
+      if (entry === "group:" || entry === "ws:") continue;
+      seen.add(entry);
+      order.push(entry);
+    }
+    return order;
+  } catch {
+    return [];
+  }
+}
+
+function writeTopOrder(order: readonly string[]): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(TOP_ORDER_STORAGE_KEY, JSON.stringify(Array.from(order)));
+  } catch {
+    // Storage may be unavailable; ordering still works for this session.
+  }
+}
+
 function isTextInput(target: Element): boolean {
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || (target as HTMLElement).isContentEditable === true;
@@ -552,6 +591,8 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let disposed = false;
   let scheduled = false;
   let collapsed = readCollapsed();
+  /** Persisted top-level order; empty means "use the slot/rank baseline". */
+  let topOrder = readTopOrder();
   let layoutChanged = false;
   let workspaceStatuses: ReadonlyMap<string, CollapsedStatus> = options.getStatuses?.() ?? new Map();
 
@@ -594,6 +635,11 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
   let dropGroupId: string | null = null;
   /** Original tree index of the ungrouped row a group drag targets. */
   let dropSlot: number | null = null;
+  /** True when a workspace drag's before/after marker is a top-level insertion. */
+  let dropTopLevel = false;
+  /** Top-level insertion anchor: a group id or an ungrouped original tree index. */
+  let dropTopGroupId: string | null = null;
+  let dropTopSlot: number | null = null;
 
   /** Slot each visible group is currently rendered at; drives group drags. */
   const resolvedSlots = new Map<string, number>();
@@ -608,6 +654,16 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     layoutChanged = true;
     options.setData(serializeGroups(next));
     syncAll();
+  };
+
+  /** Forget a workspace's top-level position once it has joined a group. */
+  const dropTopToken = (key: string): void => {
+    if (topOrder.length === 0) return;
+    const token = `ws:${key}`;
+    const next = topOrder.filter((item) => item !== token);
+    if (next.length === topOrder.length) return;
+    topOrder = next;
+    writeTopOrder(topOrder);
   };
 
   /** Drop keys from every group and from `keep` when it ends up empty. */
@@ -646,7 +702,9 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       found = true;
       return { ...group, workspaces: [...group.workspaces, ...keys.filter((key) => !group.workspaces.includes(key))] };
     });
-    if (found) commitGroups(next);
+    if (!found) return;
+    for (const key of keys) dropTopToken(key);
+    commitGroups(next);
   };
 
   /**
@@ -673,6 +731,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       collapsed = expanded;
       writeCollapsed(expanded);
     }
+    dropTopToken(key);
     commitGroups(next);
   };
 
@@ -686,6 +745,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       ungroupKeys([workspaceKey]);
       return;
     }
+    dropTopToken(workspaceKey);
     const groups = withoutKeys(readGroups(options.getData), new Set([workspaceKey]));
     const next = groups.map((group) => {
       if (group.id !== groupId) return group;
@@ -1920,19 +1980,45 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
 
   // ── Drag and drop ─────────────────────────────────────────────────────────
   const clearDropMarker = (): void => {
-    if (dropEl) removeAttr(dropEl, DROP_ATTR);
+    if (dropEl) {
+      removeAttr(dropEl, DROP_ATTR);
+      removeAttr(dropEl, DROP_TOP_ATTR);
+    }
     dropEl = null;
     dropKind = null;
     dropGroupId = null;
     dropSlot = null;
+    dropTopLevel = false;
+    dropTopGroupId = null;
+    dropTopSlot = null;
   };
 
   const setDropMarker = (el: HTMLElement, kind: DropKind): void => {
     if (dropEl === el && dropKind === kind) return;
-    if (dropEl && dropEl !== el) removeAttr(dropEl, DROP_ATTR);
+    if (dropEl && dropEl !== el) {
+      removeAttr(dropEl, DROP_ATTR);
+      removeAttr(dropEl, DROP_TOP_ATTR);
+    }
     dropEl = el;
     dropKind = kind;
     el.setAttribute?.(DROP_ATTR, kind);
+  };
+
+  /**
+   * Mark a workspace drag. `anchor` is non-null only for a top-level insertion,
+   * where `onDrop` records the desired visual order instead of joining a group.
+   */
+  const setWorkspaceDrop = (
+    el: HTMLElement,
+    kind: DropKind,
+    anchor: { groupId: string | null; index: number | null } | null,
+  ): void => {
+    setDropMarker(el, kind);
+    if (anchor !== null) setAttr(el, DROP_TOP_ATTR, "true");
+    else removeAttr(el, DROP_TOP_ATTR);
+    dropTopLevel = anchor !== null;
+    dropTopGroupId = anchor?.groupId ?? null;
+    dropTopSlot = anchor?.index ?? null;
   };
 
   const resetDrag = (): void => {
@@ -1957,11 +2043,50 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     return null;
   };
 
+  /** Visible members of an expanded group, in group order. */
+  const visibleMembersOf = (groupId: string): HTMLElement[] => {
+    for (const source of railSources.values()) {
+      if (source.header.getAttribute?.(HEADER_ATTR) === groupId && !source.collapsed) return source.members;
+    }
+    return [];
+  };
+
   /** Official `workspaceGroupHalf` rule: the pointer's half of `el`'s box. */
   const halfOf = (el: HTMLElement, event: Event): DropKind => {
     const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
     const pointer = num((event as MouseEvent).clientY);
     return rect && pointer >= rect.top + rect.height / 2 ? "after" : "before";
+  };
+
+  /** Viewport box of `el`; hosts that omit `bottom` fall back to `top + height`. */
+  const boxOf = (el: HTMLElement): { top: number; bottom: number; height: number } | null => {
+    if (typeof el.getBoundingClientRect !== "function") return null;
+    const rect = el.getBoundingClientRect();
+    if (!rect) return null;
+    const top = num(rect.top);
+    const declared = typeof rect.bottom === "number" && Number.isFinite(rect.bottom) ? rect.bottom : top + num(rect.height);
+    const bottom = declared > top ? declared : top + num(rect.height);
+    return { top, bottom, height: bottom - top };
+  };
+
+  /** Flex `order` of a rendered top-level block. */
+  const orderOf = (el: HTMLElement): number => {
+    const raw = el.style?.order;
+    const parsed = typeof raw === "string" ? Number.parseFloat(raw) : Number.NaN;
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
+  /** The grouping tree that owns `node`, if any. */
+  const treeOf = (node: Node | null): HTMLElement | null => {
+    let cursor = node;
+    while (cursor) {
+      if (cursor.nodeType === 1) {
+        const el = cursor as HTMLElement;
+        if (el.getAttribute?.(TREE_ATTR) === "true") return el;
+      }
+      cursor = cursor.parentNode;
+    }
+    return null;
   };
 
   /** The top-level segment under a drag target, whatever node the pointer hits. */
@@ -1976,6 +2101,105 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         if (byRow) return byRow;
       }
       cursor = cursor.parentNode;
+    }
+    return null;
+  };
+
+  /** One visible top-level drop block: a group (header + members) or a row. */
+  interface DropBlock {
+    head: HTMLElement;
+    tail: HTMLElement;
+    bottom: number;
+    groupId: string | null;
+    index: number | null;
+  }
+
+  /** Visible top-level blocks, sorted by the same flex `order` the browser uses. */
+  const dropBlocks = (tree: HTMLElement): DropBlock[] => {
+    const blocks: DropBlock[] = [];
+    for (const child of childElements(tree)) {
+      const el = child as HTMLElement;
+      const groupId = el.getAttribute?.(HEADER_ATTR);
+      if (typeof groupId === "string" && groupId !== "") {
+        const box = boxOf(el);
+        if (!box || box.height <= 0) continue;
+        const tail = groupAnchor(groupId)?.last ?? el;
+        const tailBox = tail === el ? box : boxOf(tail);
+        blocks.push({
+          head: el,
+          tail,
+          bottom: tailBox && tailBox.bottom > box.bottom ? tailBox.bottom : box.bottom,
+          groupId,
+          index: null,
+        });
+        continue;
+      }
+      const segment = segmentByEl.get(el);
+      if (!segment || el.hasAttribute?.(MEMBER_ATTR) || isHidden(segment.key)) continue;
+      const box = boxOf(el);
+      if (!box || box.height <= 0) continue;
+      blocks.push({ head: el, tail: el, bottom: box.bottom, groupId: null, index: segment.index });
+    }
+    blocks.sort((a, b) => orderOf(a.head) - orderOf(b.head));
+    return blocks;
+  };
+
+  /** Stable token of a visible top-level block, matching `topOrder` entries. */
+  const blockToken = (block: DropBlock): string | null => {
+    if (block.groupId !== null) return `group:${block.groupId}`;
+    const segment = segmentByEl.get(block.head);
+    return segment ? `ws:${segment.key}` : null;
+  };
+
+  /**
+   * Resolve a pointer resting outside every row into a top-level before/after.
+   * Every insertion point that has a following block is normalised to that
+   * block's `before`, so the line never jumps between the two halves of a gap.
+   */
+  const topLevelDropFor = (
+    event: Event,
+    tree: HTMLElement,
+  ): { el: HTMLElement; kind: DropKind; groupId: string | null; index: number | null } | null => {
+    const blocks = dropBlocks(tree);
+    const first = blocks[0];
+    const last = blocks[blocks.length - 1];
+    if (!first || !last) return null;
+    const pointer = num((event as MouseEvent).clientY);
+    let cursor = 0;
+    while (cursor < blocks.length) {
+      const block = blocks[cursor];
+      if (block && pointer < block.bottom) break;
+      cursor += 1;
+    }
+    if (cursor === 0) return { el: first.head, kind: "before", groupId: first.groupId, index: first.index };
+    if (cursor >= blocks.length) return { el: last.tail, kind: "after", groupId: last.groupId, index: last.index };
+    const next = blocks[cursor];
+    if (!next) return null;
+    return { el: next.head, kind: "before", groupId: next.groupId, index: next.index };
+  };
+
+  /**
+   * A pointer between two members of an expanded group still belongs to that
+   * group: resolve it to a member-level insertion (normalised to the next
+   * member's `before`) instead of promoting it to a top-level gap.
+   */
+  const memberDropInGap = (
+    event: Event,
+    tree: HTMLElement,
+  ): { el: HTMLElement; kind: DropKind } | null => {
+    const pointer = num((event as MouseEvent).clientY);
+    for (const block of dropBlocks(tree)) {
+      if (block.groupId === null || block.tail === block.head) continue;
+      const headBox = boxOf(block.head);
+      if (!headBox || pointer < headBox.bottom || pointer > block.bottom) continue;
+      const members = visibleMembersOf(block.groupId);
+      if (members.length === 0) continue;
+      for (const member of members) {
+        const box = boxOf(member);
+        if (box && pointer < box.top + box.height / 2) return { el: member, kind: "before" };
+      }
+      const last = members[members.length - 1];
+      if (last) return { el: last, kind: "after" };
     }
     return null;
   };
@@ -2021,6 +2245,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         const anchor = groupAnchor(targetGroupId);
         if (!anchor) return;
         event.preventDefault?.();
+        event.stopPropagation?.();
         const kind = halfOf(header ?? segment?.row ?? anchor.header, event);
         dropGroupId = targetGroupId;
         dropSlot = null;
@@ -2033,6 +2258,7 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
         return;
       }
       event.preventDefault?.();
+      event.stopPropagation?.();
       const kind = halfOf(segment.row, event);
       dropGroupId = null;
       dropSlot = segment.index;
@@ -2044,24 +2270,93 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const header = closestAttr(element, HEADER_ATTR);
     if (header) {
       event.preventDefault?.();
-      setDropMarker(header, "into");
+      event.stopPropagation?.();
+      const groupId = header.getAttribute(HEADER_ATTR) ?? "";
+      const box = boxOf(header);
+      const pointer = num((event as MouseEvent).clientY);
+      const edge =
+        box && box.height > 0
+          ? Math.min(HEADER_EDGE_MAX, Math.max(HEADER_EDGE_MIN, box.height * HEADER_EDGE_RATIO))
+          : 0;
+      if (box && edge > 0 && pointer < box.top + edge) {
+        setWorkspaceDrop(header, "before", { groupId, index: null });
+        return;
+      }
+      if (box && edge > 0 && pointer > box.bottom - edge) {
+        // A folded (or member-less) group ends at its header; its lower band is
+        // the gap after the group, not another chance to join it. Normalise it
+        // to the next block's `before` so the line matches the gap itself.
+        const anchor = groupAnchor(groupId);
+        if (anchor && anchor.last === null) {
+          const tree = treeOf(header);
+          const blocks = tree ? dropBlocks(tree) : [];
+          const at = blocks.findIndex((block) => block.groupId === groupId);
+          const next = at !== -1 && at + 1 < blocks.length ? blocks[at + 1] : null;
+          if (next) setWorkspaceDrop(next.head, "before", { groupId: next.groupId, index: next.index });
+          else setWorkspaceDrop(anchor.last ?? header, "after", { groupId, index: null });
+          return;
+        }
+      }
+      setWorkspaceDrop(header, "into", null);
       return;
     }
     const segment = segmentAt(target);
-    if (!segment) return;
+    if (segment) {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      let el = segment.el;
+      let kind = halfOf(segment.row, event);
+      // Adjacent members share one insertion point: an `after` on member[i]
+      // is rendered as `before` on member[i+1] when one exists.
+      const groupId = el.getAttribute?.(MEMBER_ATTR);
+      if (groupId && kind === "after") {
+        const members = visibleMembersOf(groupId);
+        const index = members.indexOf(el);
+        const next = index === -1 ? null : members[index + 1];
+        if (next) {
+          el = next;
+          kind = "before";
+        }
+      }
+      setWorkspaceDrop(el, kind, null);
+      return;
+    }
+    const tree = treeOf(target);
+    const inside = tree ? memberDropInGap(event, tree) : null;
+    if (inside) {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      setWorkspaceDrop(inside.el, inside.kind, null);
+      return;
+    }
+    const gap = tree ? topLevelDropFor(event, tree) : null;
+    if (!gap) {
+      clearDropMarker();
+      return;
+    }
     event.preventDefault?.();
-    setDropMarker(segment.el, halfOf(segment.row, event));
+    event.stopPropagation?.();
+    setWorkspaceDrop(gap.el, gap.kind, { groupId: gap.groupId, index: gap.index });
+  };
+
+  /** Original tree key of the top-level block at `index`, if one is visible. */
+  const workspaceKeyAt = (index: number): string | null => {
+    for (const segment of segmentByEl.values()) {
+      if (segment.index === index) return segment.key;
+    }
+    return null;
   };
 
   /**
-   * Move a whole group to the target block, persisting the new slot so the
-   * position survives a reload.
+   * Move a whole group to the target block, persisting its slot and (once a
+   * top-level order exists) the matching token position so it survives reload.
    */
   const placeGroup = (
     groupId: string,
     targetGroupId: string | null,
     targetSlot: number | null,
     kind: DropKind,
+    tree: HTMLElement | null,
   ): void => {
     const groups = readGroups(options.getData);
     const from = groups.findIndex((group) => group.id === groupId);
@@ -2087,7 +2382,87 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       (group, index) => group.id === groups[index]?.id && group.slot === groups[index]?.slot,
     );
     if (unchanged) return;
+    if (topOrder.length > 0 && tree) {
+      // Rebuild from the current visual order so a newly created target block
+      // is guaranteed to be an anchor we can insert next to.
+      const tokens = dropBlocks(tree)
+        .map(blockToken)
+        .filter((token): token is string => token !== null);
+      const movedToken = `group:${groupId}`;
+      const nextOrder = tokens.filter((token) => token !== movedToken);
+      const at =
+        targetGroupId !== null
+          ? nextOrder.indexOf(`group:${targetGroupId}`)
+          : targetSlot !== null
+            ? nextOrder.indexOf(`ws:${workspaceKeyAt(targetSlot)}`)
+            : -1;
+      const insertAt = at === -1 ? nextOrder.length : kind === "before" ? at : at + 1;
+      nextOrder.splice(insertAt, 0, movedToken);
+      topOrder = nextOrder;
+      writeTopOrder(topOrder);
+    }
     commitGroups(next);
+  };
+
+  /**
+   * Land a workspace between top-level blocks without joining either group.
+   * The desired visual order is recorded in `topOrder`; group `slot`s and the
+   * workspace's original tree index are left untouched, so an array order that
+   * differs from the visual order can never reshuffle unrelated groups.
+   */
+  const placeWorkspaceTopLevel = (
+    workspaceKey: string,
+    targetGroupId: string | null,
+    targetSlot: number | null,
+    kind: DropKind,
+    tree: HTMLElement | null,
+    targetWorkspaceKey: string | null = null,
+  ): void => {
+    if (tree === null) {
+      if (readGroups(options.getData).some((group) => group.workspaces.includes(workspaceKey))) {
+        ungroupKeys([workspaceKey]);
+      }
+      return;
+    }
+    const groups = readGroups(options.getData);
+    const oldGroupId = groups.find((group) => group.workspaces.includes(workspaceKey))?.id ?? null;
+    const blocks = dropBlocks(tree);
+    const tokens = blocks.map(blockToken);
+    const movedToken = `ws:${workspaceKey}`;
+    const at = blocks.findIndex((block) => {
+      if (targetGroupId !== null) return block.groupId === targetGroupId;
+      if (targetWorkspaceKey !== null) return blockToken(block) === `ws:${targetWorkspaceKey}`;
+      return block.index === targetSlot;
+    });
+    const targetToken = at !== -1 ? tokens[at] ?? null : null;
+    // Dropping a row into the gap it already occupies changes nothing.
+    if (targetToken === movedToken && oldGroupId === null) return;
+
+    // Resolve the anchor on the unfiltered sequence: it may be the dragged row
+    // itself or a group that dissolves when its last member leaves.
+    const anchorIdx = targetToken !== null ? tokens.indexOf(targetToken) : -1;
+    if (oldGroupId !== null) ungroupKeys([workspaceKey]);
+    const deadToken =
+      oldGroupId !== null && !readGroups(options.getData).some((group) => group.id === oldGroupId)
+        ? `group:${oldGroupId}`
+        : null;
+    const removed = new Set<string>([movedToken]);
+    if (deadToken !== null) removed.add(deadToken);
+    const nextOrder = tokens.filter((token): token is string => token !== null && !removed.has(token));
+    let insertAt = nextOrder.length;
+    if (anchorIdx !== -1) {
+      const rawInsertAt = kind === "before" ? anchorIdx : anchorIdx + 1;
+      let removedBefore = 0;
+      for (let index = 0; index < rawInsertAt; index += 1) {
+        const token = tokens[index];
+        if (typeof token === "string" && removed.has(token)) removedBefore += 1;
+      }
+      insertAt = Math.max(0, rawInsertAt - removedBefore);
+    }
+    nextOrder.splice(insertAt, 0, movedToken);
+    topOrder = nextOrder;
+    writeTopOrder(topOrder);
+    syncAll();
   };
 
   const onDrop = (event: Event): void => {
@@ -2097,10 +2472,11 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       const targetGroupId = dropGroupId;
       const targetSlot = dropSlot;
       const kind = dropKind;
+      const tree = dropEl ? treeOf(dropEl) : null;
       event.preventDefault?.();
       event.stopPropagation?.();
       resetDrag();
-      if (kind === "before" || kind === "after") placeGroup(groupId, targetGroupId, targetSlot, kind);
+      if (kind === "before" || kind === "after") placeGroup(groupId, targetGroupId, targetSlot, kind, tree);
       return;
     }
     if (dragKey === null || dropEl === null || dropKind === null) {
@@ -2112,6 +2488,10 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
     const workspaceKey = dragKey;
     const target = dropEl;
     const kind = dropKind;
+    const topLevel = dropTopLevel;
+    const topGroupId = dropTopGroupId;
+    const topSlot = dropTopSlot;
+    const tree = treeOf(target);
     resetDrag();
 
     if (kind === "into") {
@@ -2119,11 +2499,15 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       if (groupId) moveWorkspace(workspaceKey, groupId);
       return;
     }
+    if (topLevel) {
+      placeWorkspaceTopLevel(workspaceKey, topGroupId, topSlot, kind, tree);
+      return;
+    }
     const segment = segmentByEl.get(target) ?? segmentAt(target);
     if (!segment) return;
     const groupId = target.getAttribute(MEMBER_ATTR);
     if (!groupId) {
-      moveWorkspace(workspaceKey, null);
+      placeWorkspaceTopLevel(workspaceKey, null, segment.index, kind, tree, segment.key);
       return;
     }
     const group = readGroups(options.getData).find((item) => item.id === groupId);
@@ -2236,6 +2620,39 @@ export function installWorkspaceGroups(options: WorkspaceGroupsOptions): Workspa
       blocks.push({ slot: segment.index, rank: 1, tie: segment.index, entry: null, segment });
     }
     blocks.sort((a, b) => a.slot - b.slot || a.rank - b.rank || a.tie - b.tie);
+
+    // Reorder only the blocks the user has actually placed: tokens absent from
+    // `topOrder` (new groups, newly ungrouped rows) keep their baseline slot.
+    if (topOrder.length > 0) {
+      const positions = new Map<string, number>();
+      for (let index = 0; index < topOrder.length; index += 1) {
+        const token = topOrder[index];
+        if (token !== undefined && !positions.has(token)) positions.set(token, index);
+      }
+      const tokenOf = (block: Block): string | null => {
+        if (block.entry) return `group:${block.entry.group.id}`;
+        if (block.segment) return `ws:${block.segment.key}`;
+        return null;
+      };
+      const indices: number[] = [];
+      const known: Block[] = [];
+      for (let index = 0; index < blocks.length; index += 1) {
+        const block = blocks[index];
+        const token = block ? tokenOf(block) : null;
+        if (block && token !== null && positions.has(token)) {
+          indices.push(index);
+          known.push(block);
+        }
+      }
+      if (known.length > 1) {
+        known.sort((a, b) => (positions.get(tokenOf(a) ?? "") ?? 0) - (positions.get(tokenOf(b) ?? "") ?? 0));
+        for (let index = 0; index < indices.length; index += 1) {
+          const at = indices[index];
+          const block = known[index];
+          if (at !== undefined && block !== undefined) blocks[at] = block;
+        }
+      }
+    }
 
     const liveGroupIds = new Set<string>();
     /** Rows that should carry a native overlay after this pass. */

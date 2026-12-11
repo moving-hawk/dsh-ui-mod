@@ -257,6 +257,23 @@ test("workspace group rails reuse the six accents and no longer inject a row but
   assert.ok(!css.includes("ui-mod-workspace-group-popover"), "the old popover stylesheet is gone");
 });
 
+test("group headers inherit the top-level before/after insertion line styles", () => {
+  const css = boot().styles[0].textContent;
+  // The rule targets any direct tree child, so a header carrying
+  // data-ui-mod-workspace-group-drop="before" | "after" gets the same 2px line
+  // as a section (headers are direct children of the tree).
+  assert.match(css, /\[data-ui-mod-workspace-group-drop\] \{\s*position: relative;/);
+  assert.match(css, /> \[data-ui-mod-workspace-group-drop="before"\]::after/);
+  assert.match(css, /> \[data-ui-mod-workspace-group-drop="after"\]::after/);
+  assert.match(css, /\[data-ui-mod-workspace-group-drop="before"\]::after \{\s*top: -3px;/);
+  assert.match(css, /\[data-ui-mod-workspace-group-drop="after"\]::after \{\s*bottom: -3px;/);
+  // A top-level insertion overrides the group rail colour with the default accent.
+  assert.match(
+    css,
+    /\[data-ui-mod-workspace-group-drop\]\[data-ui-mod-workspace-group-drop-top="true"\]::after \{\s*background: var\(--dsw-alias-state-business-primary\);\s*\}/,
+  );
+});
+
 test("input surfaces sit one step above the page base", () => {
   for (const light of LIGHT_IDS.filter((id) => id !== "stock")) {
     const tokens = lastTokens(boot({ light }));
@@ -2474,6 +2491,7 @@ test("MainModelProviderLabel: renders single-line trigger, two-line menu, and co
 
 // ── Left-sidebar workspace groups ────────────────────────────────────────────
 const GROUP_STORAGE_KEY = "dsh-ui-mod:workspace-groups-collapsed:v1";
+const TOP_ORDER_STORAGE_KEY = "dsh-ui-mod:workspace-groups-top-order:v1";
 
 function groupsJson(groups) {
   return groups.length === 0 ? "" : JSON.stringify(groups);
@@ -2570,6 +2588,82 @@ function layoutGroup(dom, groupId, { top = 0, headerHeight = 28, memberHeight = 
     cursor += memberHeight;
   }
   return { headerHeight, cursor };
+}
+
+/** Give an element an explicit viewport box for drag hit-testing. */
+function setBox(el, top, height = 28) {
+  el.getBoundingClientRect = () => ({
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 100,
+    width: 100,
+    height,
+  });
+}
+
+/** Four groups anchored at ws-1..ws-4 with a clear gap before the last group. */
+function mountFourGroups() {
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "g1", name: "一", slot: 0, workspaces: ["ws-1"] },
+      { id: "g2", name: "二", slot: 1, workspaces: ["ws-2"] },
+      { id: "g3", name: "三", slot: 2, workspaces: ["ws-3"] },
+      { id: "g4", name: "四", slot: 3, workspaces: ["ws-4"] },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }, { key: "ws-4" }] },
+  );
+  const { dom } = mount;
+  for (const [groupId, top] of [["g1", 0], ["g2", 100], ["g3", 200], ["g4", 400]]) {
+    setBox(headerOf(dom, groupId), top);
+  }
+  for (const [index, top] of [[0, 28], [1, 128], [2, 228], [3, 428]]) {
+    setBox(dom.sections[index], top, 56);
+  }
+  return mount;
+}
+
+/** The same four rows, but ws-2 stays ungrouped between g1 and g3. */
+function mountFourGroupsWithUngrouped() {
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "g1", name: "一", slot: 0, workspaces: ["ws-1"] },
+      { id: "g3", name: "三", slot: 2, workspaces: ["ws-3"] },
+      { id: "g4", name: "四", slot: 3, workspaces: ["ws-4"] },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }, { key: "ws-4" }] },
+  );
+  const { dom } = mount;
+  for (const [groupId, top] of [["g1", 0], ["g3", 200], ["g4", 400]]) {
+    setBox(headerOf(dom, groupId), top);
+  }
+  for (const [index, top, height] of [[0, 28, 56], [1, 100, 40], [2, 228, 56], [3, 428, 56]]) {
+    setBox(dom.sections[index], top, height);
+  }
+  return mount;
+}
+
+/** An expanded two-member group, a 2px member gap, and a real top-level gap after it. */
+function mountExpandedGroupWithGap() {
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "g1", name: "研究", workspaces: ["ws-1", "ws-2"], slot: 0 },
+      { id: "g2", name: "另一组", workspaces: ["ws-4"], slot: 3 },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }, { key: "ws-4" }] },
+  );
+  const { dom } = mount;
+  setBox(headerOf(dom, "g1"), 0);
+  setBox(dom.sections[0], 28, 56);
+  setBox(dom.rows[0], 28, 56);
+  setBox(dom.sections[1], 86, 56);
+  setBox(dom.rows[1], 86, 56);
+  setBox(dom.sections[2], 200, 40);
+  setBox(dom.rows[2], 200, 40);
+  setBox(headerOf(dom, "g2"), 300);
+  setBox(dom.sections[3], 328, 56);
+  setBox(dom.rows[3], 328, 56);
+  return mount;
 }
 
 const rightClick = (el, x = 40, y = 60) =>
@@ -3021,11 +3115,13 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   assert.equal(ws2.style.order, "2");
   assert.equal(headerOf(dom, "g1").hasAttribute("data-ui-mod-workspace-group-drop"), false, "marker clears on drop");
 
-  // Drop on the lower half of a member inserts after it.
+  // The lower half of a member now renders as the next member's `before`.
   ws3Row.dispatchEvent({ type: "dragstart" });
   ws1.dispatchEvent({ type: "dragover", clientY: 18 });
-  assert.equal(ws1.getAttribute("data-ui-mod-workspace-group-drop"), "after");
-  ws1.dispatchEvent({ type: "drop" });
+  assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-drop"), false);
+  assert.equal(ws2.getAttribute("data-ui-mod-workspace-group-drop"), "before", "after ws-1 is before ws-2");
+  assert.equal(ws2.hasAttribute("data-ui-mod-workspace-group-drop-top"), false, "member reorder keeps the group colour");
+  ws2.dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-3", "ws-2"]);
   assert.equal(ws3.style.order, "2");
@@ -3039,7 +3135,8 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-2", "ws-3"]);
 
-  // Dropping a grouped workspace on an ungrouped row takes it out again.
+  // Dropping a grouped workspace on an ungrouped row takes it out and lands it
+  // exactly before that row by recording a top-level order.
   ws1.dispatchEvent({ type: "dragstart" });
   ws4Row.dispatchEvent({ type: "dragover", clientY: 2 });
   assert.equal(ws4.getAttribute("data-ui-mod-workspace-group-drop"), "before");
@@ -3047,10 +3144,12 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   await tick();
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
   assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-member"), false);
-  assert.equal(ws1.style.order, "0", "the freed workspace returns to its tree slot");
-  assert.equal(ws4.style.order, "4000", "the remaining ungrouped row keeps its tree slot");
-  assert.equal(ws2.style.order, "1001");
-  assert.equal(ws3.style.order, "1002");
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), ["group:g1", "ws:ws-1", "ws:ws-4"]);
+  assert.equal(ws1.style.order, "3000", "the freed workspace sits immediately before ws-4");
+  assert.equal(ws4.style.order, "4000", "the target row keeps its own tree slot");
+  assert.equal(headerOf(dom, "g1").style.order, "0");
+  assert.equal(ws2.style.order, "1");
+  assert.equal(ws3.style.order, "2");
 
   // `dragend` clears a pending marker without touching the data.
   ws3Row.dispatchEvent({ type: "dragstart" });
@@ -3060,6 +3159,549 @@ test("dragging a workspace onto a header, a member or an ungrouped row moves it"
   assert.equal(ws1.hasAttribute("data-ui-mod-workspace-group-drop"), false);
   assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-2", "ws-3"]);
   mount.handle();
+});
+
+test("workspace drag over a header splits upper/middle/lower bands and owns the dragover", async () => {
+  // Upper edge = top-level `before`, never `into`; the plugin owns the event.
+  {
+    const mount = mountFourGroups();
+    const { dom } = mount;
+    const g2 = headerOf(dom, "g2");
+    dom.rows[3].dispatchEvent({ type: "dragstart" });
+    const over = g2.dispatchEvent({ type: "dragover", clientY: 102 });
+    assert.equal(g2.getAttribute("data-ui-mod-workspace-group-drop"), "before", "100 + 7px edge band");
+    assert.equal(g2.getAttribute("data-ui-mod-workspace-group-drop-top"), "true", "top-level line, not group colour");
+    assert.equal(over.defaultPrevented, true, "the host must not draw its own insertion line");
+    assert.equal(over.propagationStopped, true, "the dragover must not bubble to the host");
+    g2.dispatchEvent({ type: "drop" });
+    await tick();
+    const groups = JSON.parse(mount.getData());
+    assert.deepEqual(groups.map((group) => [group.id, group.slot]), [["g1", 0], ["g2", 1], ["g3", 2]], "unrelated group slots are never rewritten");
+    assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+      "group:g1",
+      "ws:ws-4",
+      "group:g2",
+      "group:g3",
+    ]);
+    assert.equal(dom.sections[3].hasAttribute("data-ui-mod-workspace-group-member"), false);
+    assert.equal(dom.sections[3].style.order, "2000", "ws-4 sits between g1 and g2 with every slot intact");
+    mount.handle();
+  }
+
+  // Middle band joins the group as before.
+  {
+    const mount = mountFourGroups();
+    const { dom } = mount;
+    const g1 = headerOf(dom, "g1");
+    dom.rows[3].dispatchEvent({ type: "dragstart" });
+    const over = g1.dispatchEvent({ type: "dragover", clientY: 14 });
+    assert.equal(g1.getAttribute("data-ui-mod-workspace-group-drop"), "into");
+    assert.equal(g1.hasAttribute("data-ui-mod-workspace-group-drop-top"), false);
+    assert.equal(over.defaultPrevented, true);
+    assert.equal(over.propagationStopped, true);
+    g1.dispatchEvent({ type: "drop" });
+    await tick();
+    assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-4"]);
+    mount.handle();
+  }
+
+  // Lower band of an expanded group still means `into`.
+  {
+    const mount = mountFourGroups();
+    const { dom } = mount;
+    const g2 = headerOf(dom, "g2");
+    dom.rows[0].dispatchEvent({ type: "dragstart" });
+    g2.dispatchEvent({ type: "dragover", clientY: 126 });
+    assert.equal(g2.getAttribute("data-ui-mod-workspace-group-drop"), "into", "128 - 7px edge band, still expanded");
+    assert.equal(g2.hasAttribute("data-ui-mod-workspace-group-drop-top"), false);
+    mount.handle();
+  }
+});
+
+test("a collapsed group's lower band normalises to the next block's before", async () => {
+  const mount = mountFourGroups();
+  const { dom } = mount;
+  const g2 = headerOf(dom, "g2");
+  g2.dispatchEvent({ type: "click" });
+  await tick();
+  assert.equal(g2.getAttribute("aria-expanded"), "false");
+
+  dom.rows[3].dispatchEvent({ type: "dragstart" });
+  const over = g2.dispatchEvent({ type: "dragover", clientY: 125 });
+  assert.equal(g2.hasAttribute("data-ui-mod-workspace-group-drop"), false, "the marker moves off the folded group");
+  assert.equal(
+    headerOf(dom, "g3").getAttribute("data-ui-mod-workspace-group-drop"),
+    "before",
+    "the gap after g2 and g3's upper edge share one line",
+  );
+  assert.equal(headerOf(dom, "g3").getAttribute("data-ui-mod-workspace-group-drop-top"), "true");
+  assert.equal(over.defaultPrevented, true);
+  assert.equal(over.propagationStopped, true);
+  headerOf(dom, "g3").dispatchEvent({ type: "drop" });
+  await tick();
+
+  const groups = JSON.parse(mount.getData());
+  assert.deepEqual(groups.map((group) => [group.id, group.slot]), [["g1", 0], ["g2", 1], ["g3", 2]]);
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+    "group:g1",
+    "group:g2",
+    "ws:ws-4",
+    "group:g3",
+  ]);
+  assert.equal(dom.sections[3].hasAttribute("data-ui-mod-workspace-group-member"), false);
+  assert.equal(headerOf(dom, "g2").style.order, "2000");
+  assert.equal(dom.sections[3].style.order, "4000", "ws-4 stays after g2 and before g3");
+  assert.equal(headerOf(dom, "g3").style.order, "5000");
+  mount.handle();
+});
+
+test("the last top-level block still uses an after line when nothing follows it", async () => {
+  const mount = mountFourGroups();
+  const { dom } = mount;
+  const g4 = headerOf(dom, "g4");
+  g4.dispatchEvent({ type: "click" });
+  await tick();
+  dom.rows[0].dispatchEvent({ type: "dragstart" });
+  g4.dispatchEvent({ type: "dragover", clientY: 425 });
+  assert.equal(g4.getAttribute("data-ui-mod-workspace-group-drop"), "after", "no next block to anchor before");
+  assert.equal(g4.getAttribute("data-ui-mod-workspace-group-drop-top"), "true");
+  mount.handle();
+});
+
+test("dragging into the gap between two groups lands between them instead of joining one", async () => {
+  // Grouped workspace dragged out into the gap: marker is before the next group.
+  {
+    const mount = mountFourGroups();
+    const { dom } = mount;
+    dom.rows[1].dispatchEvent({ type: "dragstart" });
+    const over = dom.tree.dispatchEvent({ type: "dragover", clientY: 350 });
+    assert.equal(
+      headerOf(dom, "g4").getAttribute("data-ui-mod-workspace-group-drop"),
+      "before",
+      "gap between g3 (ends 284) and g4 (starts 400)",
+    );
+    assert.equal(headerOf(dom, "g4").getAttribute("data-ui-mod-workspace-group-drop-top"), "true");
+    assert.equal(over.defaultPrevented, true);
+    assert.equal(over.propagationStopped, true);
+    dom.tree.dispatchEvent({ type: "drop" });
+    await tick();
+
+    const groups = JSON.parse(mount.getData());
+    assert.deepEqual(groups.map((group) => [group.id, group.slot]), [["g1", 0], ["g3", 2], ["g4", 3]]);
+    assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+      "group:g1",
+      "group:g3",
+      "ws:ws-2",
+      "group:g4",
+    ]);
+    assert.equal(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-member"), false);
+    assert.equal(dom.sections[1].style.order, "4000", "ws-2 ends between g3 and g4");
+    assert.equal(headerOf(dom, "g3").style.order, "2000");
+    assert.equal(headerOf(dom, "g4").style.order, "5000");
+    mount.handle();
+  }
+
+  // Both halves of the gap resolve to the same line on the following block.
+  {
+    const mount = mountFourGroups();
+    const { dom } = mount;
+    dom.rows[1].dispatchEvent({ type: "dragstart" });
+    for (const clientY of [285, 330, 350, 399]) {
+      dom.tree.dispatchEvent({ type: "dragover", clientY });
+      assert.equal(
+        headerOf(dom, "g4").getAttribute("data-ui-mod-workspace-group-drop"),
+        "before",
+        `gap pointer ${clientY} must not jump between anchors`,
+      );
+      assert.equal(dom.sections[2].hasAttribute("data-ui-mod-workspace-group-drop"), false);
+    }
+    mount.handle();
+  }
+
+  // An already ungrouped workspace keeps its membership and lands between groups.
+  {
+    const mount = mountFourGroupsWithUngrouped();
+    const { dom } = mount;
+    dom.rows[1].dispatchEvent({ type: "dragstart" });
+    dom.tree.dispatchEvent({ type: "dragover", clientY: 350 });
+    assert.equal(headerOf(dom, "g4").getAttribute("data-ui-mod-workspace-group-drop"), "before");
+    assert.equal(headerOf(dom, "g4").getAttribute("data-ui-mod-workspace-group-drop-top"), "true");
+    dom.tree.dispatchEvent({ type: "drop" });
+    await tick();
+    assert.deepEqual(JSON.parse(mount.getData()), [
+      { id: "g1", name: "一", workspaces: ["ws-1"], slot: 0 },
+      { id: "g3", name: "三", workspaces: ["ws-3"], slot: 2 },
+      { id: "g4", name: "四", workspaces: ["ws-4"], slot: 3 },
+    ]);
+    assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+      "group:g1",
+      "group:g3",
+      "ws:ws-2",
+      "group:g4",
+    ]);
+    assert.equal(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-member"), false);
+    assert.equal(dom.sections[1].style.order, "4000");
+    mount.handle();
+  }
+});
+
+test("top-level placement never rewrites unrelated slots when array order differs from visual order", async () => {
+  // Definition order lists gB first, but slot 2 renders gA first.
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "gB", name: "B", slot: 3, workspaces: ["ws-1"] },
+      { id: "gA", name: "A", slot: 2, workspaces: ["ws-2"] },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }] },
+  );
+  const { dom } = mount;
+  setBox(headerOf(dom, "gA"), 0);
+  setBox(dom.sections[1], 28, 56);
+  setBox(dom.sections[2], 100, 40);
+  setBox(headerOf(dom, "gB"), 200);
+  setBox(dom.sections[0], 228, 56);
+
+  assert.ok(
+    Number(headerOf(dom, "gA").style.order) < Number(headerOf(dom, "gB").style.order),
+    "gA is visually first even though gB is first in the data array",
+  );
+
+  dom.rows[2].dispatchEvent({ type: "dragstart" });
+  const over = dom.tree.dispatchEvent({ type: "dragover", clientY: 350 });
+  assert.equal(dom.sections[0].getAttribute("data-ui-mod-workspace-group-drop"), "after", "the line sits under gB's last member");
+  assert.equal(over.propagationStopped, true);
+  dom.tree.dispatchEvent({ type: "drop" });
+  await tick();
+
+  assert.deepEqual(
+    JSON.parse(mount.getData()).map((group) => [group.id, group.slot]),
+    [["gB", 3], ["gA", 2]],
+    "neither group's slot is rewritten by the drop",
+  );
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), ["group:gA", "group:gB", "ws:ws-3"]);
+  assert.ok(Number(headerOf(dom, "gA").style.order) < Number(headerOf(dom, "gB").style.order), "gA stays before gB");
+  assert.equal(dom.sections[2].style.order, "4000", "the dragged ungrouped row lands last");
+  mount.handle();
+});
+
+test("top-level insertion between two groups keeps every slot and survives a controller remount", async () => {
+  const data = groupsJson([
+    { id: "gA", name: "A", slot: 0, workspaces: ["ws-1"] },
+    { id: "gB", name: "B", slot: 1, workspaces: ["ws-2"] },
+    { id: "gC", name: "C", slot: 6, workspaces: ["ws-7"] },
+  ]);
+  const mount = mountWorkspaceGroups(data, {
+    workspaces: [
+      { key: "ws-1" },
+      { key: "ws-2" },
+      { key: "ws-3" },
+      { key: "ws-4" },
+      { key: "ws-5" },
+      { key: "ws-6" },
+      { key: "ws-7" },
+    ],
+  });
+  const { dom } = mount;
+  setBox(headerOf(dom, "gA"), 0);
+  setBox(dom.sections[0], 28, 56);
+  setBox(headerOf(dom, "gB"), 100);
+  setBox(dom.sections[1], 128, 56);
+  for (const [index, top] of [[2, 200], [3, 260], [4, 320], [5, 380]]) setBox(dom.sections[index], top, 40);
+  setBox(headerOf(dom, "gC"), 500);
+  setBox(dom.sections[6], 528, 56);
+
+  // ws-6 starts after gB; dropping it on gB's upper edge must not move gB away.
+  dom.rows[5].dispatchEvent({ type: "dragstart" });
+  const over = headerOf(dom, "gB").dispatchEvent({ type: "dragover", clientY: 102 });
+  assert.equal(headerOf(dom, "gB").getAttribute("data-ui-mod-workspace-group-drop"), "before");
+  assert.equal(headerOf(dom, "gB").getAttribute("data-ui-mod-workspace-group-drop-top"), "true");
+  assert.equal(over.propagationStopped, true);
+  headerOf(dom, "gB").dispatchEvent({ type: "drop" });
+  await tick();
+
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+    "group:gA",
+    "ws:ws-6",
+    "group:gB",
+    "ws:ws-3",
+    "ws:ws-4",
+    "ws:ws-5",
+    "group:gC",
+  ]);
+  assert.deepEqual(
+    JSON.parse(mount.getData()).map((group) => [group.id, group.slot]),
+    [["gA", 0], ["gB", 1], ["gC", 6]],
+  );
+
+  const visualOrder = () =>
+    [
+      headerOf(dom, "gA"),
+      dom.sections[5],
+      headerOf(dom, "gB"),
+      dom.sections[2],
+      dom.sections[3],
+      dom.sections[4],
+      headerOf(dom, "gC"),
+    ].map((el) => Number(el.style.order));
+  assert.deepEqual(visualOrder(), [0, 2000, 3000, 5000, 6000, 7000, 8000]);
+
+  // A fresh controller reads the persisted top order on its first sync.
+  const finalData = mount.getData();
+  mount.handle();
+  const reloaded = installWorkspaceGroups({ getData: () => finalData, setData: () => {}, t: translate });
+  assert.deepEqual(visualOrder(), [0, 2000, 3000, 5000, 6000, 7000, 8000]);
+  reloaded();
+});
+
+test("dropping an ungrouped row into its own gap is a no-op", async () => {
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "gA", name: "A", slot: 0, workspaces: ["ws-1"] },
+      { id: "gB", name: "B", slot: 2, workspaces: ["ws-3"] },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }] },
+  );
+  const { dom } = mount;
+  setBox(headerOf(dom, "gA"), 0);
+  setBox(dom.sections[0], 28, 56);
+  setBox(dom.sections[1], 100, 40);
+  setBox(headerOf(dom, "gB"), 200);
+  setBox(dom.sections[2], 228, 56);
+  const before = mount.getData();
+
+  dom.rows[1].dispatchEvent({ type: "dragstart" });
+  dom.tree.dispatchEvent({ type: "dragover", clientY: 90 });
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-drop"), "before", "the gap above ws-2");
+  dom.tree.dispatchEvent({ type: "drop" });
+  await tick();
+
+  assert.equal(mount.getData(), before, "a self-drop writes no data");
+  assert.equal(dom.storage.get(TOP_ORDER_STORAGE_KEY), undefined, "and writes no top-level order");
+  assert.equal(headerOf(dom, "gA").style.order, "0");
+  assert.equal(dom.sections[1].style.order, "2000", "ws-2 stays put instead of jumping to the end");
+  assert.equal(headerOf(dom, "gB").style.order, "3000");
+  mount.handle();
+});
+
+test("a dissolving single-member group leaves its member at the group's old position", async () => {
+  const mount = mountWorkspaceGroups(
+    groupsJson([
+      { id: "g1", name: "one", slot: 0, workspaces: ["ws-1"] },
+      { id: "g2", name: "two", slot: 2, workspaces: ["ws-3"] },
+    ]),
+    { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }] },
+  );
+  const { dom } = mount;
+  setBox(headerOf(dom, "g1"), 0);
+  setBox(dom.sections[0], 28, 56);
+  setBox(dom.sections[1], 100, 40);
+  setBox(headerOf(dom, "g2"), 200);
+  setBox(dom.sections[2], 228, 56);
+
+  dom.rows[0].dispatchEvent({ type: "dragstart" });
+  const over = headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 2 });
+  assert.equal(headerOf(dom, "g1").getAttribute("data-ui-mod-workspace-group-drop"), "before");
+  assert.equal(over.defaultPrevented, true);
+  headerOf(dom, "g1").dispatchEvent({ type: "drop" });
+  await tick();
+
+  assert.equal(headerOf(dom, "g1"), null, "the emptied group dissolves");
+  assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-member"), false);
+  assert.deepEqual(JSON.parse(mount.getData()).map((group) => group.id), ["g2"]);
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), ["ws:ws-1", "ws:ws-2", "group:g2"]);
+  assert.equal(dom.sections[0].style.order, "0", "ws-1 stays exactly where g1 was");
+  assert.equal(dom.sections[1].style.order, "1000");
+  assert.equal(headerOf(dom, "g2").style.order, "2000");
+  mount.handle();
+});
+
+test("dropping on an ungrouped row's lower half lands right after that row", async () => {
+  for (const dragIndex of [1, 0]) {
+    const mount = mountWorkspaceGroups(
+      groupsJson([
+        { id: "gA", name: "A", slot: 0, workspaces: ["ws-1"] },
+        { id: "gB", name: "B", slot: 3, workspaces: ["ws-4"] },
+      ]),
+      { workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }, { key: "ws-4" }] },
+    );
+    const { dom } = mount;
+    setBox(headerOf(dom, "gA"), 0);
+    setBox(dom.sections[0], 28, 56);
+    setBox(dom.sections[1], 100, 40);
+    setBox(dom.sections[2], 200, 40);
+    setBox(headerOf(dom, "gB"), 300);
+    setBox(dom.sections[3], 328, 56);
+
+    dom.rows[dragIndex].dispatchEvent({ type: "dragstart" });
+    dom.rows[2].dispatchEvent({ type: "dragover", clientY: 225 });
+    assert.equal(dom.sections[2].getAttribute("data-ui-mod-workspace-group-drop"), "after");
+    assert.equal(dom.sections[2].hasAttribute("data-ui-mod-workspace-group-drop-top"), false);
+    dom.rows[2].dispatchEvent({ type: "drop" });
+    await tick();
+
+    if (dragIndex === 0) {
+      assert.equal(headerOf(dom, "gA"), null, "a grouped member leaving a lone group dissolves it");
+      assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+        "ws:ws-2",
+        "ws:ws-3",
+        "ws:ws-1",
+        "group:gB",
+      ]);
+      assert.equal(dom.sections[1].style.order, "0");
+      assert.equal(dom.sections[2].style.order, "1000");
+      assert.equal(dom.sections[0].style.order, "2000", "ws-1 sits right after ws-3");
+      assert.equal(headerOf(dom, "gB").style.order, "3000");
+    } else {
+      assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+        "group:gA",
+        "ws:ws-3",
+        "ws:ws-2",
+        "group:gB",
+      ]);
+      assert.equal(dom.sections[2].style.order, "2000");
+      assert.equal(dom.sections[1].style.order, "3000", "ws-2 sits right after ws-3");
+      assert.equal(headerOf(dom, "gB").style.order, "4000");
+    }
+    mount.handle();
+  }
+});
+
+test("a whole-group drop keeps the persisted top-level token order in sync", async () => {
+  const mount = mountFourGroups();
+  const { dom } = mount;
+  dom.rows[3].dispatchEvent({ type: "dragstart" });
+  headerOf(dom, "g2").dispatchEvent({ type: "dragover", clientY: 102 });
+  headerOf(dom, "g2").dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+    "group:g1",
+    "ws:ws-4",
+    "group:g2",
+    "group:g3",
+  ]);
+
+  headerOf(dom, "g3").dispatchEvent({ type: "dragstart" });
+  headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 2 });
+  headerOf(dom, "g1").dispatchEvent({ type: "drop" });
+  await tick();
+
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), [
+    "group:g3",
+    "group:g1",
+    "ws:ws-4",
+    "group:g2",
+  ]);
+  assert.deepEqual(JSON.parse(mount.getData()).map((group) => [group.id, group.slot]), [
+    ["g3", 0],
+    ["g1", 0],
+    ["g2", 1],
+  ]);
+  assert.equal(headerOf(dom, "g3").style.order, "0");
+  assert.equal(headerOf(dom, "g1").style.order, "2000");
+  assert.equal(dom.sections[3].style.order, "4000");
+  assert.equal(headerOf(dom, "g2").style.order, "5000");
+  mount.handle();
+});
+
+test("adding a workspace to a group forgets its persisted top-level token", async () => {
+  const dom = installWorkspaceGroupsDom({
+    workspaces: [{ key: "ws-1" }, { key: "ws-2" }, { key: "ws-3" }],
+  });
+  dom.storage.set(TOP_ORDER_STORAGE_KEY, JSON.stringify(["ws:ws-2", "ws:ws-3", "group:g1"]));
+  let current = groupsJson([{ id: "g1", name: "G", workspaces: ["ws-1"] }]);
+  const handle = installWorkspaceGroups({
+    getData: () => current,
+    setData: (next) => {
+      current = next;
+      handle.refresh();
+    },
+    t: translate,
+  });
+  handle.addWorkspaceToGroup("g1", "ws-2");
+  assert.deepEqual(JSON.parse(dom.storage.get(TOP_ORDER_STORAGE_KEY)), ["ws:ws-3", "group:g1"]);
+  handle();
+});
+
+test("a dragover outside the list clears a stale marker without taking over the event", () => {
+  const mount = mountFourGroups();
+  const { dom } = mount;
+  const g2 = headerOf(dom, "g2");
+  dom.rows[3].dispatchEvent({ type: "dragstart" });
+  g2.dispatchEvent({ type: "dragover", clientY: 102 });
+  assert.equal(g2.getAttribute("data-ui-mod-workspace-group-drop"), "before");
+
+  const outside = dom.body.dispatchEvent({ type: "dragover", clientY: 102 });
+  assert.equal(g2.hasAttribute("data-ui-mod-workspace-group-drop"), false, "no stale into/before marker");
+  assert.equal(g2.hasAttribute("data-ui-mod-workspace-group-drop-top"), false, "the default-colour flag is cleared too");
+  assert.equal(outside.defaultPrevented, false, "the host keeps an unrelated dragover");
+  assert.equal(outside.propagationStopped, false);
+  mount.handle();
+});
+
+test("a 2px gap inside an expanded group stays a member drop, never a top-level jump", async () => {
+  const mount = mountExpandedGroupWithGap();
+  const { dom } = mount;
+  dom.rows[3].dispatchEvent({ type: "dragstart" });
+
+  // The real browser reports the tree as the target for the gap between the
+  // two members (ws-1 ends at 84, ws-2 starts at 86).
+  const over = dom.tree.dispatchEvent({ type: "dragover", clientY: 85 });
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-drop"), "before");
+  assert.equal(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-drop-top"), false, "member colour kept");
+  assert.equal(headerOf(dom, "g1").hasAttribute("data-ui-mod-workspace-group-drop"), false, "no group-wide jump");
+  assert.equal(headerOf(dom, "g2").hasAttribute("data-ui-mod-workspace-group-drop"), false);
+  assert.equal(over.defaultPrevented, true);
+
+  // Still inside the last member's box: an `after` on that member, not top-level.
+  dom.tree.dispatchEvent({ type: "dragover", clientY: 141 });
+  assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-drop"), "after");
+  assert.equal(headerOf(dom, "g2").hasAttribute("data-ui-mod-workspace-group-drop"), false);
+
+  // Past the group's last member, the real gap becomes a top-level insertion.
+  dom.tree.dispatchEvent({ type: "dragover", clientY: 160 });
+  assert.equal(dom.sections[2].getAttribute("data-ui-mod-workspace-group-drop"), "before");
+  assert.equal(dom.sections[2].getAttribute("data-ui-mod-workspace-group-drop-top"), "true");
+  assert.equal(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-drop"), false);
+
+  // Drop from the inner gap inserts into g1, not out of it.
+  dom.tree.dispatchEvent({ type: "dragover", clientY: 85 });
+  dom.tree.dispatchEvent({ type: "drop" });
+  await tick();
+  assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-4", "ws-2"]);
+  assert.equal(dom.sections[3].getAttribute("data-ui-mod-workspace-group-member"), "g1", "ws-4 migrated into g1");
+  assert.equal(headerOf(dom, "g2"), null, "the emptied group dissolves");
+  mount.handle();
+});
+
+test("adjacent group members share one insertion line on the next member's before", async () => {
+  // Lower half of member[i] and upper half of member[i+1] are the same line.
+  {
+    const mount = mountExpandedGroupWithGap();
+    const { dom } = mount;
+    dom.rows[3].dispatchEvent({ type: "dragstart" });
+    dom.rows[0].dispatchEvent({ type: "dragover", clientY: 70 });
+    assert.equal(dom.sections[0].hasAttribute("data-ui-mod-workspace-group-drop"), false);
+    assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-drop"), "before", "after ws-1 renders as before ws-2");
+    assert.equal(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-drop-top"), false);
+
+    dom.sections[1].dispatchEvent({ type: "dragover", clientY: 90 });
+    assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-drop"), "before", "upper half keeps the same line");
+    dom.rows[1].dispatchEvent({ type: "drop" });
+    await tick();
+    assert.deepEqual(JSON.parse(mount.getData())[0].workspaces, ["ws-1", "ws-4", "ws-2"]);
+    mount.handle();
+  }
+
+  // Only the last member's lower half keeps its own `after`.
+  {
+    const mount = mountExpandedGroupWithGap();
+    const { dom } = mount;
+    dom.rows[3].dispatchEvent({ type: "dragstart" });
+    dom.rows[1].dispatchEvent({ type: "dragover", clientY: 130 });
+    assert.equal(dom.sections[1].getAttribute("data-ui-mod-workspace-group-drop"), "after");
+    assert.equal(dom.sections[1].hasAttribute("data-ui-mod-workspace-group-drop-top"), false);
+    mount.handle();
+  }
 });
 
 test("the colour rail is one measured pill per group and follows collapse and resize", async () => {
@@ -3127,8 +3769,11 @@ test("dragging a group header moves the whole group before another group or an u
 
   // Drop the whole group after the last ungrouped workspace.
   headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
-  ws4.dispatchEvent({ type: "dragover", clientY: 18 });
+  const overUngrouped = ws4.dispatchEvent({ type: "dragover", clientY: 18 });
   assert.equal(ws4.getAttribute("data-ui-mod-workspace-group-drop"), "after");
+  assert.equal(ws4.hasAttribute("data-ui-mod-workspace-group-drop-top"), false, "a group drag is not a top-level insertion");
+  assert.equal(overUngrouped.defaultPrevented, true);
+  assert.equal(overUngrouped.propagationStopped, true, "a group drag owns its landing on an ungrouped row");
   ws4.dispatchEvent({ type: "drop" });
   await tick();
   assert.deepEqual(
@@ -3145,12 +3790,14 @@ test("dragging a group header moves the whole group before another group or an u
 
   // Dropping on another group adopts its slot and its array position.
   headerOf(dom, "g2").dispatchEvent({ type: "dragstart" });
-  headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 18 });
+  const overGroup = headerOf(dom, "g1").dispatchEvent({ type: "dragover", clientY: 18 });
   assert.equal(
     dom.sections[0].getAttribute("data-ui-mod-workspace-group-drop"),
     "after",
     "an `after` marker sits under the group's last member",
   );
+  assert.equal(overGroup.defaultPrevented, true);
+  assert.equal(overGroup.propagationStopped, true, "a group drag owns its landing on another group");
   headerOf(dom, "g1").dispatchEvent({ type: "drop" });
   await tick();
   const reordered = JSON.parse(mount.getData());
