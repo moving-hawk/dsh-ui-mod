@@ -36,6 +36,10 @@
     "hideSidebarNewSession.desc": "隐藏左侧栏顶部的「新会话」大按钮区域，不留空白间距。",
     "hideSidebarNewSession.off": "关",
     "hideSidebarNewSession.on": "开",
+    "hideWorkspaces": "隐藏工作区",
+    "hideWorkspaces.desc": "允许把单个工作区连同其会话从左侧栏视觉隐藏；官方数据、当前会话与搜索结果不受影响，隐藏状态只存浏览器本地。",
+    "hideWorkspaces.off": "关",
+    "hideWorkspaces.on": "开",
     "ink": "正文墨色",
     "ink.deep": "浓黑",
     "ink.desc": "只改正文与次要文字的深浅，标题不受影响。",
@@ -114,6 +118,8 @@
     "workspaceGroups.off": "关",
     "workspaceGroups.on": "开",
     "workspaceGroups.edit": "编辑分组",
+    "workspaceGroups.addMembers": "加入工作区",
+    "workspaceGroups.addMembersEmpty": "没有可加入的工作区",
     "workspaceGroups.new": "新建分组…",
     "workspaceGroups.into": "加入分组",
     "workspaceGroups.remove": "移出分组",
@@ -132,6 +138,15 @@
     "workspaceGroups.color.plum": "梅紫",
     "workspaceGroups.color.neutral": "灰度",
     "workspaceGroupsData": "工作区分组数据",
-    "workspaceGroupsData.desc": "分组的持久化结构（JSON），由左侧栏的分组操作自动维护，无需手动编辑。"
+    "workspaceGroupsData.desc": "分组的持久化结构（JSON），由左侧栏的分组操作自动维护，无需手动编辑。",
+    "workspaceHide.menuLabel": "工作区可见性",
+    "workspaceHide.hide": "隐藏工作区",
+    "workspaceHide.hideMany": "隐藏 {count} 个工作区",
+    "workspaceHide.show": "取消隐藏工作区",
+    "workspaceHide.unhideAll": "全部显示",
+    "workspaceHide.manageHidden": "管理已隐藏",
+    "workspaceHide.manageHiddenEmpty": "本组没有已隐藏的工作区",
+    "workspaceHide.empty": "暂无工作区",
+    "workspaceHide.sectionLabel": "工作区可见性"
   }
 }

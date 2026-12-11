@@ -10,7 +10,7 @@
 
 | 路径 | 职责与约束 |
 | :--- | :--- |
-| `src/` | 源码目录（13 个 `.ts` 文件）。`types.ts` 与 `host.ts` 仅参与编译；其余 11 个模块按 [`tools/build.mjs`](tools/build.mjs) 固定顺序拼接进 Client |
+| `src/` | 源码目录（14 个 `.ts` 文件）。`types.ts` 与 `host.ts` 仅参与编译；其余 12 个模块按 [`tools/build.mjs`](tools/build.mjs) 固定顺序拼接进 Client |
 | `src/schema.ts` | 全部配置字段、默认值与选项的唯一真相源；须保持无外部依赖 |
 | `locale/` | `zh.json`、`en.json` 语言包，构建时原样内联为 Client 的 `LOCALE` |
 | `tools/` | `build.mjs`（零打包构建与 `--check` 校验）与 `build-preview.mjs`（生成离线 `preview.html`） |

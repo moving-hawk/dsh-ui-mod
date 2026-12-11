@@ -31,7 +31,7 @@ export const LEADING_IDS: readonly LeadingLevel[] = ["compact", "normal", "loose
 export const REASONING_SCROLL_IDS: readonly ReasoningScrollLevel[] = ["off", "compact", "medium", "tall"];
 export const COMPOSER_HEIGHT_IDS: readonly ComposerHeightLevel[] = ["compact", "medium", "default", "tall"];
 
-/** The single source of truth for the plugin's sixteen settings. */
+/** The single source of truth for the plugin's seventeen settings. */
 export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   light: LIGHT_IDS,
   dark: DARK_IDS,
@@ -49,6 +49,7 @@ export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   sidebarDirectSettings: null,
   hideSidebarNewSession: null,
   hiddenSidebarPanels: "string",
+  hideWorkspaces: null,
 });
 
 export const DEFAULTS: Settings = Object.freeze({
@@ -68,6 +69,7 @@ export const DEFAULTS: Settings = Object.freeze({
   sidebarDirectSettings: true,
   hideSidebarNewSession: true,
   hiddenSidebarPanels: "",
+  hideWorkspaces: true,
 });
 
 /** Field names in schema order; reset and tests walk this list. */
@@ -212,6 +214,7 @@ export function readSettings(raw: unknown): Settings {
     sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
     hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
     hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
+    hideWorkspaces: readField(raw, "hideWorkspaces"),
   };
 }
 

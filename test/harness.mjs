@@ -289,6 +289,7 @@ export function createRuntime(overrides = {}, options = {}) {
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
     hiddenSidebarPanels: "",
+    hideWorkspaces: true,
     ...overrides,
   };
   const status = options.status ?? "ready";
@@ -300,6 +301,7 @@ export function createRuntime(overrides = {}, options = {}) {
   const slots = {};
   const keyedSlots = new Map();
   const sidebarTabs = new Map();
+  const contextMenuContributions = new Map();
   const uiConversationDefs = new Map();
   const effects = [];
   const slotListeners = new Map();
@@ -475,6 +477,35 @@ export function createRuntime(overrides = {}, options = {}) {
     },
   };
 
+  const contextMenusService =
+    options.contextMenus === true
+      ? {
+          register: (contribution) => {
+            contextMenuContributions.set(contribution.id, contribution);
+            return () => {
+              contextMenuContributions.delete(contribution.id);
+            };
+          },
+        }
+      : options.contextMenus || undefined;
+
+  const workspacesService =
+    options.workspaces === true
+      ? {
+          list: {
+            getSnapshot: () => ({
+              items: Array.isArray(options.workspaceItems) ? options.workspaceItems : [],
+              archivedSessionIds: [],
+              pinnedSessionIds: [],
+              state: "idle",
+              phase: "ready",
+              error: null,
+            }),
+            subscribe: () => () => {},
+          },
+        }
+      : options.workspaces || undefined;
+
   const uiConversationService =
     options.uiConversation === true
       ? defaultUiConversationService
@@ -568,11 +599,15 @@ export function createRuntime(overrides = {}, options = {}) {
     },
     ...(sidebarRightTabsService !== undefined ? { sidebarRightTabs: sidebarRightTabsService } : {}),
     ...(uiConversationService !== undefined ? { uiConversation: uiConversationService } : {}),
+    ...(contextMenusService !== undefined ? { contextMenus: contextMenusService } : {}),
+    ...(workspacesService !== undefined ? { workspaces: workspacesService } : {}),
   };
 
   const injectHost = createInjectHost(ctx, {
     ...(sidebarRightTabsService !== undefined ? { sidebarRightTabs: sidebarRightTabsService } : {}),
     ...(uiConversationService !== undefined ? { uiConversation: uiConversationService } : {}),
+    ...(contextMenusService !== undefined ? { contextMenus: contextMenusService } : {}),
+    ...(workspacesService !== undefined ? { workspaces: workspacesService } : {}),
   });
   ctx.inject = (deps, callback) => injectHost.inject(deps, callback);
   // Cordis disposes an injected child fiber with its parent plugin fiber, so a
@@ -590,6 +625,7 @@ export function createRuntime(overrides = {}, options = {}) {
     slots,
     keyedSlots,
     sidebarTabs,
+    contextMenuContributions,
     uiConversationDefs,
     uiConversation: uiConversationService,
     effects,
@@ -1045,12 +1081,52 @@ export function installWorkspaceGroupsDom(spec = {}) {
       { key: "ws-3", sessions: 1 },
     ];
 
+  // Official sidebar toolbar, in the real child order:
+  //   span.sectionLabel → div.searchSlot(button + input) → div.headerActions
+  // The search slot also has a button, so a naive "first buttoned div" lookup
+  // would inject the visibility button into the search pill.
+  let header = null;
+  let sectionLabel = null;
+  let searchSlot = null;
+  let searchButton = null;
+  let searchInput = null;
+  let headerActions = null;
+  let officialHeaderButton = null;
+  if (spec.header !== false) {
+    header = createElement("div");
+    header.setAttribute("data-sidebar-workspace-header", "");
+    sectionLabel = createElement("span");
+    sectionLabel.textContent = "Workspaces";
+    searchSlot = createElement("div");
+    searchButton = createElement("button");
+    searchButton.setAttribute("aria-label", "search sessions");
+    searchInput = createElement("input");
+    searchSlot.appendChild(searchButton);
+    searchSlot.appendChild(searchInput);
+    headerActions = createElement("div");
+    officialHeaderButton = createElement("button");
+    officialHeaderButton.setAttribute("aria-label", "view options");
+    headerActions.appendChild(officialHeaderButton);
+    header.appendChild(sectionLabel);
+    header.appendChild(searchSlot);
+    header.appendChild(headerActions);
+    body.appendChild(header);
+  }
+
   const tree = createElement("div");
   tree.setAttribute("role", "tree");
   body.appendChild(tree);
 
+  // Real flat view: a `role="tree"` whose direct children are session rows,
+  // not a plain div with a workspace row. No top-level workspace segment
+  // exists here, so the visibility controller must not treat it as hideable.
   const flatList = createElement("div");
+  flatList.setAttribute("role", "tree");
   flatList.className = "flatList";
+  const flatRow = createElement("div");
+  flatRow.setAttribute("data-row-key", "session:flat-1");
+  flatRow.setAttribute("role", "treeitem");
+  flatList.appendChild(flatRow);
   body.appendChild(flatList);
 
   const searchTree = createElement("div");
@@ -1105,13 +1181,6 @@ export function installWorkspaceGroupsDom(spec = {}) {
   };
 
   for (const workspaceSpec of workspaceSpecs) addWorkspace(workspaceSpec);
-
-  if (spec.flat !== false) {
-    const flatRow = createElement("div");
-    flatRow.setAttribute("data-row-key", "workspace:flat-1");
-    flatRow.setAttribute("role", "treeitem");
-    flatList.appendChild(flatRow);
-  }
 
   const storage = new Map();
   const localStorageStub = {
@@ -1199,7 +1268,15 @@ export function installWorkspaceGroupsDom(spec = {}) {
     body,
     documentElement,
     tree,
+    header,
+    sectionLabel,
+    searchSlot,
+    searchButton,
+    searchInput,
+    headerActions,
+    officialHeaderButton,
     flatList,
+    flatRow,
     searchTree,
     sections,
     rows,

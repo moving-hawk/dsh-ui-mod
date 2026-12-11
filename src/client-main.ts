@@ -12,6 +12,7 @@ import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
 import { installSubagentHoverModels } from "./hover-models.ts";
 import { installStepAutoAccordion } from "./step-accordion.ts";
 import { aggregateWorkspaceStatuses, installWorkspaceGroups } from "./workspace-groups.ts";
+import { createWorkspaceHider, workspaceKeyOf } from "./workspace-hide.ts";
 import { discoverSidebarPanels, installSidebarPanelHider, resolveHiddenPanelSpecs } from "./sidebar-cleanup.ts";
 import { createComponents } from "./ui.ts";
 import { createSidebarPanels, registerSidebarPanels } from "./sidebar-panels.ts";
@@ -33,7 +34,9 @@ import type {
   StoreState,
   SubagentInjection,
   SubagentRoute,
+  WorkspaceHideItem,
 } from "./types.ts";
+import type { WorkspaceHider } from "./workspace-hide.ts";
 
 // Provided by the generated factory prelude; erased at build time.
 declare const h: CreateElement;
@@ -136,6 +139,16 @@ export function apply(ctx: ClientContext): void {
   let hideNewSessionDispose: Disposer | null = null;
   let modelProviderLabelDispose: Disposer | null = null;
   let panelHiderDispose: ReturnType<typeof installSidebarPanelHider> | null = null;
+  let hiderHandle: WorkspaceHider | null = null;
+  let hiderDispose: Disposer | null = null;
+  let hiddenUnsub: Disposer | null = null;
+  let workspacesInjectDispose: Disposer | null = null;
+  let contextMenusInjectDispose: Disposer | null = null;
+  let contextMenuDispose: Disposer | null = null;
+  let registerHideMenu: (() => Disposer | null) | null = null;
+  let workspaceList: readonly WorkspaceHideItem[] | null = null;
+  let workspaceServiceAvailable = false;
+  const hiddenListeners = new Set<() => void>();
   const faces = new Map<string, FaceActions>();
 
   const injectSlot = (owner: string, register: () => Disposer): Disposer => {
@@ -273,6 +286,68 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  /** Relay keeps the grouping subscription valid across hider restarts. */
+  const subscribeHidden = (listener: () => void): Disposer => {
+    hiddenListeners.add(listener);
+    return () => {
+      hiddenListeners.delete(listener);
+    };
+  };
+
+  const relayHidden = (): void => {
+    for (const listener of Array.from(hiddenListeners)) {
+      try {
+        listener();
+      } catch (error) {
+        console.error("dsh-ui-mod: hidden-workspace subscriber failed", error);
+      }
+    }
+  };
+
+  const installHideMenu = (): void => {
+    if (destroyed || contextMenuDispose !== null) return;
+    if (current.hideWorkspaces !== true || typeof registerHideMenu !== "function") return;
+    const dispose = registerHideMenu();
+    if (typeof dispose === "function") contextMenuDispose = dispose;
+  };
+
+  const uninstallHideMenu = (): void => {
+    if (contextMenuDispose === null) return;
+    const dispose = contextMenuDispose;
+    contextMenuDispose = null;
+    dispose();
+  };
+
+  /** Create or destroy the visual hider; the setting is a true hot switch. */
+  const syncWorkspaceHider = (): void => {
+    if (destroyed) return;
+    const enabled = current.hideWorkspaces === true;
+    if (enabled === (hiderHandle !== null)) {
+      hiderHandle?.refresh();
+      return;
+    }
+    if (!enabled) {
+      hiddenUnsub?.();
+      hiddenUnsub = null;
+      hiderDispose?.();
+      hiderDispose = null;
+      hiderHandle = null;
+      uninstallHideMenu();
+    } else {
+      hiderHandle = createWorkspaceHider({
+        t,
+        getWorkspaces: () => (workspaceServiceAvailable ? workspaceList : null),
+        onLayoutChange: () => workspaceGroupsDispose?.refresh(),
+      });
+      hiderDispose = hiderHandle.dispose;
+      hiddenUnsub = hiderHandle.subscribe(relayHidden);
+      installHideMenu();
+    }
+    // Group callbacks read the live handle, but a fresh pass clears stale
+    // member marks immediately when the switch flips.
+    workspaceGroupsDispose?.refresh();
+  };
+
   const syncWorkspaceGroups = (): void => {
     if (destroyed) return;
     if (current.workspaceGroups === true) {
@@ -283,6 +358,11 @@ export function apply(ctx: ClientContext): void {
           setData: (next: string) => choose("workspaceGroupsData", next),
           t,
           getStatuses: () => workspaceStatuses,
+          isWorkspaceHidden: (key) => hiderHandle?.isHidden(key) === true,
+          subscribeHidden,
+          unhideWorkspaces: (keys) => hiderHandle?.unhide(keys),
+          hideWorkspaces: (keys) => hiderHandle?.hide(keys),
+          canHideWorkspaces: () => current.hideWorkspaces === true,
         });
       } else {
         workspaceGroupsDispose.refresh();
@@ -383,6 +463,7 @@ export function apply(ctx: ClientContext): void {
     document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
     syncHoverModels();
     syncStepAutoAccordion();
+    syncWorkspaceHider();
     syncWorkspaceGroups();
     syncDirectSettings();
     syncHideNewSession();
@@ -558,6 +639,19 @@ export function apply(ctx: ClientContext): void {
         workspaceGroupsDispose();
         workspaceGroupsDispose = null;
       }
+      hiddenUnsub?.();
+      hiddenUnsub = null;
+      hiderDispose?.();
+      hiderDispose = null;
+      hiderHandle = null;
+      hiddenListeners.clear();
+      uninstallHideMenu();
+      contextMenusInjectDispose?.();
+      contextMenusInjectDispose = null;
+      workspacesInjectDispose?.();
+      workspacesInjectDispose = null;
+      workspaceList = [];
+      workspaceServiceAvailable = false;
       if (statusInjectDispose !== null) {
         try {
           statusInjectDispose();
@@ -729,6 +823,84 @@ export function apply(ctx: ClientContext): void {
     );
     statusInjectDispose = toDisposer(injectHandle);
   }
+
+  if (typeof ctx.inject === "function") {
+    // Optional workspace list: official titles win, the DOM row text is the
+    // fallback both when titles are empty and when the service is unavailable.
+    const handle: InjectHandle = ctx.inject(["workspaces"], (subCtx) => {
+      if (destroyed) return;
+      const observable = subCtx.workspaces?.list;
+      if (!observable || typeof observable.getSnapshot !== "function" || typeof observable.subscribe !== "function") {
+        return;
+      }
+      const recompute = (): void => {
+        if (destroyed) return;
+        const snapshot = observable.getSnapshot();
+        // The initial snapshot is `items: []` with phase `pending`/`loading`.
+        // Treating that empty list as an authoritative "no workspaces exist"
+        // would prune every remembered hidden key on cold start.
+        const ready =
+          snapshot?.phase === "ready" &&
+          (snapshot.error === null || snapshot.error === undefined);
+        if (!ready) {
+          workspaceServiceAvailable = false;
+          workspaceList = null;
+          hiderHandle?.refresh();
+          return;
+        }
+        workspaceServiceAvailable = true;
+        const items = Array.isArray(snapshot.items) ? snapshot.items : [];
+        const next: WorkspaceHideItem[] = [];
+        for (const item of items) {
+          const key = workspaceKeyOf(typeof item?.workspaceId === "string" ? item.workspaceId : "");
+          if (key === "") continue;
+          next.push({ key, title: typeof item?.title === "string" ? item.title : "" });
+        }
+        workspaceList = next;
+        hiderHandle?.refresh();
+      };
+      subCtx.effect(() => {
+        recompute();
+        return observable.subscribe(recompute);
+      });
+    });
+    workspacesInjectDispose = toDisposer(handle);
+  }
+
+  if (typeof ctx.inject === "function") {
+    // `contextMenus` is optional: a host without it still gets the toolbar
+    // button and the plugin's own group-context menu.
+    const handle: InjectHandle = ctx.inject(["contextMenus"], (subCtx) => {
+      if (destroyed) return;
+      const menus = subCtx.contextMenus;
+      if (!menus || typeof menus.register !== "function") return;
+      registerHideMenu = () =>
+        menus.register({
+          id: "dsh-ui-mod:workspace-hide",
+          target: "workspace",
+          order: 150,
+          resolve: (target) => {
+            const key = workspaceKeyOf(typeof target?.workspaceId === "string" ? target.workspaceId : "");
+            if (key === "") return [];
+            const isHidden = hiderHandle?.isHidden(key) === true;
+            return [
+              {
+                id: "hide-workspace",
+                label: t(isHidden ? "workspaceHide.show" : "workspaceHide.hide"),
+                run: () => {
+                  if (hiderHandle === null) return;
+                  if (hiderHandle.isHidden(key)) hiderHandle.unhide([key]);
+                  else hiderHandle.hide([key]);
+                },
+              },
+            ];
+          },
+        });
+      installHideMenu();
+    });
+    contextMenusInjectDispose = toDisposer(handle);
+  }
+
   registerSystemPrompt({
     ctx,
     localeNs: LOCALE_NS,

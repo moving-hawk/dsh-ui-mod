@@ -33,6 +33,13 @@ export interface Settings {
   sidebarDirectSettings: boolean;
   hideSidebarNewSession: boolean;
   hiddenSidebarPanels: string;
+  hideWorkspaces: boolean;
+}
+
+/** One workspace entry for the visibility manager's floating list. */
+export interface WorkspaceHideItem {
+  readonly key: string;
+  readonly title: string;
 }
 
 /** One left-sidebar workspace group as persisted (JSON) in `workspaceGroupsData`. */
@@ -230,6 +237,30 @@ export interface SidebarRightTabsService {
   register(definition: SidebarRightTabDefinition): () => void;
 }
 
+/** Structural view of the optional `contextMenus` service (never import it). */
+export interface ContextMenuActionLike {
+  readonly id: string;
+  readonly label: string;
+  readonly run?: () => void | Promise<void>;
+}
+
+export interface WorkspaceMenuTargetLike {
+  readonly workspaceId: string;
+  readonly displayTitle?: string;
+  readonly path?: string;
+}
+
+export interface ContextMenuContributionLike {
+  readonly id: string;
+  readonly target: "workspace";
+  readonly order: number;
+  resolve(target: WorkspaceMenuTargetLike, signal: AbortSignal): readonly ContextMenuActionLike[];
+}
+
+export interface ContextMenusLike {
+  register(contribution: ContextMenuContributionLike): () => void;
+}
+
 export interface SidebarRightTabActions {
   readonly close?: () => void;
   readonly openTab?: (kind: string, options?: Record<string, unknown>) => void;
@@ -264,6 +295,7 @@ export interface ClientContext {
   slots: SlotsService;
   inject?(deps: readonly string[], callback: (subCtx: ClientContext) => void): InjectHandle;
   sidebarRightTabs?: SidebarRightTabsService;
+  contextMenus?: ContextMenusLike;
   uiConversation?: UiConversationService;
   uiSession?: HostUiSessionService;
   sessions?: HostSessionsService;

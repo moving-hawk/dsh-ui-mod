@@ -21,7 +21,7 @@ const INK_IDS = ["soft", "medium", "deep"];
 const LEADING_IDS = ["compact", "normal", "loose"];
 const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
 const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-/** The single source of truth for the plugin's sixteen settings. */
+/** The single source of truth for the plugin's seventeen settings. */
 const FIELD_OPTIONS = Object.freeze({
     light: LIGHT_IDS,
     dark: DARK_IDS,
@@ -39,6 +39,7 @@ const FIELD_OPTIONS = Object.freeze({
     sidebarDirectSettings: null,
     hideSidebarNewSession: null,
     hiddenSidebarPanels: "string",
+    hideWorkspaces: null,
 });
 const DEFAULTS = Object.freeze({
     light: "mist",
@@ -57,6 +58,7 @@ const DEFAULTS = Object.freeze({
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
     hiddenSidebarPanels: "",
+    hideWorkspaces: true,
 });
 /** Field names in schema order; reset and tests walk this list. */
 const FIELD_NAMES = Object.freeze(Object.keys(DEFAULTS));
@@ -203,6 +205,7 @@ function readSettings(raw) {
         sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
         hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
         hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
+        hideWorkspaces: readField(raw, "hideWorkspaces"),
     };
 }
 /** True when every field still equals its default. */

@@ -30,6 +30,8 @@ export const ATTR = Object.freeze({
   workspaceGroups: "data-ui-mod-workspace-groups",
   hideNewSession: "data-ui-mod-hide-new-session",
   hiddenPanel: "data-ui-mod-hidden-panel",
+  hiddenWorkspace: "data-ui-mod-hidden-workspace",
+  hiddenWorkspaceCluster: "data-ui-mod-workspace-hide-cluster",
 } as const);
 
 /** Markdown containers this plugin may style: the real transcript and the preview. */
@@ -114,12 +116,21 @@ export const WG_CLASS = Object.freeze({
   dot: "ui-mod-workspace-group-dot",
   label: "ui-mod-workspace-group-label",
   item: "ui-mod-workspace-group-item",
+  itemIcon: "ui-mod-workspace-group-itemIcon",
   itemDot: "ui-mod-workspace-group-itemDot",
   itemName: "ui-mod-workspace-group-itemName",
+  separator: "ui-mod-workspace-group-separator",
   primary: "ui-mod-workspace-group-primary",
   danger: "ui-mod-workspace-group-danger",
   actionsRow: "ui-mod-workspace-group-panelActions",
   input: "ui-mod-workspace-group-input",
+} as const);
+
+/** Class names for the workspace visibility manager's toolbar button and menu. */
+export const WH_CLASS = Object.freeze({
+  button: "ui-mod-workspace-hide-button",
+  list: "ui-mod-workspace-hide-list",
+  check: "ui-mod-workspace-hide-check",
 } as const);
 
 /** Class names for the initial System prompt disclosure row. */
@@ -292,6 +303,78 @@ export function buildSurfaceCss(): string {
       "  display: none !important;",
     ),
     rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"),
+  );
+
+  // ── Hidden workspaces (left sidebar) ───────────────────────────────────────
+  // Pure visual removal: the official row, its sessions and every observable
+  // remain in the React tree. Only the top-level segment is collapsed.
+  blocks.push(
+    rule(`[${ATTR.hiddenWorkspace}="true"]`, "  display: none !important;"),
+    // The official `.headerActions` cluster is capped at 60px: two 28px
+    // buttons plus their 4px gap already fill it, so a third button would have
+    // zero visible width. Widen our marked cluster only while the official
+    // `headerActionsHidden` state is absent; its collapse to 0 must still win.
+    rule(
+      `[${ATTR.hiddenWorkspaceCluster}]:not([class*="headerActionsHidden"])`,
+      "  max-width: 96px;",
+    ),
+    // The official toolbar button uses a hashed class; this is the fallback
+    // with the same 28px geometry and token-driven hover/focus affordance.
+    rule(
+      `.${WH_CLASS.button}`,
+      [
+        "  appearance: none;",
+        "  flex: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 28px;",
+        "  height: 28px;",
+        "  padding: 0;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-sm);",
+        "  background: transparent;",
+        "  color: var(--dsw-alias-label-secondary);",
+        "  cursor: pointer;",
+      ].join("\n"),
+    ),
+    rule(`.${WH_CLASS.button} > svg`, "  display: block;"),
+    rule(
+      `.${WH_CLASS.button}:hover`,
+      "  background: var(--dsw-alias-interactive-bg-hover);\n  color: var(--dsw-alias-label-primary);",
+    ),
+    rule(
+      `.${WH_CLASS.button}:focus-visible`,
+      "  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));\n  outline-offset: -2px;",
+    ),
+    rule(
+      `.${WH_CLASS.list}`,
+      [
+        "  max-height: 260px;",
+        "  overflow-y: auto;",
+        "  --dsh-scrollbar-width: 6px;",
+        "  --dsh-scrollbar-thumb-border: 1px;",
+        "  --dsh-scrollbar-track-margin: 4px;",
+        "  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);",
+        "  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WH_CLASS.check}`,
+      [
+        "  flex: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 14px;",
+        "  height: 14px;",
+        "  margin-inline-start: auto;",
+        "  color: var(--dsw-alias-label-primary);",
+        "  font-size: 14px;",
+        "  line-height: 20px;",
+        "  text-align: center;",
+      ].join("\n"),
+    ),
   );
 
   // ── Workspace groups (left sidebar) ───────────────────────────────────────
@@ -711,7 +794,10 @@ export function buildSurfaceCss(): string {
         "  box-shadow: inset 0 0 0 1px var(--dsh-ui-mod-workspace-group-bar, var(--dsw-alias-state-business-primary));",
       ].join("\n"),
     ),
-    // ── Floating panel: context menu and group card ────────────────────────
+    // ── Floating panel: aligned with the official ViewOptionsMenu ─────────
+    // Plastered across the visibility manager, group context menu and group
+    // card so all three read as one DSH surface; the card keeps its own width
+    // and 8px padding override below.
     rule(
       `.${WG_CLASS.panel}`,
       [
@@ -720,15 +806,17 @@ export function buildSurfaceCss(): string {
         "  box-sizing: border-box;",
         "  display: flex;",
         "  flex-direction: column;",
-        "  gap: 2px;",
-        "  padding: 6px;",
-        "  border: .5px solid var(--dsw-alias-border-l2);",
-        "  border-radius: var(--dsw-radius-md);",
-        "  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));",
-        "  box-shadow: 0 8px 24px color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);",
+        "  gap: 0;",
+        "  padding: 4px;",
+        "  border: 0;",
+        "  border-radius: var(--dsw-radius-lg);",
+        "  background: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-1));",
+        "  backdrop-filter: var(--dsw-menu-backdrop-filter);",
+        "  box-shadow: var(--dsw-elevation-prominent);",
+        "  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);",
         "  font-family: var(--dsw-font-family);",
-        "  font-size: 12px;",
-        "  line-height: 18px;",
+        "  font-size: 13px;",
+        "  line-height: 20px;",
         "  color: var(--dsw-alias-label-primary);",
         "  user-select: none;",
       ].join("\n"),
@@ -748,11 +836,10 @@ export function buildSurfaceCss(): string {
     rule(
       `.${WG_CLASS.label}`,
       [
-        "  margin-top: 4px;",
-        "  padding: 2px 8px;",
+        "  padding: 6px 8px;",
         "  color: var(--dsw-alias-label-tertiary);",
         "  font-size: 11px;",
-        "  line-height: 16px;",
+        "  line-height: 15px;",
       ].join("\n"),
     ),
     rule(
@@ -763,15 +850,16 @@ export function buildSurfaceCss(): string {
         "  align-items: center;",
         "  gap: 6px;",
         "  width: 100%;",
+        "  min-height: var(--dsh-menu-row-height, 34px);",
         "  box-sizing: border-box;",
-        "  padding: 5px 8px;",
+        "  padding: 6px 8px;",
         "  border: 0;",
-        "  border-radius: var(--dsw-radius-xs);",
+        "  border-radius: var(--dsw-radius-md);",
         "  background: transparent;",
         "  color: var(--dsw-alias-label-primary);",
         "  font: inherit;",
-        "  font-size: 12px;",
-        "  line-height: 18px;",
+        "  font-size: 13px;",
+        "  line-height: 20px;",
         "  text-align: start;",
         "  white-space: nowrap;",
         "  overflow: hidden;",
@@ -779,14 +867,34 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(
-      `.${WG_CLASS.item}:hover`,
-      "  background: var(--dsw-alias-interactive-bg-hover);",
+      `.${WG_CLASS.item}:hover,\n.${WG_CLASS.item}:focus-visible`,
+      "  background: var(--dsw-alias-interactive-bg-hover);\n  outline: none;",
     ),
     rule(
-      `.${WG_CLASS.item}:focus-visible`,
-      "  outline: 2px solid var(--dsw-alias-state-business-primary);\n  outline-offset: -2px;",
+      `.${WG_CLASS.item}:disabled,\n.${WG_CLASS.item}[aria-disabled="true"]`,
+      "  opacity: .4;\n  cursor: not-allowed;",
     ),
-    rule(`.${WG_CLASS.primary}`, "  font-weight: 600;"),
+    rule(
+      `.${WG_CLASS.itemIcon}`,
+      [
+        "  flex: none;",
+        "  display: inline-flex;",
+        "  align-items: center;",
+        "  justify-content: center;",
+        "  width: 14px;",
+        "  height: 14px;",
+        "  color: var(--dsw-alias-menu-icon);",
+      ].join("\n"),
+    ),
+    rule(
+      `.${WG_CLASS.separator}`,
+      [
+        "  height: .5px;",
+        "  margin: 3px 8px;",
+        "  background: var(--dsw-alias-border-l2);",
+      ].join("\n"),
+    ),
+    rule(`.${WG_CLASS.primary}`, "  font-weight: 500;"),
     rule(`.${WG_CLASS.danger}`, "  color: var(--dsw-alias-state-error-primary);"),
     rule(
       `.${WG_CLASS.itemDot}`,

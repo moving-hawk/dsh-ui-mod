@@ -4,19 +4,20 @@
 
 ## 源码模块职责
 
-`src/` 共 13 个 `.ts` 文件，其中 11 个进入 Client 产物，`types.ts` 与 `host.ts` 只参与编译。
+`src/` 共 14 个 `.ts` 文件，其中 12 个进入 Client 产物，`types.ts` 与 `host.ts` 只参与编译。
 
 | 文件 | 职责 |
 | :--- | :--- |
 | [`types.ts`](../src/types.ts) | 全部共享类型：`Settings`、`TokenMap`、槽位与服务接口、`UiConversationService`、`UiComponents`。运行时无值 |
-| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（16 字段全部 `.default().volatile()`） |
+| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（17 字段全部 `.default().volatile()`） |
 | [`palettes.ts`](../src/palettes.ts) | 颜色表与 token：8 表面、6 强调、墨色五级、chrome/结构线、气泡、Shiki 语法色；`buildTokenMap()` 合成 `{light,dark}` 映射 |
-| [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
+| [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `WG_CLASS` / `WH_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
 | [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`SubagentModelBridge`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
 | [`sidebar-panels.ts`](../src/sidebar-panels.ts) | 右侧栏 `设置` 标签页：注册 `sidebarRightTabs` 扩展 tab 与 `sidebar.right.pane.tab` 渲染体 |
 | [`sidebar-cleanup.ts`](../src/sidebar-cleanup.ts) | `sidebar.panellist` 条目发现、`hiddenSidebarPanels` 解析与切换、非破坏式 DOM 隐藏 |
 | [`step-accordion.ts`](../src/step-accordion.ts) | 渐进式步骤手风琴控制器 |
-| [`workspace-groups.ts`](../src/workspace-groups.ts) | 左侧栏工作区分组控制器：槽位锚定的 Flex `order` 视觉分组（分组留在首个选中工作区原位置）、整组独立色条测量与动画、标题行折叠与分组卡片（6 色 + 改名 + 解散）、多选右键归组、拖拽调整归属/组内顺序/整组位置、`localStorage` 折叠记忆与无损清理 |
+| [`workspace-hide.ts`](../src/workspace-hide.ts) | 工作区视觉隐藏控制器：唯一的顶层段发现逻辑（`collectWorkspaceSegments`）、官方图标 sprite 工具 `createSpriteIcon`、`localStorage` 读写与 prune、隐藏属性打标、侧栏顶部可见性按钮与浮动管理菜单、官方 `contextMenus` 贡献所需的句柄 |
+| [`workspace-groups.ts`](../src/workspace-groups.ts) | 左侧栏工作区分组控制器：复用 `collectWorkspaceSegments`、排除隐藏成员的 Flex `order` 视觉分组（分组留在首个选中工作区原位置）、整组独立色条测量与动画、标题行三按钮（加入成员/管理隐藏/编辑）与两个常驻面板、分组卡片（6 色 + 改名 + 解散）、多选右键归组、拖拽调整归属/组内顺序/整组位置、`localStorage` 折叠记忆与无损清理 |
 | [`system-prompt.ts`](../src/system-prompt.ts) | 会话开头系统提示词：两个 `uiConversation` 节点定义 + 折叠展示组件 + 槽位挂载 |
 | [`hover-models.ts`](../src/hover-models.ts) | 唯一的通用 DOM 增强：官方子代理 HoverCard 内追加只读模型行 |
 | [`client-main.ts`](../src/client-main.ts) | Client 入口：注入声明、样式表、字典、store、设置写入/回滚、槽位注册与 teardown；导出 `api = { inject, apply, dictionaries }` |
@@ -29,7 +30,7 @@
 没有 bundler，也没有运行期构建步骤。[`tools/build.mjs`](../tools/build.mjs) 用 `ts.transpileModule` 只做类型擦除（不做类型检查，类型检查由 `npm run typecheck` 负责），再剥掉顶层 `import` 与 `export`，最后拼成单模块作用域：
 
 - **`index.js`（Host）**：`src/schema.ts` + `src/host.ts` 拼接，唯一运行期依赖是 `@deepseek-ai/schemastery`。安装插件不需要 TypeScript。
-- **`client.js`（Client）**：按固定顺序拼接 `schema → palettes → styles → hover-models → step-accordion → workspace-groups → sidebar-cleanup → ui → sidebar-panels → system-prompt → client-main`，并把 `locale/zh.json`、`locale/en.json` 原样内联为 `LOCALE` 常量。产物是一个 `window.__ModuleLoader__.load({ id: "dsh-ui-mod", factory(require) { … return api; } })` 工厂，`require` 只取 `react` 与 `@deepseek-ai/dsh-client-store`。
+- **`client.js`（Client）**：按固定顺序拼接 `schema → palettes → styles → workspace-hide → hover-models → step-accordion → workspace-groups → sidebar-cleanup → ui → sidebar-panels → system-prompt → client-main`（`workspace-hide` 必须早于复用其段发现逻辑的 `workspace-groups`），并把 `locale/zh.json`、`locale/en.json` 原样内联为 `LOCALE` 常量。产物是一个 `window.__ModuleLoader__.load({ id: "dsh-ui-mod", factory(require) { … return api; } })` 工厂，`require` 只取 `react` 与 `@deepseek-ai/dsh-client-store`。
 - **自检**：两个产物都会先经 `new Function()` 解析校验，再与磁盘内容比对。`node tools/build.mjs --check` 在产物过期时以非零状态退出，并打印期望与实际字节数。
 
 因此规则很明确：改 `src/` 或 `locale/` 之后必须 `npm run build`，否则 `npm run check` 与 `npm test` 都会失败（测试会逐字比对 `buildClient()` / `buildIndex()` 的输出）。
@@ -60,7 +61,7 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 | 槽位 | 作用域 | 注册内容 | 条件 |
 | :--- | :--- | :--- | :--- |
 | `settings.general.item` | root | `QuickRow`（浅/深/强调三组快捷选择），`id: "dsh-ui-mod"`，`order 10.8` | 始终 |
-| `settings.section` | root | `FineTuneSection`（15 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
+| `settings.section` | root | `FineTuneSection`（16 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
 | `settings.launcher` | root | `DirectSettingsLauncher`，`priority -10` | `sidebarDirectSettings` |
 | `sidebar.session.action` | root | `HideNewSessionAction`，`id: "dsh-ui-mod"`，`priority -10` | `hideSidebarNewSession` |
 | `conversation.input.model.label` | session | `MainModelProviderLabel`（模型名前的 Provider） | `showModelProvider` |
@@ -85,7 +86,8 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 | `sidebarRightTabs` | 不注册右侧栏 `设置` 标签，`设置 → UI 修改` 仍可用 |
 | `uiConversation` | 不注册系统提示词节点与 `conversation.chat.node` 槽位，开关仍可切换但无可见效果 |
 | `uiConversation.inspectSystemPrompt` | 无法提取初始提示时，该轮不产出节点而不是渲染空行 |
-| `uiSession.sessionStatus` / `sessions` / `workspaces` | 不显示折叠态工作区/分组状态指示器，其余分组功能不受影响 |
+| `uiSession.sessionStatus` / `sessions` / `workspaces` | 不显示折叠态工作区/分组状态指示器，其余分组功能不受影响；`workspaces` 缺失时可见性管理菜单改用 DOM 行文本 |
+| `contextMenus` | 不注册官方 `···` 菜单与原生右键菜单的隐藏项，侧栏顶部可见性按钮与分组恢复按钮仍可用 |
 | 官方 HoverCard 缺少 `data-session-panel-details` | 只退化为不显示模型行，其余 UI 正常 |
 
 ## 样式与 DOM 约束
@@ -119,11 +121,22 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 - **一键折叠与状态指示**：折叠状态存 `localStorage["dsh-ui-mod:workspace-groups-collapsed:v1"]`（分组 id 数组，读写均 `try/catch` 且存储不可用时静默降级）。折叠时组内段标 `data-ui-mod-workspace-group-collapsed="true"`，标题行 `aria-expanded="false"`、自建的 SVG chevron `rotate(0deg)` 并在尾行接管 `data-ui-mod-workspace-group-end`；标题行始终显示组内工作区数量徽标。当宿主提供可选服务 `uiSession.sessionStatus`、`sessions`、`workspaces` 时，控制器严格按真实 `WorkspaceSnapshot` / `WorkspaceView`（主路径 `workspaceId` + `sessionIds`，未归属顶层会话再以 `path === summary.cwd` 兜底）与 `SessionStatus`（`running ?? summary.running`、`pendingInteraction.kind` 仅认 `approval` / `plan-review` / `question` 白名单）聚合，按 `warning > ongoing > error > done` 优先级冒泡（对齐官方 `Rows.tsx` `sessionStatuses()` 的主状态序 `pending > running > unread`：审批/提问这类阻塞式交互期间 Agent 仍处于 `running` 阶段，若先判运行态会把唯一需要用户动手的信号吞掉；跳过 `archived`/`blank` 会话，运行中子代理向上冒泡**仅走 `sessions.list.byId` 的 `parentId` 扫描**，不读取 `projectionsBySession` 的 `subagentCatalog`）：仅在折叠态（`aria-expanded="false"`）为分组标题行与官方工作区行 `[data-row-key^="workspace:"]` 打标 `data-ui-mod-workspace-group-status`，完全通过伪元素渲染（不向官方行注入子 DOM），展开态或 `dispose()` 时自动移除。实心圆点锚在文件夹 glyph 右上角凹口（`top: 2px` / `right: -1px`，7px）；运行态圆环按官方 `StateDot` 的 `OngoingLoader` 几何复刻：14px 座位、环径 `edge - 2 × edge/16`、描边 1.05px（官方为 `edge/12`，但掩膜渐变环比同宽边框更「实」，实测 2x 下 1.05px 的有效笔宽 1.03px 与官方 1.04px 一致）、`::before` 为 25% 不透明度的完整轨道、`::after` 用 `conic-gradient` 配合 `mask-image`（同时输出 `-webkit-` 前缀 longhand）裁出 124° 亮弧并以 `1.5s linear` 旋转，因此折叠行与 session 行的运行态观感一致，颜色随 `--dsw-alias-label-tertiary` 自动跟随主题；`prefers-reduced-motion` 下只保留静态弧。
 - **可选原生 loader**：构建时在工厂 prelude 里 `try/catch` 加载 `react-dom/client` 与 `@deepseek-ai/dsh-client-ui-primitives/client`，两者都在时才提供 `mountNativeOngoingLoader(container)`，用 `createRoot` 渲染官方 `StateDot`（`state: "ongoing", size: 14`），与 session 行像素级及相位级一致；任一缺失返回 `null`，样式表继续用上面的纯 CSS 圆环。启用时树打 `data-ui-mod-workspace-group-native-loader="true"`，CSS 降级规则全部挂在 `:not([data-ui-mod-workspace-group-native-loader="true"])` 之下，避免双环重影；分组标题行在自建的 `.ui-mod-workspace-group-arrow` 内挂 `.ui-mod-workspace-group-loader`（`:hover` / `:focus-visible` 隐藏并让位 chevron），工作区行则在树上挂绝对定位的 `[data-ui-mod-workspace-group-loader="<key>"]` overlay（`pointer-events: none`，绝不给官方行加子节点）， coordinates 走与色条相同的 `rAF` + `ResizeObserver` 测量链路，按行首图标槽的 `getBoundingClientRect()` 差值与 `tree` 对齐（假 DOM 回退 `offsetLeft/offsetTop`）。指针进入某行时 `mouseover` 给对应 overlay 打 `data-ui-mod-workspace-group-hidden="true"`，移出恢复；状态离开 `ongoing`、行展开、组折叠、节点移除或 `dispose()` 时立即 `root.unmount()` 并删节点，同时清掉 `data-ui-mod-workspace-group-native-loader`。
 - **多选与右键归组**：`Shift` / `Ctrl` / `Meta` 单击顶层工作区行会拦截官方展开并切换选中态（段上标 `data-ui-mod-workspace-group-selected="true"`，样式复用官方 `--dsw-alias-interactive-bg-hover` 柔和底色 + 1px `--dsw-alias-border-l2` 边线，无勾选图标、无底部操作条）；`Esc`、点击外部或再次 `Shift` 单击清空。右键顶层工作区行（官方工作区行本身没有 `contextmenu` 处理）弹出 `[data-ui-mod-workspace-group-menu]` 极简菜单：`新建分组…` / `加入分组`（逐条列出组色点 + 组名） / `移出分组`；右键未选中行时先把该行设为唯一选中项。
+- **标题行三按钮**：hover 时右侧动作簇按固定顺序显示 `+`（加入工作区）、`eye-off`（仅在该组有隐藏成员时出现，管理本组隐藏项）、`···`（编辑分组）。三者全部使用 ui-theme 预置的官方 sprite（`plus-outline` / `eye-off-outline` / `ellipsis-outline`），不再手绘图标或写文字符号。`+` 打开 `[data-ui-mod-workspace-group-panel="members"]`，列出顶层段中可见且不在本组的工作区（段文本作名称），点击后写入 `workspaceGroupsData`、面板保持展开且候选项即时减少；无候选时显示 `workspaceGroups.addMembersEmpty`。眼睛按钮打开 `[data-ui-mod-workspace-group-panel="hidden"]`，逐项恢复本组隐藏成员，底部 `.separator` + 「全部显示」，面板同样保持展开；组被删除或解散时面板关闭。
 - **分组卡片**：右键标题行或点击 hover 出现的 `···` 打开 `[data-ui-mod-workspace-group-card]`：6 色圆点（选中态为「底色间隙 + 强调色」双环）、`Name` 输入框、`取消` / `完成`，编辑既有分组时底部追加 `解散分组`；`新建分组` 复用同一张卡片但隐藏解散项。`Enter` 提交，事件统一在 `body` 捕获阶段分发。
+- **共享菜单皮肤**：可见性菜单、分组右键菜单、两个标题行面板与分组卡片共用 `WG_CLASS.panel/item/label/primary/separator/itemIcon`，数值对齐官方 `Menu.module.css` / `MenuSurface.module.css`（4px padding、13px/20px、34px 行高、`--dsw-menu-surface-fill`、`--dsw-elevation-prominent`、`--dsw-alias-menu-icon`）；行首图标为 `folder-close`，行尾勾选为 `check-outline`，两者都引用官方 sprite 且不写死 `fill`。
 - **拖拽工作区**：沿用官方 `workspaceGroupHalf()` 的判定（`clientY` 与 `getBoundingClientRect()` 中线比较）与上下落点指示线风格：拖到标题行 → 追加进该组（`data-ui-mod-workspace-group-drop="into"`）；拖到组内工作区上/下半区 → 插入到对应位置（`before` / `after`，2px 指示线由 `::after` 绘制）；拖到未分组工作区 → 若原本在组内则移出分组。`dragstart` / `dragover` / `drop` / `dragend` 均在 `body` 捕获阶段处理，只认控制器登记过的顶层段，嵌套子工作区不受影响。
 - **拖拽整组**：标题行自带 `draggable="true"`，`dragstart` 时以「命中标题行」区分拖拽源（整组 vs 单个工作区），因此两条拖拽路径互不干扰。悬停其他分组的上/下半区（标题行或任意成员）时，上半区在目标标题行上画 `before` 指示线、下半区在目标最后可见成员下方画 `after` 指示线；悬停未分组工作区时把该行的原始树索引当作插入点。释放后把被拖分组挪到目标分组之后（或采用目标槽位）并将其 `slot` 写回 `workspaceGroupsData`，整组即可停在列表任意位置（含未分组工作区之间）。
 - **联动与无损清理**：分组、折叠、选择、拖拽或重排导致属性变化后调用 `onLayoutChange`（`client-main.ts` 中联动 `workspaceScroll.refresh()`）；`dispose()` 或关闭开关时移除全部标题行、色条、浮动面板与 `data-ui-mod-workspace-group-*` 属性（含 `selected` / `drop` / `end` / `color` / `rail`），取消待执行的测量帧、断开 `ResizeObserver`，并清空所有内联 `style.order` 与色条的内联 `top` / `height` / `opacity`，官方 DOM 复原如初。
 - **离线测试边界**：单元测试用 `installWorkspaceGroupsDom()` 的假 DOM 校验排序、槽位锚定、属性、折叠持久化、多选、右键菜单、卡片、色条测量（假 `offsetTop` / `offsetHeight` + 手工帧/`ResizeObserver` 触发）与两条拖拽分支；真实布局（Flex `order` 是否真的改变绘制位置、色条动画是否与官方 FLIP 完全同步、`:hover` 显现、浮动面板定位）仍需在隔离 headless Firefox 中实测，尚未在真实 DSH 会话中联合验证。
+
+### `workspace-hide`
+
+- **唯一的段发现**：`collectWorkspaceSegments(tree)` 是顶层工作区段（`{ el, key, row, index }`）的唯一实现，`workspace-groups` 直接复用；平铺列表、搜索树与 `workspace-tree` 的嵌套子工作区（`div[role="group"]` 内的行）都不是可隐藏对象。对嵌套 key 调 `hide()` 会静默无效。
+- **纯视觉隐藏**：隐藏 key 存在 `localStorage["dsh-ui-mod:workspace-hidden:v1"]`（工作区 key 的 JSON 数组，读写 `try/catch`；存储不可用静默降级）。控制器只给匹配段打 `data-ui-mod-hidden-workspace="true"`，样式表用 `display: none !important` 收起；官方数据、当前会话、搜索结果与状态聚合不读写。prune 以可选服务 `workspaces.list` 的快照为权威：仅当快照 `phase === "ready"` 且无错误时才按官方全集剔除已不存在的 key（`only` 归档视图或未渲染段不再误删）；初始 `pending`/`loading`、`error` 或服务缺失时完全不 prune，宁可留陈旧 key。
+- **入口**：官方 `contextMenus` 的 `target: "workspace"` 贡献（`order 150`，按状态切换「隐藏工作区」/「取消隐藏工作区」，缺失时静默跳过）、插件右键菜单在 `remove` 之前追加的隐藏项（多选文案「隐藏 N 个工作区」，关闭开关时该项消失）、`[data-sidebar-workspace-header]` 官方动作簇内与官方 28px iconButton 同尺寸的可见性按钮，以及分组开启时标题行 hover 出现的「管理已隐藏 (N)」眼睛按钮。顶部菜单列出**可隐藏的顶层段**（段文本兜底标题）以及**已隐藏但当前不在树上的工作区**（取官方 title，供 flat / `only` 归档视图恢复）；未隐藏又不在段上的工作区不列出。逐项为 `role="menuitemcheckbox"` + `aria-checked`（可见项在行尾显示官方 `check-outline` sprite），行首为官方 `folder-close` sprite；底部 `.separator` 与「全部显示」在无隐藏项时禁用；菜单有意保持展开，点击外部或 `Esc` 才关闭。菜单项为空时不渲染按钮；`flat` 视图只有存在已隐藏项时才出现按钮用于恢复。官方 `.headerActions` 原本 60px 上限容不下第三个按钮，插件给识别出的动作簇打 `data-ui-mod-workspace-hide-cluster="true"` 并在样式表中放宽到 96px，且显式让位于官方 `headerActionsHidden` 的收起状态。
+- **与分组联动**：隐藏段不进入 `members`、可见计数、色条测量、状态冒泡与拖拽落点；组内成员全被隐藏时仍保留标题行（色条按只剩标题行的高度绘制，徽标 0，hover 显示恢复按钮）。`subscribeHidden` 在隐藏状态变化时驱动分组重排，`unhideWorkspaces` 由标题行恢复按钮调用。
+- **生命周期与清理**：`MutationObserver(document.body, childList + subtree)` + `queueMicrotask` 防抖在 React 重渲染后重新打标并重新挂载顶部按钮；失活锚点按钮会一并关闭浮动菜单。`hideWorkspaces` 关闭或插件卸载时 `dispose()` 移除全部隐藏属性、动作簇标记、按钮、浮动菜单、监听器与 observer，并清空插件节点的内联样式。热开关通过 client-main 的 `syncWorkspaceHider()` 创建/销毁句柄，同时注册/注销 `contextMenus` 贡献。
+- **离线测试边界**：单元测试用假 DOM 校验本地存储、按服务全集 prune、打标/清理、顶部按钮与菜单、贡献的 label/run、分组排除隐藏成员与恢复按钮、`dispose()` 还原；真实几何（第三个按钮的 `getBoundingClientRect().width > 0`、`elementFromPoint` 命中）、DSH 宿主中的 React 重渲染时序、视觉动画与原生右键菜单外观尚未实测。
 
 ### `system-prompt`
 
@@ -141,11 +154,11 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **93** 项、0 失败，覆盖：
+当前测试套件共 **111** 项、0 失败，覆盖：
 
-- 契约：模块形状与默认启用的 6 个槽位（3 个常驻 + 3 个默认开启）、`one handle, one scope`、16 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
+- 契约：模块形状与默认启用的 6 个槽位（3 个常驻 + 3 个默认开启）、`one handle, one scope`、17 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
-- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/卡片编辑/拖拽与清理、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
+- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/卡片编辑/标题行加入与管理隐藏面板/官方 sprite 图标/拖拽与清理、工作区隐藏的存储读写与服务全集 prune/段打标/顶部按钮与菜单/官方菜单贡献/分组联动/flat 恢复/嵌套子工作区忽略/全量清理、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。
 
 ### 常见排错

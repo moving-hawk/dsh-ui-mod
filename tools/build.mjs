@@ -23,6 +23,7 @@ const CLIENT_MODULES = [
   "schema.ts",
   "palettes.ts",
   "styles.ts",
+  "workspace-hide.ts",
   "hover-models.ts",
   "step-accordion.ts",
   "workspace-groups.ts",

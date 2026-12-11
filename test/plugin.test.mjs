@@ -33,11 +33,20 @@ import {
   installWorkspaceGroups,
 } from "../src/workspace-groups.ts";
 import {
+  collectWorkspaceSegments,
+  createWorkspaceHider,
+  HIDDEN_STORAGE_KEY,
+  readHiddenWorkspaces,
+  writeHiddenWorkspaces,
+  workspaceKeyOf,
+} from "../src/workspace-hide.ts";
+import {
   installSidebarPanelHider,
   parseHiddenSidebarPanels,
   toggleHiddenSidebarPanel,
 } from "../src/sidebar-cleanup.ts";
 import { createComponents } from "../src/ui.ts";
+import { ATTR } from "../src/styles.ts";
 import {
   ACCENT_SWATCHES,
   buildTokenMap,
@@ -148,12 +157,12 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has sixteen fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 16);
+test("fine-tune page has seventeen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 17);
   const { html } = renderSlot(boot(), "settings.section");
   // `workspaceGroupsData` is controller-owned state, not a settings row.
   const rendered = FIELD_NAMES.filter((field) => field !== "workspaceGroupsData");
-  assert.equal(rendered.length, 15, "every field except the controller-owned blob has a row");
+  assert.equal(rendered.length, 16, "every field except the controller-owned blob has a row");
   for (const field of rendered) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
   const reading = html.indexOf(">group.reading<");
@@ -2515,6 +2524,16 @@ function panelAction(panel, action) {
   return panel?.querySelector?.(`[data-ui-mod-workspace-group-action="${action}"]`) ?? null;
 }
 
+function groupPanelOf(dom, kind) {
+  return dom.body.children.find(
+    (child) => child.getAttribute?.("data-ui-mod-workspace-group-panel") === kind,
+  ) ?? null;
+}
+
+function spriteHref(el) {
+  return el?.querySelector?.("use")?.getAttribute("href") ?? null;
+}
+
 function selectedSections(dom) {
   return dom.sections.filter((section) => section.getAttribute("data-ui-mod-workspace-group-selected") === "true");
 }
@@ -2592,7 +2611,11 @@ test("workspaceGroups settings default, validate and normalize through readSetti
   assert.equal(readSettings({ workspaceGroupsData: 7 }).workspaceGroupsData, "");
   assert.equal(FIELD_OPTIONS.workspaceGroups, null);
   assert.equal(FIELD_OPTIONS.workspaceGroupsData, "string");
-  assert.equal(FIELD_NAMES.length, 16);
+  assert.equal(settings.hideWorkspaces, true);
+  assert.equal(readSettings({ hideWorkspaces: false }).hideWorkspaces, false);
+  assert.equal(readSettings({ hideWorkspaces: "yes" }).hideWorkspaces, true);
+  assert.equal(FIELD_OPTIONS.hideWorkspaces, null);
+  assert.equal(FIELD_NAMES.length, 17);
 });
 
 test("workspace groups order sections, add colour rails and never touch the official row", () => {
@@ -2644,9 +2667,12 @@ test("workspace groups order sections, add colour rails and never touch the offi
   assert.equal(g1Header.getAttribute("aria-expanded"), "true");
   assert.equal(childWithAttr(g1Header, "data-ui-mod-workspace-group-count").textContent, "1");
   assert.equal(g1Header.children[1].textContent, "甲组");
-  // The chevron is a plugin-owned SVG, and the only header action is `···`.
+  // The chevron is a plugin-owned SVG; header actions are sprite icons only.
   assert.ok(g1Header.querySelector("svg"), "header carries the collapse chevron");
-  assert.ok(panelAction(g1Header, "edit"), "header offers the ··· entry");
+  assert.ok(panelAction(g1Header, "add-members"), "header offers the add-members entry");
+  assert.ok(panelAction(g1Header, "edit"), "header offers the ellipsis entry");
+  assert.equal(spriteHref(panelAction(g1Header, "add-members")), "#dsw-icon-plus-outline-regular");
+  assert.equal(spriteHref(panelAction(g1Header, "edit")), "#dsw-icon-ellipsis-outline-regular");
   assert.equal(panelAction(g1Header, "rename"), null);
 
   // The official row is left untouched: no injected button, no extra children.
@@ -3735,10 +3761,12 @@ test("collapsed status optional host injection degrades silently when absent and
   // A service reload disposes the injected context, then runs the callback
   // again: the previous subscriptions must be gone, not stacked.
   rerunInjected();
-  assert.equal(unsubCount, 3, "the reload must release the previous subscriptions");
+  // The optional workspace-list injection adds one more subscription to the
+  // same workspaces observable; a reload must still release exactly one set.
+  assert.equal(unsubCount, 4, "the reload must release the previous subscriptions");
   assert.equal(statusListeners.size, 1, "a reload must not stack a second subscription");
   assert.equal(sessionsListeners.size, 1);
-  assert.equal(workspacesListeners.size, 1);
+  assert.equal(workspacesListeners.size, 2);
 
   // The subscription created by the reload is live and not duplicated.
   statusSnap = new Map([["s1", makeSessionStatus({ completionUnread: true })]]);
@@ -3749,8 +3777,8 @@ test("collapsed status optional host injection degrades silently when absent and
   // Plugin teardown must release the retained outer ctx.inject disposer.
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(statusListeners.size, 0, "teardown must release the injected subscriptions");
-  assert.equal(unsubCount, 6, "teardown unsubscribes exactly the live set once");
-  assert.equal(fiberDisposals, 1, "teardown must dispose the injected Fiber handle exactly once");
+  assert.equal(unsubCount, 8, "teardown unsubscribes exactly the live set once");
+  assert.equal(fiberDisposals, 3, "teardown disposes all three injected Fiber handles exactly once");
   assert.equal(dom.rows[0].hasAttribute("data-ui-mod-workspace-group-status"), false);
 });
 
@@ -4007,4 +4035,677 @@ test("native loader: the built bundle mounts through react-dom/client when both 
   // The stylesheet keeps the CSS ring behind a native-loader guard.
   const plain = boot();
   assert.match(plain.styles[0].textContent, /:not\(\[data-ui-mod-workspace-group-native-loader="true"\]\)/);
+});
+
+// ── Hidden workspaces ────────────────────────────────────────────────────────
+const HIDDEN_ATTR = ATTR.hiddenWorkspace;
+const HIDE_BUTTON_ATTR = "data-ui-mod-workspace-hide-button";
+const HIDE_PANEL_ATTR = "data-ui-mod-workspace-hide-menu";
+const HIDE_ACTION_ATTR = "data-ui-mod-workspace-hide-action";
+const HIDE_KEY_ATTR = "data-ui-mod-workspace-hide-key";
+
+function resetHiddenStorage() {
+  try {
+    globalThis.localStorage?.setItem?.(HIDDEN_STORAGE_KEY, "[]");
+  } catch {
+    // A previous fixture may have installed a throwing stub.
+  }
+}
+
+function hideButtonOf(dom) {
+  return dom.headerActions?.children.find((child) => child.hasAttribute?.(HIDE_BUTTON_ATTR)) ?? null;
+}
+
+function hidePanelOf(dom) {
+  return dom.body.children.find((child) => child.hasAttribute?.(HIDE_PANEL_ATTR)) ?? null;
+}
+
+function hidePanelAction(panel, action) {
+  return panel?.querySelector?.(`[${HIDE_ACTION_ATTR}="${action}"]`) ?? null;
+}
+
+test("hidden workspaces persist as normalised keys and degrade silently without storage", () => {
+  const dom = installWorkspaceGroupsDom();
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([" workspace:a ", "workspace:a", "b", 7, ""]));
+  assert.deepEqual([...readHiddenWorkspaces()], ["a", "b"]);
+
+  writeHiddenWorkspaces(["workspace:c", "c", " ", 9]);
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["c"]);
+  assert.equal(workspaceKeyOf("workspace:z"), "z");
+  assert.equal(workspaceKeyOf("z"), "z");
+
+  const original = globalThis.localStorage;
+  const failing = {
+    getItem: () => {
+      throw new Error("storage denied");
+    },
+    setItem: () => {
+      throw new Error("storage denied");
+    },
+  };
+  globalThis.localStorage = failing;
+  assert.deepEqual([...readHiddenWorkspaces()], []);
+  assert.doesNotThrow(() => writeHiddenWorkspaces(["x"]));
+  globalThis.localStorage = original;
+});
+
+test("collectWorkspaceSegments is the shared top-level discovery and skips nested/flat/search rows", () => {
+  resetHiddenStorage();
+  const dom = installWorkspaceGroupsDom({
+    workspaces: [{ key: "a", nested: "nested-a" }, { key: "b" }],
+  });
+  const segments = collectWorkspaceSegments(dom.tree);
+  assert.deepEqual(
+    segments.map((segment) => segment.key),
+    ["a", "b"],
+  );
+  assert.deepEqual(
+    segments.map((segment) => segment.index),
+    [0, 1],
+  );
+  assert.equal(segments[0]?.row, dom.rows[0]);
+  assert.equal(segments[0]?.el, dom.sections[0]);
+  assert.equal(dom.nestedRows.length, 1);
+  // The official flat view is a tree of session rows, not workspace rows.
+  assert.equal(dom.flatList.getAttribute("role"), "tree");
+  assert.equal(collectWorkspaceSegments(dom.flatList).length, 0);
+  assert.equal(collectWorkspaceSegments(dom.searchTree).length, 0);
+});
+
+test("createWorkspaceHider marks top-level segments, persists and prunes stale keys", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }] });
+  resetHiddenStorage();
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["a", "gone"]));
+  let serviceList = [
+    { key: "a", title: "A" },
+    { key: "b", title: "B" },
+  ];
+  const hider = createWorkspaceHider({ t: translate, getWorkspaces: () => serviceList });
+
+  assert.equal(dom.sections[0].getAttribute(HIDDEN_ATTR), "true");
+  assert.equal(dom.sections[1].hasAttribute(HIDDEN_ATTR), false);
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["a"], "stale keys are pruned on refresh");
+
+  hider.hide(["workspace:b"]);
+  assert.equal(dom.sections[1].getAttribute(HIDDEN_ATTR), "true");
+  assert.equal(hider.isHidden("workspace:b"), true);
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["a", "b"]);
+
+  hider.unhide(["a"]);
+  assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
+  assert.equal(hider.isHidden("a"), false);
+
+  // The service list is the prune authority: a row that also left the
+  // workspace list must lose its key on the next refresh.
+  dom.tree.removeChild(dom.sections[1]);
+  serviceList = [{ key: "a", title: "A" }];
+  hider.refresh();
+  await tick();
+  assert.deepEqual([...hider.hidden], []);
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), []);
+  hider.dispose();
+});
+
+test("the sidebar visibility button and its persistent menu toggle every workspace", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }] });
+  resetHiddenStorage();
+  const hider = createWorkspaceHider({
+    t: translate,
+    getWorkspaces: () => [
+      { key: "workspace:a", title: "Official A" },
+      { key: "b", title: "" },
+    ],
+  });
+  const button = hideButtonOf(dom);
+  assert.ok(button, "the button lands in the official action cluster");
+  // Regression lock: the real header is sectionLabel → searchSlot(button+input)
+  // → headerActions; the visibility button must never enter the search slot.
+  assert.equal(button.parentNode, dom.headerActions);
+  assert.equal(dom.headerActions.getAttribute("data-ui-mod-workspace-hide-cluster"), "true");
+  assert.equal(dom.searchSlot.hasAttribute("data-ui-mod-workspace-hide-cluster"), false);
+  assert.notEqual(button.parentNode, dom.searchSlot);
+  assert.equal(dom.searchSlot.children.includes(button), false);
+  assert.equal(dom.sectionLabel.children.includes(button), false);
+  assert.equal(button.getAttribute("aria-label"), zhSettings["workspaceHide.menuLabel"]);
+  assert.equal(button.getAttribute("aria-haspopup"), "menu");
+  assert.equal(button.hasAttribute("aria-controls"), false, "no panel means no dangling aria-controls");
+  assert.equal(spriteHref(button), "#dsw-icon-eye-outline-regular");
+
+  button.click();
+  let panel = hidePanelOf(dom);
+  assert.ok(panel);
+  assert.equal(panel.getAttribute("id"), "dsh-ui-mod-workspace-hide-menu");
+  assert.equal(button.getAttribute("aria-controls"), panel.getAttribute("id"));
+  assert.equal(button.getAttribute("aria-expanded"), "true");
+  let items = panel.querySelectorAll('[role="menuitemcheckbox"]');
+  assert.deepEqual(items.map((item) => item.getAttribute(HIDE_KEY_ATTR)), ["a", "b"]);
+  assert.equal(items[0].getAttribute("aria-checked"), "true");
+  assert.equal(spriteHref(items[0].querySelector(".ui-mod-workspace-group-itemIcon")), "#dsw-icon-folder-close-regular");
+  assert.equal(spriteHref(items[0].querySelector(".ui-mod-workspace-hide-check")), "#dsw-icon-check-outline-regular");
+  assert.ok(items[1].textContent.includes("Workspace b"), "DOM row text is the title fallback");
+  assert.ok(items[0].textContent.includes("Official A"), "official title wins");
+  assert.equal(hidePanelAction(panel, "unhide-all").hasAttribute("disabled"), true);
+
+  items[0].click();
+  assert.equal(hider.isHidden("a"), true);
+  panel = hidePanelOf(dom);
+  assert.ok(panel, "the manager stays open after a toggle");
+  items = panel.querySelectorAll('[role="menuitemcheckbox"]');
+  assert.equal(items[0].getAttribute("aria-checked"), "false");
+  assert.equal(spriteHref(items[0].querySelector(".ui-mod-workspace-hide-check")), null);
+  assert.equal(hidePanelAction(panel, "unhide-all").hasAttribute("disabled"), false);
+  assert.equal(spriteHref(button), "#dsw-icon-eye-off-outline-regular");
+
+  hidePanelAction(panel, "unhide-all").click();
+  assert.deepEqual([...hider.hidden], []);
+  assert.equal(hidePanelAction(hidePanelOf(dom), "unhide-all").getAttribute("disabled"), "true");
+
+  dom.body.dispatchEvent({ type: "keydown", key: "Escape" });
+  assert.equal(hidePanelOf(dom), null);
+  assert.equal(button.hasAttribute("aria-controls"), false);
+  button.click();
+  dom.body.dispatchEvent({ type: "click" });
+  assert.equal(hidePanelOf(dom), null);
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+
+  hider.dispose();
+});
+
+test("the visibility button disappears with no workspaces and React remounts reattach it", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [] });
+  resetHiddenStorage();
+  const hider = createWorkspaceHider({ t: translate });
+  assert.equal(hideButtonOf(dom), null);
+
+  const section = dom.addWorkspace({ key: "late" });
+  dom.notify([{ type: "childList", addedNodes: [section], removedNodes: [] }]);
+  await tick();
+  assert.ok(hideButtonOf(dom), "a freshly rendered sidebar regains the button");
+  assert.equal(section.getAttribute(HIDDEN_ATTR), null);
+
+  // A menu anchored to the outgoing button must close with it.
+  const oldButton = hideButtonOf(dom);
+  oldButton.click();
+  assert.ok(hidePanelOf(dom));
+  // Simulate React replacing the toolbar: the old button is dropped, a fresh
+  // official cluster appears, and the next sync re-injects exactly one button.
+  const header = dom.headerActions.parentNode;
+  header.removeChild(dom.headerActions);
+  const replacement = dom.createElement("div");
+  const official = dom.createElement("button");
+  replacement.appendChild(official);
+  header.appendChild(replacement);
+  dom.headerActions = replacement;
+  hider.refresh();
+  assert.equal(hidePanelOf(dom), null, "a stale anchor closes its floating menu");
+  assert.equal(header.children.filter((child) => child.hasAttribute?.(HIDE_BUTTON_ATTR)).length, 0);
+  assert.ok(hideButtonOf(dom));
+  assert.equal(replacement.children.filter((child) => child.hasAttribute?.(HIDE_BUTTON_ATTR)).length, 1);
+  hider.dispose();
+});
+
+test("hider dispose removes marks, button, menu, listeners and inline styles", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["a"]));
+  const hider = createWorkspaceHider({ t: translate });
+  const button = hideButtonOf(dom);
+  button.click();
+  const panel = hidePanelOf(dom);
+  assert.ok(panel && panel.style.position === "fixed");
+  assert.equal(dom.headerActions.getAttribute("data-ui-mod-workspace-hide-cluster"), "true");
+
+  const observer = dom.observers.at(-1);
+  hider.dispose();
+  assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
+  assert.equal(dom.headerActions.hasAttribute("data-ui-mod-workspace-hide-cluster"), false);
+  assert.equal(hideButtonOf(dom), null);
+  assert.equal(hidePanelOf(dom), null);
+  assert.deepEqual(Object.keys(panel.style), []);
+  assert.equal(observer.disconnected, true);
+  button.click();
+  assert.equal(hidePanelOf(dom), null, "listeners are gone");
+  hider.dispose();
+});
+
+test("official contextMenus contribution toggles the label, runs the hider and unloads on switch-off", async () => {
+  const runtime = createRuntime({}, {
+    contextMenus: true,
+    workspaces: true,
+    workspaceItems: [
+      {
+        workspaceId: "a",
+        path: "/w/a",
+        title: "Official A",
+        sessionIds: [],
+        createdAt: "",
+        updatedAt: "",
+      },
+    ],
+  });
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+  resetHiddenStorage();
+  client.apply(runtime.ctx);
+  await tick();
+
+  assert.equal(runtime.contextMenuContributions.size, 1);
+  const contribution = [...runtime.contextMenuContributions.values()][0];
+  assert.equal(contribution.id, "dsh-ui-mod:workspace-hide");
+  assert.equal(contribution.target, "workspace");
+  assert.equal(contribution.order, 150);
+  const runtimeT = runtime.ctx.locale.bind("settings.uiMod");
+  let action = contribution.resolve({ workspaceId: "a" }, new AbortController().signal)[0];
+  assert.equal(action.label, runtimeT("workspaceHide.hide"));
+  action.run();
+  assert.equal(dom.sections[0].getAttribute(HIDDEN_ATTR), "true");
+  action = contribution.resolve({ workspaceId: "workspace:a" }, new AbortController().signal)[0];
+  assert.equal(action.label, runtimeT("workspaceHide.show"));
+  action.run();
+  assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
+
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("hideWorkspaces", false);
+  await tick();
+  assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
+  assert.equal(hideButtonOf(dom), null);
+  assert.equal(runtime.contextMenuContributions.size, 0);
+
+  face.choose("hideWorkspaces", true);
+  await tick();
+  assert.ok(hideButtonOf(dom));
+  assert.equal(runtime.contextMenuContributions.size, 1);
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+  assert.equal(runtime.contextMenuContributions.size, 0);
+  assert.equal(hideButtonOf(dom), null);
+});
+
+test("hidden members leave groups, rails and status alone, and the header restores them", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }, { key: "c" }] });
+  resetHiddenStorage();
+  const hider = createWorkspaceHider({ t: translate });
+  const data = groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["a", "b"] }]);
+  const subscribers = new Set();
+  const handle = installWorkspaceGroups({
+    getData: () => data,
+    setData: () => {},
+    t: translate,
+    getStatuses: () => new Map([["a", "warning"], ["b", "warning"]]),
+    isWorkspaceHidden: (key) => hider.isHidden(key),
+    subscribeHidden: (fn) => {
+      subscribers.add(fn);
+      const unsubscribe = hider.subscribe(fn);
+      return () => {
+        subscribers.delete(fn);
+        unsubscribe();
+      };
+    },
+    unhideWorkspaces: (keys) => hider.unhide(keys),
+    hideWorkspaces: (keys) => hider.hide(keys),
+  });
+
+  hider.hide(["a", "b"]);
+  assert.equal(subscribers.size, 1);
+  await tick();
+  const header = headerOf(dom, "g1");
+  assert.ok(header, "an all-hidden group keeps its header");
+  assert.equal(childWithAttr(header, "data-ui-mod-workspace-group-count")?.textContent, "0");
+  const manage = panelAction(header, "manage-hidden");
+  assert.ok(manage);
+  assert.ok(manage.getAttribute("aria-label").includes("(2)"));
+  assert.equal(spriteHref(manage), "#dsw-icon-eye-off-outline-regular");
+  assert.ok(panelAction(header, "add-members"));
+  assert.equal(spriteHref(panelAction(header, "edit")), "#dsw-icon-ellipsis-outline-regular");
+  for (const section of dom.sections.slice(0, 2)) {
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-member"), false);
+    assert.equal(section.hasAttribute("data-ui-mod-workspace-group-color"), false);
+    assert.equal(section.style.order, undefined, "hidden segments take no slot in the flex order");
+    assert.equal(section.hasAttribute(HIDDEN_ATTR), true, "only the segment is marked, never the official row");
+  }
+  assert.equal(header.hasAttribute("data-ui-mod-workspace-group-status"), false);
+  assert.equal(dom.rows[0].hasAttribute("data-ui-mod-workspace-group-status"), false);
+
+  // With only the header left the rail is still drawn from the header's box.
+  header.offsetTop = 10;
+  header.offsetHeight = 28;
+  dom.notifyResize();
+  dom.flushFrames();
+  const rail = railOf(dom, "g1");
+  assert.ok(rail);
+  assert.equal(rail.style.top, "14px");
+  assert.ok(Number.parseFloat(rail.style.height) >= 8);
+
+  manage.click();
+  let hiddenPanel = groupPanelOf(dom, "hidden");
+  assert.ok(hiddenPanel);
+  const hiddenRows = hiddenPanel.querySelectorAll('[data-ui-mod-workspace-group-action="unhide-member"]');
+  assert.equal(hiddenRows.length, 2);
+  assert.equal(spriteHref(hiddenRows[0].querySelector(".ui-mod-workspace-group-itemIcon")), "#dsw-icon-folder-close-regular");
+
+  hiddenRows[0].click();
+  await tick();
+  hiddenPanel = groupPanelOf(dom, "hidden");
+  assert.ok(hiddenPanel, "the manager stays open after restoring one member");
+  assert.equal(childWithAttr(header, "data-ui-mod-workspace-group-count")?.textContent, "1");
+  assert.equal(
+    hiddenPanel.querySelectorAll('[data-ui-mod-workspace-group-action="unhide-member"]').length,
+    1,
+  );
+
+  panelAction(hiddenPanel, "unhide-group-hidden").click();
+  await tick();
+  hiddenPanel = groupPanelOf(dom, "hidden");
+  assert.ok(hiddenPanel);
+  assert.equal(childWithAttr(header, "data-ui-mod-workspace-group-count")?.textContent, "2");
+  assert.ok(hiddenPanel.textContent.includes(zhSettings["workspaceHide.manageHiddenEmpty"]));
+  assert.equal(panelAction(header, "manage-hidden"), null);
+  assert.equal(dom.sections[0].getAttribute("data-ui-mod-workspace-group-member"), "g1");
+
+  handle();
+  hider.dispose();
+});
+
+test("the plugin context menu hides the selected workspaces and clears the selection", async () => {
+  const dom = installWorkspaceGroupsDom({
+    workspaces: [{ key: "a" }, { key: "b" }],
+    storage: false,
+  });
+  resetHiddenStorage();
+  const hider = createWorkspaceHider({ t: translate });
+  const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["a"] }]);
+  const handle = installWorkspaceGroups({
+    getData: () => data,
+    setData: () => {},
+    t: translate,
+    isWorkspaceHidden: (key) => hider.isHidden(key),
+    subscribeHidden: (fn) => hider.subscribe(fn),
+    unhideWorkspaces: (keys) => hider.unhide(keys),
+    hideWorkspaces: (keys) => hider.hide(keys),
+  });
+
+  dom.rows[0].dispatchEvent({ type: "click", shiftKey: true });
+  dom.rows[1].dispatchEvent({ type: "click", shiftKey: true });
+  rightClick(dom.rows[1]);
+  const menu = menuOf(dom);
+  assert.ok(menu);
+  const hideItem = panelAction(menu, "hide-workspaces");
+  assert.ok(hideItem);
+  assert.equal(hideItem.textContent, zhSettings["workspaceHide.hideMany"].replace("{count}", "2"));
+  hideItem.click();
+  await tick();
+  assert.equal(hider.isHidden("a"), true);
+  assert.equal(hider.isHidden("b"), true);
+  assert.deepEqual(selectedSections(dom), []);
+  assert.equal(menuOf(dom), null);
+
+  handle();
+  hider.dispose();
+});
+
+test("prune follows the official workspace list, not the rendered tree (only-archived view)", () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "c" }] });
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["a", "b"]));
+  const hider = createWorkspaceHider({
+    t: translate,
+    getWorkspaces: () => [
+      { key: "a", title: "A" },
+      { key: "b", title: "B" },
+      { key: "c", title: "C" },
+      { key: "d", title: "D" },
+    ],
+  });
+  assert.deepEqual([...hider.hidden], ["a", "b"]);
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["a", "b"]);
+  const button = hideButtonOf(dom);
+  assert.ok(button, "hidden-but-unrendered workspaces keep the restore entry visible");
+  button.click();
+  const items = hidePanelOf(dom).querySelectorAll('[role="menuitemcheckbox"]');
+  assert.deepEqual(items.map((item) => item.getAttribute(HIDE_KEY_ATTR)), ["c", "a", "b"]);
+  assert.equal(items.some((item) => item.getAttribute(HIDE_KEY_ATTR) === "d"), false, "unhidden off-tree service rows are dead actions");
+  hider.dispose();
+});
+
+test("without the workspaces service no prune happens at all", () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "b" }] });
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["a"]));
+  const hider = createWorkspaceHider({ t: translate });
+  assert.deepEqual([...hider.hidden], ["a"]);
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["a"]);
+  assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
+  hider.dispose();
+});
+
+test("flat/session-only trees hide the button unless a hidden workspace is restorable", () => {
+  const empty = installWorkspaceGroupsDom({ workspaces: [] });
+  resetHiddenStorage();
+  const noHidden = createWorkspaceHider({ t: translate, getWorkspaces: () => [] });
+  assert.equal(hideButtonOf(empty), null, "nothing to hide and nothing to restore");
+  noHidden.dispose();
+
+  const dom = installWorkspaceGroupsDom({ workspaces: [] });
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["archived-a"]));
+  const service = [{ key: "archived-a", title: "Archived A" }];
+  const hider = createWorkspaceHider({ t: translate, getWorkspaces: () => service });
+  const button = hideButtonOf(dom);
+  assert.ok(button, "a hidden workspace keeps the manager available in flat view");
+  button.click();
+  const items = hidePanelOf(dom).querySelectorAll('[role="menuitemcheckbox"]');
+  assert.deepEqual(items.map((item) => item.getAttribute(HIDE_KEY_ATTR)), ["archived-a"]);
+  assert.equal(items[0].getAttribute("aria-checked"), "false");
+  assert.ok(items[0].textContent.includes("Archived A"));
+  items[0].click();
+  assert.deepEqual([...hider.hidden], []);
+  assert.equal(hideButtonOf(dom), null, "the button disappears once nothing is restorable");
+  hider.dispose();
+});
+
+test("nested subworkspaces cannot be hidden and are never pruned by a service that knows them", () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a", nested: "nested-a" }] });
+  resetHiddenStorage();
+  const service = [
+    { key: "a", title: "A" },
+    { key: "nested-a", title: "Nested A" },
+  ];
+  const hider = createWorkspaceHider({ t: translate, getWorkspaces: () => service });
+  hider.hide(["nested-a"]);
+  assert.deepEqual([...hider.hidden], [], "nested rows are outside the hideable set");
+  assert.equal(dom.nestedRows[0].hasAttribute(HIDDEN_ATTR), false);
+
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["nested-a"]));
+  const remembered = createWorkspaceHider({ t: translate, getWorkspaces: () => service });
+  assert.deepEqual([...remembered.hidden], ["nested-a"], "a known key is kept even if not rendered");
+  assert.equal(dom.nestedRows[0].hasAttribute(HIDDEN_ATTR), false);
+  hider.dispose();
+  remembered.dispose();
+});
+
+test("a disabled hideWorkspaces switch removes the group context menu entry", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+  resetHiddenStorage();
+  const hider = createWorkspaceHider({ t: translate });
+  const data = groupsJson([{ id: "g1", name: "甲组", workspaces: ["a"] }]);
+  const handle = installWorkspaceGroups({
+    getData: () => data,
+    setData: () => {},
+    t: translate,
+    isWorkspaceHidden: (key) => hider.isHidden(key),
+    subscribeHidden: (fn) => hider.subscribe(fn),
+    unhideWorkspaces: (keys) => hider.unhide(keys),
+    hideWorkspaces: (keys) => hider.hide(keys),
+    canHideWorkspaces: () => false,
+  });
+  rightClick(dom.rows[0]);
+  assert.ok(menuOf(dom));
+  assert.equal(panelAction(menuOf(dom), "hide-workspaces"), null);
+  handle();
+  hider.dispose();
+});
+
+function mutableWorkspacesService(initial) {
+  let snapshot = initial;
+  const listeners = new Set();
+  return {
+    list: {
+      getSnapshot: () => snapshot,
+      subscribe: (fn) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    },
+    set(next) {
+      snapshot = next;
+      for (const fn of [...listeners]) fn();
+    },
+  };
+}
+
+test("cold pending/loading workspace snapshots never prune remembered hidden keys", async () => {
+  const service = mutableWorkspacesService(makeWorkspacesSnapshot([], { phase: "pending", state: "loading" }));
+  const runtime = createRuntime({}, { workspaces: service });
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["a"]));
+  client.apply(runtime.ctx);
+  await tick();
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["a"], "pending snapshot is not authority");
+
+  service.set(makeWorkspacesSnapshot([], { phase: "loading", state: "loading" }));
+  await tick();
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["a"], "loading snapshot is not authority");
+
+  service.set(makeWorkspacesSnapshot([makeWorkspaceView("a", "/a")]));
+  await tick();
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), ["a"], "ready snapshot keeps the known key");
+  assert.equal(dom.sections[0].getAttribute(HIDDEN_ATTR), "true");
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+});
+
+test("a ready-but-empty workspace snapshot really prunes to empty", async () => {
+  const service = mutableWorkspacesService(makeWorkspacesSnapshot([]));
+  const runtime = createRuntime({}, { workspaces: service });
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }] });
+  dom.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(["a"]));
+  client.apply(runtime.ctx);
+  await tick();
+  assert.deepEqual(JSON.parse(dom.storage.get(HIDDEN_STORAGE_KEY)), []);
+  assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
+  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
+});
+
+test("group header add-members and manage-hidden panels use sprite rows and stay open", async () => {
+  const dom = installWorkspaceGroupsDom({ workspaces: [{ key: "a" }, { key: "b" }, { key: "c" }] });
+  resetHiddenStorage();
+  let data = groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["a"] }]);
+  const hider = createWorkspaceHider({ t: translate });
+  let handle = null;
+  handle = installWorkspaceGroups({
+    getData: () => data,
+    setData: (next) => {
+      data = next;
+      handle.refresh();
+    },
+    t: translate,
+    isWorkspaceHidden: (key) => hider.isHidden(key),
+    subscribeHidden: (fn) => hider.subscribe(fn),
+    unhideWorkspaces: (keys) => hider.unhide(keys),
+    hideWorkspaces: (keys) => hider.hide(keys),
+  });
+  const header = headerOf(dom, "g1");
+
+  const add = panelAction(header, "add-members");
+  assert.ok(add);
+  assert.equal(spriteHref(add), "#dsw-icon-plus-outline-regular");
+  add.click();
+  let members = groupPanelOf(dom, "members");
+  assert.ok(members);
+  const candidates = members.querySelectorAll('[data-ui-mod-workspace-group-action="add-member"]');
+  assert.deepEqual(candidates.map((item) => item.getAttribute("data-ui-mod-workspace-group-pick")), ["b", "c"]);
+  assert.equal(spriteHref(candidates[0].querySelector(".ui-mod-workspace-group-itemIcon")), "#dsw-icon-folder-close-regular");
+  candidates[0].click();
+  await tick();
+  members = groupPanelOf(dom, "members");
+  assert.ok(members, "the add panel stays open after assigning a member");
+  assert.deepEqual(JSON.parse(data)[0].workspaces, ["a", "b"]);
+  assert.deepEqual(
+    members.querySelectorAll('[data-ui-mod-workspace-group-action="add-member"]').map((item) =>
+      item.getAttribute("data-ui-mod-workspace-group-pick"),
+    ),
+    ["c"],
+  );
+
+  hider.hide(["c"]);
+  await tick();
+  assert.equal(panelAction(header, "manage-hidden"), null, "c is not a group member yet");
+  const manage = panelAction(header, "manage-hidden");
+  assert.equal(manage, null);
+  handle.refresh();
+  // Assign c while it is hidden: the group owns a hidden member but it is not
+  // counted as visible; the eye-off entry appears on the header.
+  data = groupsJson([{ id: "g1", name: "甲组", color: "teal", workspaces: ["a", "b", "c"] }]);
+  handle.refresh();
+  const eye = panelAction(header, "manage-hidden");
+  assert.ok(eye);
+  assert.equal(spriteHref(eye), "#dsw-icon-eye-off-outline-regular");
+  eye.click();
+  const hiddenPanel = groupPanelOf(dom, "hidden");
+  assert.ok(hiddenPanel);
+  const rows = hiddenPanel.querySelectorAll('[data-ui-mod-workspace-group-action="unhide-member"]');
+  assert.equal(rows.length, 1);
+  assert.equal(spriteHref(rows[0].querySelector(".ui-mod-workspace-group-itemIcon")), "#dsw-icon-folder-close-regular");
+  rows[0].click();
+  await tick();
+  assert.ok(groupPanelOf(dom, "hidden"), "the hidden panel stays open after restoring a row");
+  assert.ok(groupPanelOf(dom, "hidden").textContent.includes(zhSettings["workspaceHide.manageHiddenEmpty"]));
+
+  handle();
+  hider.dispose();
+});
+
+test("hide-workspace CSS and locale expose the documented visual contract", () => {
+  const runtime = boot();
+  const css = runtime.styles[0].textContent;
+  assert.match(css, /\[data-ui-mod-hidden-workspace="true"\]\s*\{\s*display: none !important;/);
+  assert.match(css, /\.ui-mod-workspace-hide-button/);
+  assert.match(
+    css,
+    /\[data-ui-mod-workspace-hide-cluster\]:not\(\[class\*="headerActionsHidden"\]\)\s*\{\s*max-width: 96px;/,
+  );
+  // Shared panel skin must track the official Menu tokens, not a copied skin.
+  for (const token of [
+    "--dsw-menu-surface-fill",
+    "--dsw-menu-backdrop-filter",
+    "--dsw-elevation-prominent",
+    "--dsw-elevation-stroke-color",
+    "--dsh-menu-row-height, 34px",
+    "font-size: 13px",
+    "line-height: 20px",
+    "--dsw-alias-menu-icon",
+    "--dsw-radius-lg",
+    "--dsw-radius-md",
+    "--dsw-alias-border-l2",
+  ]) {
+    assert.ok(css.includes(token), `menu style drifted: missing ${token}`);
+  }
+  assert.match(css, /\.ui-mod-workspace-group-item:focus-visible\s*\{[^}]*outline: none/);
+  assert.match(css, /\[aria-disabled="true"\]\s*\{[^}]*opacity: \.4/);
+  assert.match(css, /\.ui-mod-workspace-hide-check\s*\{[^}]*margin-inline-start: auto/);
+  assert.match(css, /--dsh-scrollbar-width: 6px/);
+  assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
+  assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
+  for (const key of [
+    "hideWorkspaces",
+    "hideWorkspaces.desc",
+    "hideWorkspaces.on",
+    "hideWorkspaces.off",
+    "workspaceHide.menuLabel",
+    "workspaceHide.hide",
+    "workspaceHide.hideMany",
+    "workspaceHide.show",
+    "workspaceHide.unhideAll",
+    "workspaceHide.manageHidden",
+    "workspaceHide.manageHiddenEmpty",
+    "workspaceHide.empty",
+    "workspaceHide.sectionLabel",
+    "workspaceGroups.addMembers",
+    "workspaceGroups.addMembersEmpty",
+  ]) {
+    assert.ok(zhSettings[key], `missing ${key}`);
+  }
 });

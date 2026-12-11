@@ -36,6 +36,10 @@
     "hideSidebarNewSession.desc": "Hide the New Session button area at the top of the left sidebar without leaving blank space.",
     "hideSidebarNewSession.off": "Off",
     "hideSidebarNewSession.on": "On",
+    "hideWorkspaces": "Hide workspaces",
+    "hideWorkspaces.desc": "Allow individual workspaces and their sessions to be visually hidden from the left sidebar; official data, open sessions and search results are untouched, and hidden keys live only in browser-local storage.",
+    "hideWorkspaces.off": "Off",
+    "hideWorkspaces.on": "On",
     "ink": "Body ink",
     "ink.deep": "Deep",
     "ink.desc": "Changes body and secondary text only; headings are unaffected.",
@@ -114,6 +118,8 @@
     "workspaceGroups.off": "Off",
     "workspaceGroups.on": "On",
     "workspaceGroups.edit": "Edit group",
+    "workspaceGroups.addMembers": "Add workspaces",
+    "workspaceGroups.addMembersEmpty": "No workspaces to add",
     "workspaceGroups.new": "New group…",
     "workspaceGroups.into": "Add to group",
     "workspaceGroups.remove": "Remove from group",
@@ -132,6 +138,15 @@
     "workspaceGroups.color.plum": "Plum",
     "workspaceGroups.color.neutral": "Neutral",
     "workspaceGroupsData": "Workspace group data",
-    "workspaceGroupsData.desc": "Persisted group structure (JSON), maintained automatically by the sidebar group actions; no manual editing needed."
+    "workspaceGroupsData.desc": "Persisted group structure (JSON), maintained automatically by the sidebar group actions; no manual editing needed.",
+    "workspaceHide.menuLabel": "Workspace visibility",
+    "workspaceHide.hide": "Hide workspace",
+    "workspaceHide.hideMany": "Hide {count} workspaces",
+    "workspaceHide.show": "Unhide workspace",
+    "workspaceHide.unhideAll": "Show all",
+    "workspaceHide.manageHidden": "Manage hidden",
+    "workspaceHide.manageHiddenEmpty": "No hidden workspaces in this group",
+    "workspaceHide.empty": "No workspaces",
+    "workspaceHide.sectionLabel": "Workspace visibility"
   }
 }
