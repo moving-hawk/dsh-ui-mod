@@ -174,7 +174,6 @@ window.__ModuleLoader__.load({
           "subagentModel.hoverLabel": "模型：",
           "subagentModel.off": "关",
           "subagentModel.on": "开",
-          "subagentModel.panelTitle": "子代理模型",
           "systemPrompt.chars": "{count} 字符",
           "systemPrompt.copied": "已复制",
           "systemPrompt.copy": "复制",
@@ -325,7 +324,6 @@ window.__ModuleLoader__.load({
           "subagentModel.hoverLabel": "Model: ",
           "subagentModel.off": "Off",
           "subagentModel.on": "On",
-          "subagentModel.panelTitle": "Subagent models",
           "systemPrompt.chars": "{count} chars",
           "systemPrompt.copied": "Copied",
           "systemPrompt.copy": "Copy",
@@ -1196,10 +1194,38 @@ window.__ModuleLoader__.load({
         hiddenWorkspace: "data-ui-mod-hidden-workspace",
         hiddenWorkspaceCluster: "data-ui-mod-workspace-hide-cluster",
     });
-    /** Markdown containers this plugin may style: the real transcript and the preview. */
-    const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .ui-mod-previewBody)';
-    /** The expanded reasoning body the official UI renders. */
-    const REASONING_BODY = '[data-variant="think"][data-expanded] [data-slot="conversation.chat.reasoning.body"]';
+    /**
+     * Markdown containers this plugin may style: the chat transcript and the preview.
+     *
+     * DSH's slot renderer wraps `conversation.chat.flow` in a
+     * `[data-slot="conversation.chat.flow"]` anchor (`display: contents`) and
+     * documents that anchor as the stable seam for out-of-tree styles; ui-chat's
+     * own scroll code queries the same anchor. Every assistant and reasoning body
+     * hangs below it, while plugin details, plan previews, question cards and the
+     * document preview render Markdown elsewhere — scoping here keeps their shipped
+     * typography untouched instead of restyling every `_markdown` container.
+     *
+     * CSS Modules in DSH's client packages are built with the `[hash]_[local]`
+     * pattern, so the transcript root lands in the DOM as `SywfEa_markdown`, and
+     * the compact variant appends `…_compact` as a second class
+     * (`…_markdown …_compact`): the suffix form matches the body variant and the
+     * mid-class form matches compact. `.ui-mod-previewBody` keeps the offline
+     * preview and the Settings live preview self-styled.
+     */
+    const CHAT_FLOW = '[data-slot="conversation.chat.flow"]';
+    const SCOPE = `:is(${CHAT_FLOW} [class$="_markdown"], ${CHAT_FLOW} [class*="_markdown "], .ui-mod-previewBody)`;
+    /**
+     * The expanded reasoning scroll box.
+     *
+     * `[data-slot="conversation.chat.reasoning.body"]` is the slot's anchor wrapper
+     * and is deliberately `display: contents`, so it can never be a scroll box:
+     * `max-height`/`overflow` on it are inert. The element that actually clips is
+     * the `div.thinkBody` the official row renders around the anchor — it also owns
+     * the native left indent (`padding-left: 22px + font delta`), which this plugin
+     * must leave untouched.
+     */
+    const REASONING_BODY_SLOT = '[data-slot="conversation.chat.reasoning.body"]';
+    const REASONING_BODY = `[data-variant="think"][data-expanded] div:has(> ${REASONING_BODY_SLOT})`;
     /** The official container for the whole tool-call step group. */
     const PROCESS_GROUP_BODY = "[data-step-process-body]";
     /** The official composer seat, where `--dsh-composer-text-max-height` lives. */
@@ -1349,7 +1375,8 @@ window.__ModuleLoader__.load({
         // it off custom properties. Never declare `scrollbar-width`/`scrollbar-color`
         // here: Chromium drops the whole WebKit skin on that element. The inner
         // reasoning body gets a lighter 4px bar; the outer step group a steadier 6px
-        // one, so the two remain visually distinct.
+        // one, so the two remain visually distinct. Only `padding-right` is touched:
+        // the wrapper's `padding-left` is the official indent and must survive.
         const REASONING_LEVELS = ["compact", "medium", "tall"];
         const REASONING_HEIGHT = { compact: 240, medium: 360, tall: 520 };
         blocks.push(rule(`html:is(${REASONING_LEVELS.map((level) => `[${ATTR.reasoningScroll}="${level}"]`).join(", ")}) ${REASONING_BODY}`, [
@@ -2022,14 +2049,15 @@ window.__ModuleLoader__.load({
             "  font-size: 10px;",
             "  font-weight: 600;",
         ].join("\n")), 
-        // Model row inside the official subagent HoverCard. Sizes and the token
-        // follow PanelDetails.module.css, so the row reads as one of the card's own
+        // Model row in the details body of the official subagent activity HoverCard.
+        // The card uses `surface="theme"`, so sizes and the label token follow
+        // PanelDetails.module.css (`.line`): the row reads as one of the card's own
         // lines rather than as a widget.
         rule(`.${CLASS.hoverModel}`, [
             "  display: flex;",
             "  gap: 4px;",
             "  min-width: 0;",
-            "  color: var(--dsw-alias-hovercard-label-secondary);",
+            "  color: var(--dsw-alias-label-secondary);",
             "  font-size: 12px;",
             "  line-height: 16px;",
             "  overflow-wrap: anywhere;",
@@ -3425,201 +3453,66 @@ window.__ModuleLoader__.load({
 
     // ── src/hover-models.ts ───────────────────────────────────────────────
 
-    // ── Subagent model rows in the official HoverCard ───────────────────────────
-    /** The official panel-details card carries this stable semantic attribute. */
-    const HOVER_CARD_SELECTOR = "[data-session-panel-details]";
-    /** Our injected row; also the attribute the cleanup/dispose path removes. */
-    const HOVER_MODEL_SELECTOR = "[data-ui-mod-hover-model]";
-    /** Idempotence key recorded on the card, so our own mutation cannot loop. */
-    const HOVER_KEY_ATTRIBUTE = "data-ui-mod-hover-model-key";
-    const isOwnHoverNode = (node) => Boolean(node.hasAttribute("data-ui-mod-hover-model") || node.classList.contains("ui-mod-hoverModel"));
-    function removeHoverNode(node) {
-        if (!node)
-            return;
-        node.parentNode?.removeChild(node);
-    }
-    function isInsideHoverCard(node) {
-        let cursor = node;
-        while (cursor) {
-            if (cursor.nodeType === 1 && cursor.hasAttribute?.("data-session-panel-details")) {
-                return true;
-            }
-            cursor = cursor.parentNode;
-        }
-        return false;
-    }
-    function nodeMatchesOrContainsHoverCard(node) {
-        if (node.nodeType !== 1)
-            return false;
-        const el = node;
-        if (el.hasAttribute?.("data-session-panel-details"))
-            return true;
-        if (typeof el.querySelector === "function" && el.querySelector(HOVER_CARD_SELECTOR) !== null)
-            return true;
-        return false;
+    /**
+     * Resolve a `modelSelection` projection to the text the hover card shows.
+     *
+     * Returns `null` until both provider and model are recorded, so a half route
+     * renders nothing instead of a stray separator or a bare provider name.
+     */
+    function resolveSubagentModelRoute(selection) {
+        const route = selection?.next ?? selection?.lastUsed;
+        if (!route)
+            return null;
+        const provider = typeof route.provider === "string" ? route.provider.trim() : "";
+        const model = typeof route.model === "string" ? route.model.trim() : "";
+        if (provider === "" || model === "")
+            return null;
+        const effort = typeof route.reasoningEffort === "string" ? route.reasoningEffort.trim() : "";
+        return {
+            provider,
+            model,
+            effort,
+            text: effort === "" ? `${provider}/${model}` : `${provider}/${model} · ${effort}`,
+        };
     }
     /**
-     * Enrich the official subagent HoverCards with one read-only model row.
+     * Select one child Session's `modelSelection` from the Session list.
      *
-     * The official card is `[data-session-panel-details]` with a title child, an
-     * optional "负责人" line, then status/facts. We never replace or reorder those
-     * nodes: the row is inserted after the title (or after the owner line) and is
-     * marked `data-ui-mod-hover-model`, so it can be updated and removed without
-     * touching official markup.
-     *
-     * If a future DSH release shows the model natively, the card's own text already
-     * contains `provider/model`; this function then removes our row and skips,
-     * which keeps us from duplicating the official UI after an upgrade.
-     *
-     * @param {object} options
-     * @param {() => Array<object>} options.getRoutes - current subagent route snapshot.
-     * @param {string | (() => string)} options.label - localized prefix or getter, e.g. "模型：" or "Model: ".
-     * @returns {Function} disposer with a `.refresh()` method for route updates.
+     * The live projection is authoritative; the summary's copy is the fallback for
+     * Sessions whose projection is still loading. Both arrive untrusted, so the
+     * selector returns the stored reference and the route is resolved after the
+     * hook — a fresh object per `getSnapshot` would break the snapshot cache.
      */
-    function installSubagentHoverModels({ getRoutes, label }) {
-        if (typeof document === "undefined" ||
-            typeof MutationObserver === "undefined" ||
-            !document.body ||
-            typeof document.querySelectorAll !== "function") {
-            const noop = Object.assign(() => { }, { refresh: () => { } });
-            return noop;
+    function selectSubagentModelSelection(state, itemId) {
+        if (state === null || typeof state !== "object")
+            return undefined;
+        return (state.projectionsBySession?.[itemId]?.values?.modelSelection ??
+            state.byId?.[itemId]?.projectionValues?.modelSelection);
+    }
+    /**
+     * Build the details-slot component for the official element factory.
+     *
+     * The factory is injected rather than imported so the module stays a pure
+     * component unit: it can be rendered by the offline harness without the
+     * generated Client prelude.
+     *
+     * @param h - React `createElement` (or the harness element factory).
+     * @returns the `conversation.session.panel.activity.item.details` component.
+     */
+    function createSubagentModelRow(h) {
+        function SubagentModelRow({ itemId, useSessions, t }) {
+            // The hook sits at a fixed position: neither share is optional in DSH, so
+            // the branch below is constant for the life of a mounted row.
+            const selection = typeof useSessions === "function" && typeof itemId === "string" && itemId !== ""
+                ? useSessions((state) => selectSubagentModelSelection(state, itemId))
+                : undefined;
+            const route = resolveSubagentModelRoute(selection);
+            if (route === null)
+                return null;
+            const prefix = typeof t === "function" ? t("subagentModel.hoverLabel") : "";
+            return h("div", { className: CLASS.hoverModel, "data-ui-mod-hover-model": "" }, h("span", { className: CLASS.hoverModelLabel }, prefix), h("span", { className: CLASS.hoverModelValue }, route.text));
         }
-        const cardChildren = (card) => Array.from(card.children).filter((node) => !isOwnHoverNode(node));
-        const ownNodes = (card) => Array.from(card.querySelectorAll(HOVER_MODEL_SELECTOR));
-        const stripCard = (card) => {
-            for (const node of ownNodes(card))
-                removeHoverNode(node);
-            card.removeAttribute?.(HOVER_KEY_ATTRIBUTE);
-        };
-        const processCard = (card) => {
-            const children = cardChildren(card);
-            const titleEl = children[0] ?? card.firstElementChild;
-            if (!titleEl) {
-                stripCard(card);
-                return;
-            }
-            const titleText = (titleEl.textContent ?? "").trim();
-            if (titleText === "") {
-                stripCard(card);
-                return;
-            }
-            const secondaryEl = children[1] ?? null;
-            const secondaryText = (secondaryEl?.textContent ?? "").trim();
-            const routes = getRoutes();
-            const primaryMatches = (Array.isArray(routes) ? routes : []).filter((candidate) => candidate && candidate.primaryLabel === titleText);
-            let route = null;
-            if (primaryMatches.length === 1) {
-                route = primaryMatches[0] ?? null;
-            }
-            else if (primaryMatches.length > 1) {
-                // Siblings can share a display name; the owner line tells them apart.
-                const secondaryMatches = primaryMatches.filter((candidate) => candidate.secondaryLabel && secondaryText.includes(candidate.secondaryLabel));
-                if (secondaryMatches.length === 1)
-                    route = secondaryMatches[0] ?? null;
-            }
-            if (!route) {
-                stripCard(card);
-                return;
-            }
-            // Official upgrade guard: never duplicate a model the card already shows.
-            const nativeText = children.map((node) => node.textContent ?? "").join("\n");
-            if (nativeText.includes(`${route.provider}/${route.model}`)) {
-                stripCard(card);
-                return;
-            }
-            const resolvedLabel = typeof label === "function" ? label() : label;
-            const prefix = typeof resolvedLabel === "string" ? resolvedLabel : "";
-            const key = [titleText, secondaryText, route.provider, route.model, route.text, prefix].join("\u0000");
-            const existing = ownNodes(card)[0] ?? null;
-            if (existing && card.getAttribute?.(HOVER_KEY_ATTRIBUTE) === key)
-                return;
-            stripCard(card);
-            const row = document.createElement("div");
-            row.className = "ui-mod-hoverModel";
-            row.setAttribute("data-ui-mod-hover-model", "");
-            const labelNode = document.createElement("span");
-            labelNode.className = "ui-mod-hoverModelLabel";
-            labelNode.textContent = prefix;
-            const valueNode = document.createElement("span");
-            valueNode.className = "ui-mod-hoverModelValue";
-            valueNode.textContent = route.text;
-            row.appendChild(labelNode);
-            row.appendChild(valueNode);
-            const ownerMatched = Boolean(route.secondaryLabel && secondaryText.includes(route.secondaryLabel));
-            const anchor = ownerMatched && secondaryEl ? secondaryEl : titleEl;
-            card.insertBefore(row, anchor.nextSibling ?? null);
-            card.setAttribute?.(HOVER_KEY_ATTRIBUTE, key);
-        };
-        const processAll = () => {
-            if (!document.body || typeof document.querySelectorAll !== "function")
-                return;
-            for (const card of Array.from(document.querySelectorAll(HOVER_CARD_SELECTOR)))
-                processCard(card);
-        };
-        let scheduled = false;
-        let disposed = false;
-        const shouldSchedule = (records) => {
-            if (!Array.isArray(records) || records.length === 0)
-                return true;
-            let docHasCard = null;
-            const hasCard = () => {
-                if (docHasCard === null) {
-                    docHasCard =
-                        typeof document.querySelector === "function"
-                            ? document.querySelector(HOVER_CARD_SELECTOR) !== null
-                            : document.querySelectorAll(HOVER_CARD_SELECTOR).length > 0;
-                }
-                return docHasCard;
-            };
-            for (const mutation of records) {
-                if (mutation.type === "characterData") {
-                    if (isInsideHoverCard(mutation.target))
-                        return true;
-                    continue;
-                }
-                if (mutation.type === "childList") {
-                    if (hasCard())
-                        return true;
-                    for (const added of Array.from(mutation.addedNodes ?? [])) {
-                        if (nodeMatchesOrContainsHoverCard(added))
-                            return true;
-                    }
-                    continue;
-                }
-                return true;
-            }
-            return false;
-        };
-        const scheduleProcess = () => {
-            if (disposed || scheduled)
-                return;
-            scheduled = true;
-            queueMicrotask(() => {
-                scheduled = false;
-                if (disposed)
-                    return;
-                processAll();
-            });
-        };
-        processAll();
-        const observer = new MutationObserver((records) => {
-            if (shouldSchedule(records))
-                scheduleProcess();
-        });
-        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-        const dispose = Object.assign(() => {
-            disposed = true;
-            scheduled = false;
-            observer.disconnect();
-            if (typeof document.querySelectorAll !== "function")
-                return;
-            for (const node of Array.from(document.querySelectorAll(HOVER_MODEL_SELECTOR)))
-                removeHoverNode(node);
-            for (const card of Array.from(document.querySelectorAll(HOVER_CARD_SELECTOR))) {
-                card.removeAttribute(HOVER_KEY_ATTRIBUTE);
-            }
-        }, { refresh: processAll });
-        return dispose;
+        return SubagentModelRow;
     }
 
     // ── src/step-accordion.ts ─────────────────────────────────────────────
@@ -7861,14 +7754,13 @@ window.__ModuleLoader__.load({
      *
      * `createComponents(h, hooks)` takes the host's `createElement`; the Client half
      * passes React's and `tools/build-preview.mjs` passes a tiny shim that renders
-     * to HTML (no hooks), where session-scope components read the current flag once.
-     * That keeps this file importable from Node without React installed.
+     * to HTML (no hooks). That keeps this file importable from Node without React
+     * installed.
      *
      * The rows copy DSH's own preference-row structure: title and description on
      * the left, one control on the right. State arrives through the slot's
      * `useStore` selector hook, so the quick row and the full page always agree.
      */
-    const asString = (value) => (typeof value === "string" ? value : "");
     /**
      * Build every component once, bound to one `createElement`.
      *
@@ -7880,40 +7772,6 @@ window.__ModuleLoader__.load({
     function createComponents(h, hooks = {}) {
         const useState = hooks.useState;
         const useEffect = hooks.useEffect;
-        /**
-         * Subscribe to the read-only `subagentModel` flag. With React hooks the
-         * component repaints on change; without them the single render reads the
-         * current value, which is exactly what a static fixture needs.
-         */
-        function useSubagentModelEnabled(getEnabled, subscribeEnabled) {
-            if (typeof useState === "function" && typeof useEffect === "function") {
-                const [enabled, setEnabled] = useState(() => getEnabled());
-                useEffect(() => subscribeEnabled(() => setEnabled(getEnabled())), [subscribeEnabled, getEnabled]);
-                return enabled;
-            }
-            return getEnabled() === true;
-        }
-        /**
-         * Resolve a `modelSelection` projection to the text both subagent views show.
-         * Returns `null` until both provider and model are recorded, so callers can
-         * render a placeholder or nothing at all instead of a half route.
-         */
-        function resolveModelRoute(selection) {
-            const route = selection?.next ?? selection?.lastUsed;
-            if (!route)
-                return null;
-            const provider = typeof route.provider === "string" ? route.provider.trim() : "";
-            const model = typeof route.model === "string" ? route.model.trim() : "";
-            if (provider === "" || model === "")
-                return null;
-            const effort = typeof route.reasoningEffort === "string" ? route.reasoningEffort.trim() : "";
-            return {
-                provider,
-                model,
-                effort,
-                text: effort === "" ? `${provider}/${model}` : `${provider}/${model} · ${effort}`,
-            };
-        }
         /** A titled settings group; the title is a heading for navigation, not decoration. */
         function Group({ t, titleKey, children }) {
             return h("section", { className: CLASS.section }, h("h4", { className: CLASS.sectionTitle }, t(titleKey)), children);
@@ -8017,88 +7875,6 @@ window.__ModuleLoader__.load({
                 return h("div", { className: CLASS.notice, role: "status" }, t("status.loading"));
             if (writable === false)
                 return h("div", { className: CLASS.notice, role: "status" }, t("status.readOnly"));
-            return null;
-        }
-        /**
-         * Collect the model route of every subagent below one session.
-         *
-         * Labels mirror the official catalog row: `primaryLabel` is the row title,
-         * `secondaryLabel` is the name shown as "负责人" when the title is a
-         * description (or the id when the entry has no description). The collector
-         * walks nested catalogs so a deeper child can still enrich its hover card.
-         */
-        function collectSubagentRoutes({ projectionsBySession, summaries, sessionId, }) {
-            const routes = [];
-            const visited = new Set();
-            const visit = (currentId) => {
-                if (!currentId || visited.has(currentId))
-                    return;
-                visited.add(currentId);
-                const catalog = projectionsBySession?.[currentId]?.values?.subagentCatalog;
-                if (!Array.isArray(catalog))
-                    return;
-                for (const rawEntry of catalog) {
-                    if (!rawEntry || typeof rawEntry !== "object")
-                        continue;
-                    const entry = rawEntry;
-                    const id = asString(entry.id);
-                    if (id === "")
-                        continue;
-                    const summary = summaries?.[id] ?? {};
-                    const description = asString(entry.label) || asString(summary.title);
-                    const mode = asString(entry.mode);
-                    const name = mode === "continuable" || mode === "external" ? asString(entry.name) || id : id;
-                    const primaryLabel = description || name;
-                    const secondaryLabel = description ? name : undefined;
-                    // Live projections are keyed by the child session id; summaries carry a
-                    // second copy. Prefer the live one, fall back to the summary.
-                    const modelSelection = projectionsBySession?.[id]?.values?.modelSelection ?? summary.projectionValues?.modelSelection;
-                    const route = resolveModelRoute(modelSelection);
-                    if (route !== null) {
-                        routes.push({
-                            id,
-                            primaryLabel,
-                            secondaryLabel,
-                            provider: route.provider,
-                            model: route.model,
-                            text: route.text,
-                        });
-                    }
-                    visit(id);
-                }
-            };
-            visit(sessionId);
-            return routes;
-        }
-        /**
-         * Invisible bridge in the right-hand panel.
-         *
-         * It renders `null` (so DSH hides the section), then publishes the model
-         * routes to the Client, which paints them into the official subagent
-         * HoverCards. The panel therefore keeps the official list and gains one
-         * read-only model row instead of a second, duplicate section.
-         */
-        function SubagentModelBridge({ getEnabled, subscribeEnabled, setSubagentRoutes, useSessions, sessionId, }) {
-            const enabled = useSubagentModelEnabled(getEnabled, subscribeEnabled);
-            const projectionsBySession = useSessions((state) => state.projectionsBySession);
-            const summaries = useSessions((state) => state.byId) ?? {};
-            const routeKey = typeof sessionId === "string" && sessionId.length > 0 ? sessionId : "__default__";
-            const syncRoutes = () => {
-                setSubagentRoutes(routeKey, enabled ? collectSubagentRoutes({ projectionsBySession, summaries, sessionId }) : []);
-            };
-            if (typeof useEffect === "function") {
-                useEffect(() => {
-                    syncRoutes();
-                    // Leaving the session must not leave its routes in the observer.
-                    return () => {
-                        setSubagentRoutes(routeKey, []);
-                    };
-                }, [setSubagentRoutes, enabled, projectionsBySession, summaries, sessionId, routeKey]);
-            }
-            else {
-                // Static fixture / preview: no hooks, so publish once during the render.
-                syncRoutes();
-            }
             return null;
         }
         function resolveModelBadgeText(raw) {
@@ -8363,7 +8139,7 @@ window.__ModuleLoader__.load({
             PanelHideRow,
             Notice,
             LivePreview,
-            SubagentModelBridge,
+            SubagentModelLine: createSubagentModelRow(h),
             MainModelProviderLabel,
             DirectSettingsLauncher,
             HideNewSessionAction,
@@ -8872,8 +8648,8 @@ window.__ModuleLoader__.load({
 
     /**
      * Client entry: publish the token layer, keep the reasoning-scroll attribute in
-     * sync, and register the Settings entries plus the two read-only session
-     * contributions.
+     * sync, and register the Settings entries plus the read-only session
+     * contributions (the model label and the subagent activity details row).
      *
      * The build script provides `React`, `storeModule`, `h` and `LOCALE` around this
      * file, and appends `return api;`.
@@ -8888,6 +8664,10 @@ window.__ModuleLoader__.load({
     const UNHIDE_ICON_KEY = "dsh-ui-mod.workspace-unhide";
     /** Id of the single `shell.overlay` entry that hosts the group directory picker. */
     const GROUP_PICKER_OVERLAY_ID = "dsh-ui-mod.group-directory-picker";
+    /** Session-keyed hover-card body of the official subagent activity rows. */
+    const SUBAGENT_MODEL_SLOT = "conversation.session.panel.activity.item.details";
+    /** Key of the official `subagents` activity; our entry replaces its empty body. */
+    const SUBAGENT_ACTIVITY_KEY = "subagents";
     /** Sentinel returned by `renderFactorySlot` when `directory.browser` is absent. */
     const PICKER_UNAVAILABLE = Object.freeze({ __uiModPickerFallback: true });
     const ui = createComponents(h, { useState: React.useState, useEffect: React.useEffect });
@@ -8962,16 +8742,13 @@ window.__ModuleLoader__.load({
         const form = ctx.configForms.get(NAMESPACE);
         const store = createStore();
         let current = readSettings(form.getSnapshot().value);
-        const subagentRoutesBySession = new Map();
-        const subagentListeners = new Set();
-        let lastSubagentEnabled = current.subagentModel === true;
         const showSystemPromptListeners = new Set();
         let lastShowSystemPrompt = current.showSystemPrompt === true;
         let pendingWrites = 0;
         let layer = null;
         let destroyed = false;
         let notice = null;
-        let hoverDispose = null;
+        let subagentModelDispose = null;
         let stepAccordionDispose = null;
         let workspaceGroupsDispose = null;
         let workspaceStatuses = new Map();
@@ -9116,20 +8893,6 @@ window.__ModuleLoader__.load({
             }
             return rendered;
         };
-        const notifySubagentModel = () => {
-            const enabled = current.subagentModel === true;
-            if (enabled === lastSubagentEnabled)
-                return;
-            lastSubagentEnabled = enabled;
-            for (const listener of Array.from(subagentListeners)) {
-                try {
-                    listener();
-                }
-                catch (error) {
-                    console.error("dsh-ui-mod: subagent-model listener failed", error);
-                }
-            }
-        };
         const notifyShowSystemPrompt = () => {
             const enabled = current.showSystemPrompt === true;
             if (enabled === lastShowSystemPrompt)
@@ -9144,36 +8907,6 @@ window.__ModuleLoader__.load({
                 }
             }
         };
-        const getSubagentRoutes = () => {
-            const merged = [];
-            for (const routes of subagentRoutesBySession.values())
-                merged.push(...routes);
-            return merged;
-        };
-        const setSubagentRoutes = (sessionId, entries) => {
-            const key = typeof sessionId === "string" && sessionId.length > 0 ? sessionId : "__default__";
-            const normalized = Array.isArray(entries)
-                ? entries.filter((entry) => Boolean(entry) && typeof entry === "object")
-                : [];
-            if (normalized.length === 0) {
-                subagentRoutesBySession.delete(key);
-            }
-            else {
-                subagentRoutesBySession.set(key, normalized);
-            }
-            hoverDispose?.refresh();
-        };
-        /** Read-only injection for session-scope slots (never a store handle). */
-        const injectSubagentModel = () => ({
-            getEnabled: () => current.subagentModel === true,
-            subscribeEnabled: (listener) => {
-                subagentListeners.add(listener);
-                return () => {
-                    subagentListeners.delete(listener);
-                };
-            },
-            setSubagentRoutes,
-        });
         const statusOf = (snapshot) => snapshot.status ?? "ready";
         const writableOf = (snapshot) => snapshot.writable !== false && statusOf(snapshot) === "ready";
         const storeState = (snapshot) => ({
@@ -9187,7 +8920,6 @@ window.__ModuleLoader__.load({
         const syncStore = (snapshot) => {
             if (destroyed)
                 return;
-            notifySubagentModel();
             notifyShowSystemPrompt();
             const next = storeState(snapshot);
             for (const face of faces.values()) {
@@ -9199,22 +8931,29 @@ window.__ModuleLoader__.load({
                 }
             }
         };
-        /** The only DOM feature left: read-only model rows in official HoverCards. */
-        const syncHoverModels = () => {
+        /**
+         * Read-only model rows in the official subagent activity hover card.
+         *
+         * The row is a session-keyed details entry, so the switch only mounts and
+         * unmounts the registration: no observer, no route cache, and nothing to
+         * clean up by hand when a child Session goes away.
+         */
+        const syncSubagentModels = () => {
             if (destroyed)
                 return;
             if (current.subagentModel === true) {
-                if (hoverDispose === null) {
-                    hoverDispose = installSubagentHoverModels({
-                        getRoutes: getSubagentRoutes,
-                        label: () => t("subagentModel.hoverLabel"),
-                    });
+                if (subagentModelDispose === null) {
+                    subagentModelDispose = injectSlot(SUBAGENT_MODEL_SLOT, () => ctx.slots.register({
+                        name: SUBAGENT_MODEL_SLOT,
+                        key: SUBAGENT_ACTIVITY_KEY,
+                        priority: -10,
+                        locale: LOCALE_NS,
+                    }, ui.SubagentModelLine));
                 }
             }
-            else if (hoverDispose !== null) {
-                hoverDispose();
-                hoverDispose = null;
-                subagentRoutesBySession.clear();
+            else if (subagentModelDispose !== null) {
+                subagentModelDispose();
+                subagentModelDispose = null;
             }
         };
         const syncStepAutoAccordion = () => {
@@ -9428,7 +9167,7 @@ window.__ModuleLoader__.load({
             layer = ctx.theme.overrideTokens(SOURCE, buildTokenMap(current));
             document.documentElement.setAttribute(ATTR.reasoningScroll, current.reasoningScroll);
             document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
-            syncHoverModels();
+            syncSubagentModels();
             syncStepAutoAccordion();
             syncWorkspaceHider();
             syncWorkspaceGroups();
@@ -9443,7 +9182,6 @@ window.__ModuleLoader__.load({
             const snapshot = form.getSnapshot();
             if (force === true || pendingWrites === 0)
                 current = readSettings(snapshot.value);
-            notifySubagentModel();
             notifyShowSystemPrompt();
             syncStore(snapshot);
             if (force === true || pendingWrites === 0)
@@ -9528,7 +9266,6 @@ window.__ModuleLoader__.load({
                 return;
             notice = null;
             current = { ...current, [field]: nextValue };
-            notifySubagentModel();
             notifyShowSystemPrompt();
             publish(field, nextValue);
             applySurface();
@@ -9549,7 +9286,6 @@ window.__ModuleLoader__.load({
                 publish(field, DEFAULTS[field]);
             }
             current = next;
-            notifySubagentModel();
             notifyShowSystemPrompt();
             applySurface();
             for (const field of fields) {
@@ -9593,9 +9329,9 @@ window.__ModuleLoader__.load({
                 layer();
                 layer = null;
             }
-            if (hoverDispose !== null) {
-                hoverDispose();
-                hoverDispose = null;
+            if (subagentModelDispose !== null) {
+                subagentModelDispose();
+                subagentModelDispose = null;
             }
             if (stepAccordionDispose !== null) {
                 stepAccordionDispose();
@@ -9652,13 +9388,11 @@ window.__ModuleLoader__.load({
                 panelHiderDispose();
                 panelHiderDispose = null;
             }
-            subagentRoutesBySession.clear();
             document.documentElement.removeAttribute(ATTR.reasoningScroll);
             document.documentElement.removeAttribute(ATTR.composerHeight);
             document.documentElement.removeAttribute(ATTR.workspaceGroups);
             document.documentElement.removeAttribute(ATTR.hideNewSession);
             faces.clear();
-            subagentListeners.clear();
             showSystemPromptListeners.clear();
         }, "dsh-ui-mod: surface teardown");
         const subscribeSidebarPanels = (listener) => {
@@ -9692,15 +9426,6 @@ window.__ModuleLoader__.load({
             store,
             inject: injectFace("settings.general.item"),
         }, ui.QuickRow));
-        // Invisible bridge that publishes routes to the HoverCard observer.
-        ctx.slots.inject("conversation.session.panel.section", () => ctx.slots.register({
-            name: "conversation.session.panel.section",
-            id: SOURCE,
-            order: 205,
-            label: () => t("subagentModel.panelTitle"),
-            locale: LOCALE_NS,
-            inject: injectSubagentModel,
-        }, ui.SubagentModelBridge));
         ctx.slots.inject("settings.section", () => ctx.slots.register({
             name: "settings.section",
             id: SOURCE,

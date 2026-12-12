@@ -73,7 +73,9 @@ if (shipped === "") {
 const shippedMarkdownCss = shipped
   .split("}")
   .map((chunk) => `${chunk}}`.trim())
-  .filter((rule) => /_markdown_|_tableScroll_|_shiki_|\.md-code-block|\.md-table-wide|ansi-/.test(rule))
+  // DSH builds CSS Modules as `[hash]_[local]`; older bundles used
+  // `_local_hash_line`, so both spellings are accepted here.
+  .filter((rule) => /_markdown|_tableScroll|_shiki|md-code-block|md-table-wide|ansi-/.test(rule))
   .join("\n");
 
 // ── 3. Tokens and stylesheets from the plugin ───────────────────────────────
@@ -307,7 +309,10 @@ ${tokenBlock("dark")}
     <div class="header">UI 修改 · 设置预览</div>
     <div class="column">
       <div class="user"><div class="bubble">现在的白色有点太亮，粗体和正文也区分不开。</div></div>
-      <div class="_markdown_1ypvv_5">
+      <!-- The real transcript hangs below the slot anchor DSH renders around
+           conversation.chat.flow; the plugin's body styles are scoped to it. -->
+      <div data-slot="conversation.chat.flow" style="display:contents">
+      <div class="SywfEa_markdown">
         <p>这里先说结论：<strong>白色太亮</strong>和<strong>粗体看不出来</strong>是两件独立的事。前者是页面底色，后者是中文在两档字重下的必然结果。当前组合为 <code>${esc(active.light)} · ${esc(active.dark)} · ${esc(active.accent)} · ${esc(active.ink)}</code>。</p>
         <h2>一、底色与引用</h2>
         <p>正文墨色与页面底色一起决定阅读时的对比度。行内代码 <code>dsh --profile web</code> 带有独立底板、发丝边框与强调墨色，链接 <a href="#">这个链接</a> 始终保持可点击的蓝色。</p>
@@ -337,6 +342,7 @@ ${tokenBlock("dark")}
           </tbody>
         </table>
       </div>
+      </div>
     </div>
   </div>
 </div>
@@ -360,8 +366,9 @@ ${tokenBlock("dark")}
       <div class="previewStep">工具调用 1 · read_file styles.ts</div>
       <div class="previewStep">工具调用 2 · rg "reasoning.body"</div>
       <div data-variant="think" data-expanded>
-        <div data-slot="conversation.chat.reasoning.body" class="previewReasoning">
-          ${[
+        <div class="previewReasoning">
+          <div data-slot="conversation.chat.reasoning.body" style="display:contents">
+            ${[
             "先确认用户真正想解决的是阅读疲劳，而不是单纯换一个背景色。",
             "底色、墨色、结构强调是三条独立通道，需要分别标定对比度。",
             "结构线只要 3:1 即可，但正文与行内代码必须稳定在 4.5:1 以上。",
@@ -375,11 +382,12 @@ ${tokenBlock("dark")}
             "直接写 scrollbar-width 会让 Chromium 丢弃 WebKit 皮肤。",
             "外层步骤组单独使用 6px 滚动条，并与内层留出间距。",
             "两层滚动条同时出现时，颜色与粗细要能一眼区分。",
-            "预览容器模拟官方 max-height 与 scrollbar-gutter。",
-            "真实界面仍由官方容器负责滚动，插件只提供变量。",
-          ]
-            .map((line) => `<p>${line}</p>`)
-            .join("\n          ")}
+            "官方行把正文包在 padding-left 缩进的 wrapper 里，滚动发生在它上面。",
+            "data-slot 锚点是 display:contents，永远不是滚动盒。",
+            ]
+              .map((line) => `<p>${line}</p>`)
+              .join("\n            ")}
+          </div>
         </div>
       </div>
       <div class="previewStep">工具调用 3 · apply_patch</div>

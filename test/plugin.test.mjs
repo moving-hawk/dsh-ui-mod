@@ -1,9 +1,10 @@
 /**
  * Contract, settings, palette and DOM tests for dsh-ui-mod v0.6.
  *
- * The plugin keeps only official-token theming plus one read-only HoverCard
- * enhancement, so the suite focuses on schema consistency, the four slots,
- * WCAG across all 288 surface/accent/ink combinations, and the HoverCard guard.
+ * The plugin keeps only official-token theming plus one read-only slot
+ * contribution (the subagent model row), so the suite focuses on schema
+ * consistency, the slot contract, WCAG across all 288 surface/accent/ink
+ * combinations, and the model row's resolution and lifecycle.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +17,6 @@ import {
   createInjectHost,
   createRuntime,
   findElement,
-  installHoverCardDom,
   installSidebarNavDom,
   installStepAccordionDom,
   installWorkspaceGroupsDom,
@@ -25,7 +25,7 @@ import {
   render,
   renderSlot,
 } from "./harness.mjs";
-import { installSubagentHoverModels } from "../src/hover-models.ts";
+import { createSubagentModelRow, resolveSubagentModelRoute } from "../src/hover-models.ts";
 import { installStepAutoAccordion } from "../src/step-accordion.ts";
 import {
   aggregateGroupStatus,
@@ -53,7 +53,6 @@ import {
   parseHiddenSidebarPanels,
   toggleHiddenSidebarPanel,
 } from "../src/sidebar-cleanup.ts";
-import { createComponents } from "../src/ui.ts";
 import { ATTR } from "../src/styles.ts";
 import {
   ACCENT_SWATCHES,
@@ -122,7 +121,7 @@ test("registers seven slots without sharing a store across scopes", () => {
   const runtime = boot();
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
     "conversation.input.model.label",
-    "conversation.session.panel.section",
+    "conversation.session.panel.activity.item.details",
     "settings.general.item",
     "settings.launcher",
     "settings.section",
@@ -130,14 +129,14 @@ test("registers seven slots without sharing a store across scopes", () => {
     "sidebar.session.action",
   ]);
   const modelLabel = runtime.slots["conversation.input.model.label"].options;
-  const panel = runtime.slots["conversation.session.panel.section"].options;
+  const details = runtime.slots["conversation.session.panel.activity.item.details"].options;
   const launcher = runtime.slots["settings.launcher"].options;
   const newSessionAction = runtime.slots["sidebar.session.action"].options;
-  assert.equal(panel.order, 205);
+  assert.equal(details.key, "subagents");
   assert.equal(launcher.priority, -10);
   assert.equal(newSessionAction.id, "dsh-ui-mod");
   assert.equal(modelLabel.store, undefined);
-  assert.equal(panel.store, undefined);
+  assert.equal(details.store, undefined);
   assert.equal(launcher.store, undefined);
   assert.equal(newSessionAction.store, undefined);
   assert.deepEqual([...runtime.handleScopes.values()], ["root"]);
@@ -468,7 +467,7 @@ test("locale files are complete, consistent and free of removed options", () => 
     ]) {
       assert.ok(!(`${removed}.desc` in locale), `${removed} copy must be removed`);
     }
-    for (const deadKey of ["advanced.desc", "advanced.summary", "subagentModel.unknown"]) {
+    for (const deadKey of ["advanced.desc", "advanced.summary", "subagentModel.unknown", "subagentModel.panelTitle"]) {
       assert.ok(!(deadKey in locale), `${deadKey} must be removed`);
     }
   }
@@ -541,6 +540,81 @@ test("surface CSS caps reasoning at 240/360/520 and off emits nothing", () => {
   assert.ok(!css.includes('data-ui-mod-reasoning-scroll="off"'));
 });
 
+test("reasoning scroll clips the wrapper, never the display:contents slot anchor", () => {
+  const css = boot().styles[0].textContent;
+  // The official row renders `div.thinkBody > [data-slot="…reasoning.body"]`,
+  // and slot anchors are `display: contents`; clipping on the anchor is inert.
+  const wrapper =
+    '[data-variant="think"][data-expanded] div:has(> [data-slot="conversation.chat.reasoning.body"])';
+  const levels = ["compact", "medium", "tall"];
+  assert.ok(
+    css.includes(`html:is(${levels.map((level) => `[data-ui-mod-reasoning-scroll="${level}"]`).join(", ")}) ${wrapper}`),
+    "the shared reasoning rule must clip the wrapper div",
+  );
+  for (const level of levels) {
+    assert.ok(
+      css.includes(`html[data-ui-mod-reasoning-scroll="${level}"] ${wrapper}`),
+      `missing ${level} max-height on the wrapper div`,
+    );
+  }
+  // No rule may address the anchor itself as a scroll box.
+  assert.ok(
+    !/\[data-slot="conversation\.chat\.reasoning\.body"\]\s*\{/.test(css),
+    "the slot anchor is display:contents and cannot be a scroll box",
+  );
+  const start = css.indexOf("html:is([data-ui-mod-reasoning-scroll");
+  const shared = css.slice(start, css.indexOf("}", start));
+  assert.match(shared, /overflow-y: auto/);
+  assert.match(shared, /padding-right: 8px/);
+  // The wrapper owns the official left indent; the plugin must not rewrite it.
+  assert.ok(!/padding-left\s*:/.test(shared), "the native left indent must survive");
+  assert.ok(!/padding:\s*4px/.test(shared), "the native shorthand must not be re-declared");
+});
+
+test("markdown body styles match the chat transcript and the preview, nothing else", () => {
+  const css = boot().styles[0].textContent;
+  // DSH's slot renderer always wraps `conversation.chat.flow` in a
+  // `[data-slot="conversation.chat.flow"]` anchor, and ui-chat's own scroll
+  // code queries it, so it is the stable transcript seam.
+  const anchor = '[data-slot="conversation.chat.flow"]';
+  assert.ok(css.includes(`${anchor} [class$="_markdown"]`), "the body variant probe is not scoped to the transcript");
+  assert.ok(css.includes(`${anchor} [class*="_markdown "]`), "the compact variant probe is not scoped to the transcript");
+  assert.ok(css.includes(".ui-mod-previewBody)"), "the Settings live preview must keep the shared scope");
+  // `[data-markdown-variant]` only marks the compact variant and also matches
+  // compact Markdown outside the transcript (e.g. the trajectory table); the
+  // legacy `_local_hash_line` spelling predates the shipped `[hash]_[local]`
+  // build, so neither probe may come back.
+  assert.ok(!css.includes("[data-markdown-variant]"), "the compact attribute probe leaked outside the transcript");
+  assert.ok(!css.includes('[class*="_markdown_"]'), "the legacy `_local_hash_line` probe no longer matches any build");
+
+  // Every generated body rule must hang off the transcript anchor (or be the
+  // plugin-owned preview), so plugin details, plans, questions and document
+  // preview keep their shipped Markdown typography.
+  const selectors = [...css.matchAll(/(?:^|\})\s*([^{}]+)\{/g)].map((match) => match[1].trim());
+  const bodySelectors = selectors.filter((selector) => selector.includes("_markdown"));
+  assert.ok(bodySelectors.length >= 10, `expected the full body rule set, found ${bodySelectors.length}`);
+  for (const selector of bodySelectors) {
+    assert.ok(selector.includes(anchor), `a Markdown rule escaped the transcript anchor: ${selector}`);
+  }
+  assert.ok(css.includes('.ui-mod-previewBody) strong'), "the markdown rules must consume the shared scope");
+
+  // Match semantics: CSS Modules builds the root as `[hash]_[local]`, so the
+  // body variant renders `SywfEa_markdown` and compact appends `…_compact`.
+  const scoped = (classList, inChat) => {
+    const classes = String(classList).trim();
+    if (classes.split(/\s+/).includes("ui-mod-previewBody")) return true;
+    if (!inChat) return false;
+    return classes.endsWith("_markdown") || classes.includes("_markdown ");
+  };
+  assert.equal(scoped("SywfEa_markdown", true), true, "body variant inside the transcript must match");
+  assert.equal(scoped("SywfEa_markdown Yalzwq_compact", true), true, "compact variant inside the transcript must match");
+  assert.equal(scoped("SywfEa_markdown", false), false, "a plan/preview/document Markdown root must stay untouched");
+  assert.equal(scoped("SywfEa_markdown Yalzwq_compact", false), false, "the trajectory table's compact Markdown must stay untouched");
+  assert.equal(scoped("ui-mod-previewBody", false), true, "the Settings live preview keeps its own styles");
+  assert.equal(scoped("_markdown_1ypvv_5", true), false, "the retired legacy spelling must not match");
+  assert.equal(scoped("Yalzwq_compact", true), false, "a bare compact class is not a markdown root");
+});
+
 test("composer height overrides the official seat only for non-default levels", () => {
   const css = boot().styles[0].textContent;
   for (const [level, height] of [
@@ -593,7 +667,7 @@ test("component CSS includes namespaced surface dots and the hover row", () => {
   for (const name of ["mist", "paper", "sage"]) assert.ok(css.includes(`.ui-mod-dot-light-${name}`));
   for (const name of ["soft", "midnight", "dusk"]) assert.ok(css.includes(`.ui-mod-dot-dark-${name}`));
   for (const [name] of Object.entries(ACCENT_SWATCHES)) assert.ok(css.includes(`.ui-mod-dot-${name}`));
-  assert.match(css, /\.ui-mod-hoverModel \{[\s\S]{0,200}--dsw-alias-hovercard-label-secondary/);
+  assert.match(css, /\.ui-mod-hoverModel \{[\s\S]{0,200}--dsw-alias-label-secondary/);
   assert.match(css, /\.ui-mod-model-label \{[\s\S]{0,200}display: inline-flex/);
   assert.match(css, /\.ui-mod-model-provider \{[\s\S]{0,200}--dsw-alias-label-tertiary/);
   assert.match(css, /\.ui-mod-model-sep \{[\s\S]{0,200}opacity: 0\.55/);
@@ -607,284 +681,154 @@ test("component CSS includes namespaced surface dots and the hover row", () => {
   assert.ok(css.includes("@media (max-width: 560px)"));
 });
 
-// ── Subagent bridge and HoverCard ───────────────────────────────────────────
-const PANEL_SLOT = "conversation.session.panel.section";
+// ── Subagent activity details slot ─────────────────────────────────────────
+const DETAILS_SLOT = "conversation.session.panel.activity.item.details";
 
-const HOVER_SESSIONS = {
+/** Two children share one display title; ids are the only stable handle. */
+const SUBAGENT_SESSIONS = {
   projectionsBySession: {
-    "sess-1": {
-      values: {
-        subagentCatalog: [
-          { id: "sa-a", label: "代码审查", name: "reviewer-a", mode: "continuable" },
-          { id: "sa-b", label: "代码审查", name: "reviewer-b", mode: "continuable" },
-          { id: "sa-c", name: "no-model", mode: "continuable" },
-          null,
-          "bad",
-        ],
-      },
-    },
     "sa-a": {
       values: {
-        subagentCatalog: [{ id: "sa-a-child", label: "Nested", name: "nested-child", mode: "continuable" }],
         modelSelection: { next: { provider: "opencode-go", model: "deepseek-v4.1-flash", reasoningEffort: "high" } },
       },
     },
-    "sa-a-child": { values: { modelSelection: { next: { provider: "google", model: "gemini-3.8-flash" } } } },
     "sa-b": {
       values: { modelSelection: { next: null, lastUsed: { provider: "anthropic", model: "opus-5.5", reasoningEffort: "medium" } } },
     },
+    "sa-c": { values: {} },
   },
-  byId: { "sa-a": { title: "ignored" }, "sa-b": { title: "ignored" }, "sa-c": { title: "no-model" } },
+  byId: {
+    "sa-summary-only": {
+      projectionValues: { modelSelection: { next: { provider: "google", model: "gemini-3.8-flash" } } },
+    },
+    "sa-half": { projectionValues: { modelSelection: { next: { provider: "openai", model: "" } } } },
+    "sa-empty": {},
+  },
 };
 
-const HOVER_ROUTES = [
-  {
-    id: "sa-a",
-    primaryLabel: "代码审查",
-    secondaryLabel: "reviewer-a",
-    provider: "opencode-go",
-    model: "deepseek-v4.1-flash",
-    text: "opencode-go/deepseek-v4.1-flash · high",
-  },
-  {
-    id: "sa-b",
-    primaryLabel: "代码审查",
-    secondaryLabel: "reviewer-b",
-    provider: "anthropic",
-    model: "opus-5.5",
-    text: "anthropic/opus-5.5 · medium",
-  },
-];
-
-function renderBridge(runtime, sessions = HOVER_SESSIONS, sessionId = "sess-1") {
-  let routes = null;
-  const result = renderSlot(runtime, PANEL_SLOT, {
-    sessions,
-    sessionId,
-    t: translate,
-    decorateFace: (face) => {
-      const original = face.setSubagentRoutes;
-      face.setSubagentRoutes = (sid, entries) => {
-        routes = entries;
-        original(sid, entries);
-      };
-    },
-  });
-  return { ...result, routes };
+function renderModelRow(runtime, itemId, sessions = SUBAGENT_SESSIONS) {
+  return renderSlot(runtime, DETAILS_SLOT, { itemId, sessions, t: translate });
 }
 
-test("bridge renders nothing but publishes recursive routes", () => {
-  const { html, routes } = renderBridge(boot());
-  assert.equal(html, "");
-  assert.equal(routes.length, 3);
-  const byId = Object.fromEntries(routes.map((route) => [route.id, route]));
-  assert.equal(byId["sa-a"].text, "opencode-go/deepseek-v4.1-flash · high");
-  assert.equal(byId["sa-b"].text, "anthropic/opus-5.5 · medium");
-  assert.equal(byId["sa-a-child"].text, "google/gemini-3.8-flash");
-  assert.ok(!("sa-c" in byId));
+test("the details entry is keyed by the official subagents activity", () => {
+  const runtime = boot();
+  const keyed = runtime.keyedSlots.get(`${DETAILS_SLOT}:subagents`);
+  assert.ok(keyed, "the model row must occupy the subagents details cell");
+  assert.equal(keyed.options.key, "subagents");
+  assert.equal(keyed.options.store, undefined, "session slots never receive the root store");
+  assert.equal(keyed.options.locale, "settings.uiMod");
+  assert.equal(keyed.options.priority, -10, "a lower priority keeps the cell without throwing on a duplicate");
+  assert.equal(runtime.slots["conversation.session.panel.section"], undefined, "the invisible bridge is gone");
 });
 
-test("bridge clears its routes when the effect is cleaned up", () => {
-  const effects = [];
-  const components = createComponents(
-    () => null,
-    {
-      useState: (init) => [init(), () => {}],
-      useEffect: (effect) => {
-        effects.push(effect);
-      },
-    },
-  );
-  let routes = [];
-  let seenSessionId = null;
-  components.SubagentModelBridge({
-    t: translate,
-    getEnabled: () => true,
-    subscribeEnabled: () => () => {},
-    setSubagentRoutes: (sid, entries) => {
-      seenSessionId = sid;
-      routes = entries;
-    },
-    useSessions: (selector) => selector(HOVER_SESSIONS),
-    sessionId: "sess-1",
-  });
-  const cleanups = effects.map((effect) => effect());
-  assert.equal(seenSessionId, "sess-1");
-  assert.equal(routes.length, 3);
-  for (const cleanup of cleanups.reverse()) if (typeof cleanup === "function") cleanup();
-  assert.deepEqual(routes, [], "unmount must clear stale session routes");
+test("the model row renders the hovered child's route, keyed by item id", () => {
+  const runtime = boot();
+  const siblingA = renderModelRow(runtime, "sa-a");
+  const siblingB = renderModelRow(runtime, "sa-b");
+  // Identical display titles are irrelevant: the row resolves by itemId.
+  assert.match(siblingA.html, /data-ui-mod-hover-model/);
+  assert.match(siblingA.html, /模型：/);
+  assert.match(siblingA.html, /opencode-go\/deepseek-v4\.1-flash · high/);
+  assert.match(siblingB.html, /anthropic\/opus-5\.5 · medium/);
 });
 
-test("multi-session bridges isolate routes so unmounting session B keeps session A", () => {
-  const runtime = createRuntime();
-  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
-  client.apply(runtime.ctx);
-  const panelEntry = runtime.slots[PANEL_SLOT];
-
-  const mountBridge = (sessionId, sessions) => {
-    const effects = [];
-    const components = createComponents(
-      () => null,
-      {
-        useState: (init) => [init(), () => {}],
-        useEffect: (effect) => {
-          effects.push(effect);
-        },
-      },
-    );
-    const face = panelEntry.options.inject();
-    components.SubagentModelBridge({
-      t: translate,
-      ...face,
-      useSessions: (selector) => selector(sessions),
-      sessionId,
-    });
-    const cleanups = effects.map((effect) => effect());
-    return () => {
-      for (const cleanup of cleanups.reverse()) if (typeof cleanup === "function") cleanup();
-    };
+test("the model row falls back to the summary projection and stays silent without a route", () => {
+  const runtime = boot();
+  assert.match(renderModelRow(runtime, "sa-summary-only").html, /google\/gemini-3\.8-flash/);
+  // The live projection wins over the summary copy when both exist.
+  const shadowed = {
+    projectionsBySession: { "sa-b": { values: { modelSelection: { next: { provider: "deepseek", model: "v4.1" } } } } },
+    byId: { "sa-b": { projectionValues: { modelSelection: { next: { provider: "anthropic", model: "opus-5.5" } } } } },
   };
-
-  const sessionsA = {
-    projectionsBySession: {
-      "sess-a": {
-        values: {
-          subagentCatalog: [{ id: "sa-a", label: "代码审查", name: "reviewer-a", mode: "continuable" }],
-        },
-      },
-      "sa-a": {
-        values: {
-          modelSelection: { next: { provider: "opencode-go", model: "deepseek-v4.1-flash", reasoningEffort: "high" } },
-        },
-      },
-    },
-    byId: {},
-  };
-  const sessionsB = {
-    projectionsBySession: {
-      "sess-b": {
-        values: {
-          subagentCatalog: [{ id: "sa-b", label: "其他任务", name: "worker-b", mode: "continuable" }],
-        },
-      },
-      "sa-b": {
-        values: {
-          modelSelection: { next: { provider: "anthropic", model: "opus-5.5", reasoningEffort: "medium" } },
-        },
-      },
-    },
-    byId: {},
-  };
-
-  const unmountA = mountBridge("sess-a", sessionsA);
-  const unmountB = mountBridge("sess-b", sessionsB);
-  assert.match(dom.card.querySelector("[data-ui-mod-hover-model]").textContent, /deepseek-v4\.1-flash/);
-
-  unmountB();
-  assert.ok(
-    dom.card.querySelector("[data-ui-mod-hover-model]"),
-    "unmounting session B must not clear session A routes",
-  );
-  assert.match(dom.card.querySelector("[data-ui-mod-hover-model]").textContent, /deepseek-v4\.1-flash/);
-
-  unmountA();
-  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
+  const live = renderModelRow(runtime, "sa-b", shadowed);
+  assert.match(live.html, /deepseek\/v4\.1/);
+  assert.ok(!live.html.includes("opus-5.5"), "the live projection must shadow the summary copy");
+  // No route: no projection, a bare provider, an empty selection, or an unknown id.
+  assert.equal(renderModelRow(runtime, "sa-c").html, "");
+  assert.equal(renderModelRow(runtime, "sa-half").html, "");
+  assert.equal(renderModelRow(runtime, "sa-empty").html, "");
+  assert.equal(renderModelRow(runtime, "no-such-session").html, "");
+  assert.equal(renderSlot(runtime, DETAILS_SLOT, { sessions: SUBAGENT_SESSIONS, t: translate }).html, "");
 });
 
-test("hover models inject, disambiguate, respect native text and clean up", async () => {
-  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
-  const dispose = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
-  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]").textContent, "模型：opencode-go/deepseek-v4.1-flash · high");
-  dispose();
-  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
-
-  const sibling = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-b" });
-  const disposeSibling = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
-  assert.match(sibling.card.querySelector("[data-ui-mod-hover-model]").textContent, /anthropic\/opus-5\.5/);
-  disposeSibling();
-
-  const native = installHoverCardDom({
-    title: "代码审查",
-    line: "负责人：reviewer-a",
-    status: "运行中 · opencode-go/deepseek-v4.1-flash",
+test("resolveSubagentModelRoute rejects half routes and keeps the effort suffix", () => {
+  assert.equal(resolveSubagentModelRoute(undefined), null);
+  assert.equal(resolveSubagentModelRoute({}), null);
+  assert.equal(resolveSubagentModelRoute({ next: { provider: " ", model: "x" } }), null);
+  assert.equal(resolveSubagentModelRoute({ next: { provider: "x", model: "  " } }), null);
+  assert.deepEqual(resolveSubagentModelRoute({ lastUsed: { provider: "p", model: "m" } }), {
+    provider: "p",
+    model: "m",
+    effort: "",
+    text: "p/m",
   });
-  const disposeNative = installSubagentHoverModels({ getRoutes: () => HOVER_ROUTES, label: "模型：" });
-  assert.equal(native.card.querySelector("[data-ui-mod-hover-model]"), null);
-  disposeNative();
+  assert.equal(resolveSubagentModelRoute({ next: { provider: "p", model: "m", reasoningEffort: " high " } }).text, "p/m · high");
 });
 
-test("hover models update rendered prefix when dynamic label getter changes", () => {
-  let currentLabel = "模型：";
-  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
-  const dispose = installSubagentHoverModels({
-    getRoutes: () => HOVER_ROUTES,
-    label: () => currentLabel,
-  });
-  assert.equal(
-    dom.card.querySelector("[data-ui-mod-hover-model]").textContent,
-    "模型：opencode-go/deepseek-v4.1-flash · high",
-  );
-  currentLabel = "Model: ";
-  dispose.refresh();
-  assert.equal(
-    dom.card.querySelector("[data-ui-mod-hover-model]").textContent,
-    "Model: opencode-go/deepseek-v4.1-flash · high",
-  );
-  dispose();
+test("the row renders without a document, observer or cleanup handle", () => {
+  // The module is a pure component unit: it takes the element factory and reads
+  // one projection, so it renders where no DOM exists at all.
+  const h = (type, props, ...children) => ({ type, props, children });
+  const Row = createSubagentModelRow(h);
+  const saved = { document: globalThis.document, MutationObserver: globalThis.MutationObserver };
+  delete globalThis.document;
+  delete globalThis.MutationObserver;
+  try {
+    const useSessions = (selector) => selector(SUBAGENT_SESSIONS);
+    const tree = Row({ itemId: "sa-a", useSessions, t: translate });
+    assert.equal(tree.type, "div");
+    assert.equal(tree.props["data-ui-mod-hover-model"], "");
+    assert.match(render(tree), /opencode-go\/deepseek-v4\.1-flash · high/);
+    assert.equal(Row({ itemId: "sa-c", useSessions, t: translate }), null);
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.MutationObserver = saved.MutationObserver;
+  }
 });
 
-test("hover observer skips unrelated characterData, batches via microtask and cancels on dispose", async () => {
-  let routeReads = 0;
-  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
-  const dispose = installSubagentHoverModels({
-    getRoutes: () => {
-      routeReads += 1;
-      return HOVER_ROUTES;
-    },
-    label: "模型：",
-  });
-  assert.equal(routeReads, 1);
-
-  // Unrelated text mutation outside any HoverCard must not schedule a scan.
-  const unrelatedText = document.createTextNode("streaming chunk");
-  document.body.appendChild(unrelatedText);
-  dom.notify([{ type: "characterData", target: unrelatedText, addedNodes: [] }]);
-  await Promise.resolve();
-  assert.equal(routeReads, 1);
-
-  // Multiple mutations inside the HoverCard in the same turn batch into one scan.
-  dom.notify([{ type: "characterData", target: dom.titleEl.childNodes[0], addedNodes: [] }]);
-  dom.notify([{ type: "characterData", target: dom.titleEl.childNodes[0], addedNodes: [] }]);
-  assert.equal(routeReads, 1, "observer scan must defer to microtask");
-  await Promise.resolve();
-  assert.equal(routeReads, 2, "two mutations in one turn must batch into one scan");
-
-  // Disposing before the microtask runs cancels the pending scan.
-  dom.notify([{ type: "characterData", target: dom.titleEl.childNodes[0], addedNodes: [] }]);
-  dispose();
-  await Promise.resolve();
-  assert.equal(routeReads, 2);
-});
-
-test("hover row follows the toggle and teardown", async () => {
-  const runtime = createRuntime();
-  const dom = installHoverCardDom({ title: "代码审查", line: "负责人：reviewer-a" });
-  client.apply(runtime.ctx);
-  renderBridge(runtime);
-  assert.ok(dom.card.querySelector("[data-ui-mod-hover-model]"));
+test("the subagent model switch mounts and unmounts the details entry", async () => {
+  const runtime = boot();
+  const before = runtime.keyedSlots.get(`${DETAILS_SLOT}:subagents`);
+  assert.ok(before);
 
   const settingsPage = renderSlot(runtime, "settings.section");
   settingsPage.face.choose("subagentModel", false);
   await tick();
-  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
+  assert.equal(runtime.keyedSlots.get(`${DETAILS_SLOT}:subagents`), undefined, "off must drop the registration");
+  assert.equal(runtime.slots[DETAILS_SLOT], undefined);
 
   settingsPage.face.choose("subagentModel", true);
   await tick();
-  renderBridge(runtime);
-  assert.ok(dom.card.querySelector("[data-ui-mod-hover-model]"));
+  const after = runtime.keyedSlots.get(`${DETAILS_SLOT}:subagents`);
+  assert.ok(after, "on must register the entry again");
+  assert.notEqual(after, before, "the switch must mint a fresh registration");
+  assert.match(renderModelRow(runtime, "sa-a").html, /deepseek-v4\.1-flash/);
+});
 
+test("teardown disposes the details entry", () => {
+  const runtime = boot();
+  assert.ok(runtime.keyedSlots.get(`${DETAILS_SLOT}:subagents`));
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.equal(dom.card.querySelector("[data-ui-mod-hover-model]"), null);
+  assert.equal(runtime.keyedSlots.get(`${DETAILS_SLOT}:subagents`), undefined);
+  assert.equal(runtime.slots[DETAILS_SLOT], undefined);
+});
+
+test("the details entry is declaration-gated through slots.inject", () => {
+  // DSH's SlotCore throws when a registration targets an undeclared slot, and
+  // hosts older than 0.3.0-alpha.1 never declare this one. `slots.inject` runs
+  // its callback only once a declaration exists, so the entry waits instead of
+  // failing plugin startup.
+  const runtime = createRuntime();
+  const injected = [];
+  const original = runtime.ctx.slots.inject;
+  runtime.ctx.slots.inject = (key, callback) => {
+    injected.push(key);
+    return original(key, callback);
+  };
+  client.apply(runtime.ctx);
+  assert.ok(injected.includes(DETAILS_SLOT), "the details slot must be waited for, not registered blind");
+  assert.ok(runtime.keyedSlots.get(`${DETAILS_SLOT}:subagents`));
+  assert.match(renderModelRow(runtime, "sa-a").html, /deepseek-v4\.1-flash/);
 });
 
 // ── WCAG ────────────────────────────────────────────────────────────────────
@@ -1008,10 +952,11 @@ test("palette: swatches cover every option and accents are distinct", () => {
 test("sidebar tab: boots cleanly without sidebarRightTabs (regression guard)", () => {
   const runtime = boot();
   assert.equal(runtime.sidebarTabs.size, 0);
-  assert.equal(runtime.keyedSlots.size, 0);
+  // Only the subagent model row is keyed; no right-sidebar tab is registered.
+  assert.deepEqual([...runtime.keyedSlots.keys()], [`${DETAILS_SLOT}:subagents`]);
   assert.deepEqual(Object.keys(runtime.slots).sort(), [
     "conversation.input.model.label",
-    "conversation.session.panel.section",
+    "conversation.session.panel.activity.item.details",
     "settings.general.item",
     "settings.launcher",
     "settings.section",
@@ -5313,7 +5258,8 @@ test("official contextMenus: two mutually exclusive icon slots toggle the hider 
   assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
 
   // The static icon keys are rendered through the keyed `contextMenu.icon` slot.
-  assert.deepEqual([...runtime.keyedSlots.keys()].sort(), [
+  const iconKeys = () => [...runtime.keyedSlots.keys()].filter((key) => key.startsWith("contextMenu.icon:")).sort();
+  assert.deepEqual(iconKeys(), [
     "contextMenu.icon:dsh-ui-mod.workspace-hide",
     "contextMenu.icon:dsh-ui-mod.workspace-unhide",
   ]);
@@ -5328,16 +5274,16 @@ test("official contextMenus: two mutually exclusive icon slots toggle the hider 
   assert.equal(dom.sections[0].hasAttribute(HIDDEN_ATTR), false);
   assert.equal(hideButtonOf(dom), null);
   assert.equal(runtime.contextMenuContributions.size, 0);
-  assert.equal(runtime.keyedSlots.size, 0, "icon slots follow the hot switch");
+  assert.deepEqual(iconKeys(), [], "icon slots follow the hot switch");
 
   face.choose("hideWorkspaces", true);
   await tick();
   assert.ok(hideButtonOf(dom));
   assert.equal(runtime.contextMenuContributions.size, 2);
-  assert.equal(runtime.keyedSlots.size, 2);
+  assert.equal(iconKeys().length, 2);
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.contextMenuContributions.size, 0);
-  assert.equal(runtime.keyedSlots.size, 0, "icon slots are released on teardown");
+  assert.deepEqual(iconKeys(), [], "icon slots are released on teardown");
   assert.equal(hideButtonOf(dom), null);
 });
 

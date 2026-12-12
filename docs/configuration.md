@@ -90,7 +90,7 @@
 | :--- | :--- | :--- | :--- |
 | `reasoningScroll` | `off` \| `compact` \| `medium` \| `tall` | `medium` | 展开的思考正文最大高度 240 / 360 / 520px；`off` 仅关闭内层单条思考正文限高，外层步骤组仍保留 6px 官方协议滚动条皮肤 |
 | `composerHeight` | `compact` \| `medium` \| `default` \| `tall` | `default` | 输入框文本区最大高度 144 / 240 / 480px；`default` 不输出规则，保持官方 336px（14 行 × 24px） |
-| `subagentModel` | 布尔 | `true` | 子代理 HoverCard 的只读模型行（`provider/model` 与 effort）；输入栏沿用官方模型选择器 |
+| `subagentModel` | 布尔 | `true` | 按子会话 ID 在官方 HoverCard 追加只读模型行（`provider/model` 与 effort），同名子代理互不影响；输入栏沿用官方模型选择器 |
 | `showModelProvider` | 布尔 | `true` | 主会话输入框模型名称前显示 Provider |
 | `stepAutoAccordion` | 布尔 | `true` | 渐进式步骤手风琴：自动展开当前步骤、折叠已完成步骤 |
 | `showSystemPrompt` | 布尔 | `true` | 在 Turn 1 之前展示初始完整系统提示词（默认折叠，可展开与复制） |

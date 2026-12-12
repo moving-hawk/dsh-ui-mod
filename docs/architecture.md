@@ -12,14 +12,14 @@
 | [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（17 字段全部 `.default().volatile()`） |
 | [`palettes.ts`](../src/palettes.ts) | 颜色表与 token：8 表面、6 强调、墨色五级、chrome/结构线、气泡、Shiki 语法色；`buildTokenMap()` 合成 `{light,dark}` 映射 |
 | [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `WG_CLASS` / `WH_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
-| [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`SubagentModelBridge`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
+| [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
 | [`sidebar-panels.ts`](../src/sidebar-panels.ts) | 右侧栏 `设置` 标签页：注册 `sidebarRightTabs` 扩展 tab 与 `sidebar.right.pane.tab` 渲染体 |
 | [`sidebar-cleanup.ts`](../src/sidebar-cleanup.ts) | `sidebar.panellist` 条目发现、`hiddenSidebarPanels` 解析与切换、非破坏式 DOM 隐藏 |
 | [`step-accordion.ts`](../src/step-accordion.ts) | 渐进式步骤手风琴控制器 |
 | [`workspace-hide.ts`](../src/workspace-hide.ts) | 工作区视觉隐藏控制器：唯一的顶层段发现逻辑（`collectWorkspaceSegments`）、官方图标 sprite 工具 `createSpriteIcon`、共享叠层定位 `positionPopover` 与单实例官方 Tooltip 控制器 `installOfficialTooltip`、`localStorage` 读写与 prune、隐藏属性打标、侧栏顶部可见性按钮、`ProjectRow` 行内隐藏按钮与浮动管理菜单、官方 `contextMenus` 贡献所需的句柄 |
 | [`workspace-groups.ts`](../src/workspace-groups.ts) | 左侧栏工作区分组控制器：复用 `collectWorkspaceSegments` 与 `positionPopover`、排除隐藏成员的 Flex `order` 视觉分组（分组留在首个选中工作区原位置）、整组独立色条测量与动画、标题行三按钮（`···` / 管理隐藏 / 加入工作区，后者委托宿主目录选择器）与隐藏成员面板、分组卡片（6 色 + 改名 + 解散）、带图标的多选右键归组、拖拽调整归属/组内顺序/整组位置、`localStorage` 折叠记忆与无损清理；向宿主暴露 `addWorkspaceToGroup` 供创建工作区后复用同一套写入与展开逻辑 |
 | [`system-prompt.ts`](../src/system-prompt.ts) | 会话开头系统提示词：两个 `uiConversation` 节点定义 + 折叠展示组件 + 槽位挂载 |
-| [`hover-models.ts`](../src/hover-models.ts) | 唯一的通用 DOM 增强：官方子代理 HoverCard 内追加只读模型行 |
+| [`hover-models.ts`](../src/hover-models.ts) | 按活动项的 `itemId` 读取子会话模型，在官方 HoverCard 正文槽位渲染只读模型行 |
 | [`client-main.ts`](../src/client-main.ts) | Client 入口：注入声明、样式表、字典、store、设置写入/回滚、槽位注册与 teardown、`shell.overlay` 目录选择器状态控制器；导出 `api = { inject, apply, dictionaries }` |
 | [`host.ts`](../src/host.ts) | Host 入口：`export const Config = createConfig(z)`，`apply()` 为空 |
 | [`tools/build.mjs`](../tools/build.mjs) | 构建与 `--check` |
@@ -65,7 +65,7 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 | `settings.launcher` | root | `DirectSettingsLauncher`，`priority -10` | `sidebarDirectSettings` |
 | `sidebar.session.action` | root | `HideNewSessionAction`，`id: "dsh-ui-mod"`，`priority -10` | `hideSidebarNewSession` |
 | `conversation.input.model.label` | session | `MainModelProviderLabel`（模型名前的 Provider） | `showModelProvider` |
-| `conversation.session.panel.section` | session | `SubagentModelBridge`（不可见的中转，把路由发布给 HoverCard 观察器），`order 205` | 始终 |
+| `conversation.session.panel.activity.item.details` | session | `key: "subagents"`、`priority: -10`、`locale: "settings.uiMod"`，在官方标题、状态和说明之后追加模型行 | `subagentModel` |
 | `conversation.chat.node` | session | `SystemPromptView`，`key: "ui-mod-system-prompt"` | `showSystemPrompt` 且宿主提供 `uiConversation` |
 | `sidebar.right.pane.tab` | session | `SidebarSettingsTab`，`key: "dsh-ui-mod:settings"` | 宿主提供 `ctx.inject` 与 `sidebarRightTabs` |
 | `shell.overlay` | root（list） | `GroupDirectoryPickerOverlay`（无 DOM，转发 `renderFactorySlot("directory.browser", …)`） | `workspaceGroups`；用 `ctx.slots.inject` 挂载，缺失时退化为直接 `register` |
@@ -75,7 +75,7 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 
 DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。插件据此把设置 store 只交给两个 root 槽位（`settings.general.item`、`settings.section`），session 作用域的槽位一律不用 `store`，改由 `inject` 传入**只读**闭包：
 
-- `injectSubagentModel()` 返回 `{ getEnabled, subscribeEnabled, setSubagentRoutes }`，没有写入通道。
+- 子代理模型行以槽位提供的 `itemId` 为子会话 ID，直接读取会话投影，不传递设置 store，也不按卡片标题匹配。详情正文按 key 独占，实际注册优先级数值小者胜出，同 key 同优先级会冲突。插件声明 `-10`，但 Client Runner 可能改写该值。胜出组件即使没有模型也不会回退到其他同 key 条目。DSH 0.3.0-rc.1 官方未注册 `subagents` 详情正文；原生标题、状态与说明独立渲染，不参与竞争。
 - `injectFace()` 只暴露 `choose`、`resetAll`，以及在 `settings.section` 上额外的 `getSidebarPanels` / `subscribeSidebarPanels`。
 
 `ctx.slots.inject(owner, register)` 是挂载入口；插件用一层包装同时持有外层 inject 与内层 register 的 disposer，保证热切换（例如开关 `sidebarDirectSettings`）时不泄漏槽位。
@@ -92,7 +92,7 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 | `workspaces.create` | 分组标题行的 `project-add` 点击后无可用创建/复用通道，不打开目录选择器；其余分组功能不受影响 |
 | `ctx.slots.inject` | `shell.overlay` 仍直接 `register` 一份 picker 组件，由插件自己的 disposer 负责注销 |
 | `contextMenus` | 不注册官方 `···` 菜单两条互斥隐藏项，也不注册对应的两个 `contextMenu.icon` 键；侧栏顶部可见性按钮、行内隐藏按钮与分组恢复按钮仍可用 |
-| 官方 HoverCard 缺少 `data-session-panel-details` | 只退化为不显示模型行，其余 UI 正常 |
+| 子会话缺少模型投影 | 不显示模型行，保留官方卡片内容 |
 
 ## 样式与 DOM 约束
 
@@ -101,13 +101,13 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 - 颜色只走 `ctx.theme.overrideTokens("dsh-ui-mod", tokenMap)`，每个 token 都是 `{ light, dark }`。插件自有的结构 token 统一用 `--dsh-ui-mod-*` 前缀：`accent`、`accent-wash`、`divider`、`stripe`、`inline-ink`、`inline-border`、`quote-ink`、`banner-ink`、`heading-ink`、`strong-ink`。
 - 官方 token 只读消费：`--dsw-alias-*`、`--dsh-content-font-size` / `--dsh-content-font-delta`、`--dsw-specific-bubble` / `--dsw-specific-bubble-highlight`（用户气泡）、`--dsh-composer-text-max-height`（输入卡，声明在 `[data-composer-seat]` 上，需更高特异性覆盖）。
 - 非 token 化的少量规则（粗体字重、标题墨色、表格斑马纹、行内代码发丝描边）由带 `data-plugin="dsh-ui-mod"` 的 `<style>` 提供；卸载即移除。代码块整体不设规则，描边、圆角与底板完全沿用官方样式。
-- Markdown 作用域限定为 `:is([class*="_markdown_"], [data-markdown-variant], .ui-mod-previewBody)`，不触碰非正文结构。
+- Markdown 正文只在 `[data-slot="conversation.chat.flow"]` 内按 CSS Modules 类名的 `_markdown` 后缀匹配（含多类名），另保留插件预览 `.ui-mod-previewBody`。不对计划、提问或文档预览中的同名组件应用正文样式。
 
 ### 滚动条协议
 
 - 一切滚动条外观都通过官方 `--dsh-scrollbar-*` 变量声明：`--dsh-scrollbar-width`、`--dsh-scrollbar-thumb-border`、`--dsh-scrollbar-track-margin`、`--dsh-scrollbar-thumb`、`--dsh-scrollbar-thumb-hover`。
 - **禁止**写原生 `scrollbar-width` / `scrollbar-color`：一旦出现，Chromium 会丢弃官方 `::-webkit-scrollbar` 皮肤，整块样式失效。测试对此有显式断言。
-- 思考链内层正文 4px、外层步骤组 `[data-step-process-body]` 6px，两级视觉可区分；输入框滚轴只在 `compact/medium/tall` 输出规则。
+- 思考链内层正文 4px、外层步骤组 `[data-step-process-body]` 6px。`conversation.chat.reasoning.body` 锚点是 `display: contents`，限高和滚动应作用于直接包裹它的正文容器。输入框滚轴只在 `compact/medium/tall` 输出规则。
 - `reasoningScroll: "off"` 只停用内层单条思考正文的限高（不输出 `max-height` 规则）；外层步骤组的 6px 官方协议滚动条皮肤仍保留，这是有意设计，不是遗漏。
 
 ### `step-accordion`
@@ -162,7 +162,7 @@ npm run verify      # 以上四步串联：typecheck → lint → check → test
 
 - 契约：模块形状与默认启用的 7 个槽位（3 个常驻 + 3 个默认开启 + `workspaceGroups` 的 `shell.overlay`）及随工作区隐藏开关注册/注销的 2 个 keyed `contextMenu.icon`、`one handle, one scope`、17 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
-- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 注入与去重、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/紧凑卡片表单与右上角删除图标及 `···` 起始对齐/标题行三按钮与隐藏面板/官方 sprite 图标与 dense 行高/拖拽与清理、`shell.overlay` 目录选择器的 `directory.browser` 转发与 `workspaces.create` 归组（迁移/展开/取消隐藏）/缺少 factory 时哨兵占位并同步关闭/取消/错误/reject 复位与热开关注销、工作区隐藏的存储读写与服务全集 prune/段打标/顶部按钮顺序/行内隐藏按钮的插入顺序与清理/浮层定位/官方菜单 icon 槽/分组联动/flat 恢复/嵌套子工作区忽略/全量清理、委托 Tooltip 的延迟显示/卸载触发器的延迟期保护/立即隐藏、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
+- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 按子会话 ID 取模型及缺失降级、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/紧凑卡片表单与右上角删除图标及 `···` 起始对齐/标题行三按钮与隐藏面板/官方 sprite 图标与 dense 行高/拖拽与清理、`shell.overlay` 目录选择器的 `directory.browser` 转发与 `workspaces.create` 归组（迁移/展开/取消隐藏）/缺少 factory 时哨兵占位并同步关闭/取消/错误/reject 复位与热开关注销、工作区隐藏的存储读写与服务全集 prune/段打标/顶部按钮顺序/行内隐藏按钮的插入顺序与清理/浮层定位/官方菜单 icon 槽/分组联动/flat 恢复/嵌套子工作区忽略/全量清理、委托 Tooltip 的延迟显示/卸载触发器的延迟期保护/立即隐藏、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。
 
 ### 常见排错
@@ -178,4 +178,4 @@ npm run verify      # 以上四步串联：typecheck → lint → check → test
 | 分组标题行不出现 | 左侧栏使用了平铺列表/搜索视图（无顶层工作区段），或 `workspaceGroups` 关闭 |
 | 右键菜单没有归组项 | 选中集合为空（先 `Shift` 单击工作区行）或当前还没有任何分组 |
 | 折叠状态没记住 | 浏览器禁用了 `localStorage`；折叠状态存在本地而非配置里 |
-| 子代理 HoverCard 没有模型行 | 路由不完整（缺少 `modelSelection` 的 provider/model）、官方卡片改版丢失 `data-session-panel-details`，或 `subagentModel` 关闭 |
+| 子代理 HoverCard 没有模型行 | 检查 `subagentModel`、`subagents` 详情槽位及对应 `itemId` 的 `modelSelection` 是否有 provider/model |

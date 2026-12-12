@@ -107,7 +107,6 @@
     "subagentModel.hoverLabel": "模型：",
     "subagentModel.off": "关",
     "subagentModel.on": "开",
-    "subagentModel.panelTitle": "子代理模型",
     "systemPrompt.chars": "{count} 字符",
     "systemPrompt.copied": "已复制",
     "systemPrompt.copy": "复制",

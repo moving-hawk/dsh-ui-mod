@@ -569,6 +569,9 @@ export function createRuntime(overrides = {}, options = {}) {
           keyedSlots.set(composite, record);
           return () => {
             keyedSlots.delete(composite);
+            // The name-keyed mirror only survives while some key of the slot
+            // stays registered, mirroring `SlotCore`'s cell semantics.
+            if (slots[options_.name] === record) delete slots[options_.name];
           };
         }
         return () => {
@@ -703,9 +706,6 @@ export function renderSlot(runtime, slotName, scope = {}) {
   const t = scope.t ?? ((key) => key);
   const actions = instance.actions;
   const face = typeof entry.options.inject === "function" ? entry.options.inject(actions) : {};
-  // Let a test wrap injected callbacks (for example to capture route snapshots)
-  // before the component receives them.
-  if (typeof scope.decorateFace === "function") scope.decorateFace(face);
   const tree = entry.Component({
     ...scope,
     t,
@@ -716,180 +716,6 @@ export function renderSlot(runtime, slotName, scope = {}) {
     ...face,
   });
   return { html: render(tree), tree, face, actions, state };
-}
-
-// ── Official HoverCard DOM fixture ──────────────────────────────────────────
-/**
- * A focused DOM for `installSubagentHoverModels()`.
- *
- * It models exactly the official `PanelDetails` shape — `data-session-panel-details`
- * container, title, optional owner line, status, facts — plus the few element
- * methods the observer uses (children, textContent, insertBefore, querySelector,
- * remove). MutationObserver is a stub; tests drive updates with
- * `dispose.refresh()` or `notify()`.
- */
-export function installHoverCardDom({
-  title = "Reviewer",
-  line = "负责人：reviewer",
-  status = "运行中 · 可继续",
-  facts = "12.4k tokens",
-} = {}) {
-  const observers = [];
-
-  const text = (value) => ({ nodeType: 3, parentNode: null, textContent: String(value) });
-
-  function createElement(tag) {
-    const el = {
-      nodeType: 1,
-      tagName: tag.toUpperCase(),
-      childNodes: [],
-      parentNode: null,
-      attributes: {},
-      dataset: {},
-      className: "",
-      isConnected: true,
-    };
-    const children = () => el.childNodes.filter((node) => node.nodeType === 1);
-    Object.defineProperty(el, "children", { get: children });
-    Object.defineProperty(el, "firstElementChild", { get: () => children()[0] ?? null });
-    Object.defineProperty(el, "nextSibling", {
-      get: () => {
-        const siblings = el.parentNode?.childNodes ?? [];
-        const index = siblings.indexOf(el);
-        return index >= 0 ? (siblings[index + 1] ?? null) : null;
-      },
-    });
-    Object.defineProperty(el, "textContent", {
-      get: () => el.childNodes.map((node) => node.textContent ?? "").join(""),
-      set: (value) => {
-        el.childNodes = [];
-        if (value !== undefined && value !== null && value !== "") el.appendChild(text(value));
-      },
-    });
-    el.appendChild = (node) => {
-      node.parentNode = el;
-      el.childNodes.push(node);
-      return node;
-    };
-    el.insertBefore = (node, reference) => {
-      if (node.parentNode) node.parentNode.removeChild(node);
-      node.parentNode = el;
-      if (reference === null || reference === undefined) {
-        el.childNodes.push(node);
-        return node;
-      }
-      const index = el.childNodes.indexOf(reference);
-      if (index < 0) el.childNodes.push(node);
-      else el.childNodes.splice(index, 0, node);
-      return node;
-    };
-    el.removeChild = (node) => {
-      const index = el.childNodes.indexOf(node);
-      if (index >= 0) el.childNodes.splice(index, 1);
-      node.parentNode = null;
-      return node;
-    };
-    el.remove = () => {
-      el.parentNode?.removeChild(el);
-    };
-    el.setAttribute = (name, value) => {
-      el.attributes[name] = String(value);
-    };
-    el.getAttribute = (name) => (name in el.attributes ? el.attributes[name] : null);
-    el.hasAttribute = (name) => name in el.attributes;
-    el.removeAttribute = (name) => {
-      delete el.attributes[name];
-    };
-    el.toggleAttribute = (name, on) => {
-      if (on) el.attributes[name] = "";
-      else delete el.attributes[name];
-    };
-    el.classList = {
-      contains: (name) => el.className.split(/\s+/).includes(name),
-      add: (name) => {
-        const parts = el.className.split(/\s+/).filter(Boolean);
-        if (!parts.includes(name)) parts.push(name);
-        el.className = parts.join(" ");
-      },
-    };
-    const walk = (node, visit) => {
-      for (const child of node.childNodes) {
-        if (child.nodeType !== 1) continue;
-        visit(child);
-        walk(child, visit);
-      }
-    };
-    el.querySelectorAll = (selector) => {
-      const found = [];
-      walk(el, (node) => {
-        if (selector === "[data-ui-mod-hover-model]" && node.hasAttribute("data-ui-mod-hover-model")) found.push(node);
-        if (selector === "[data-session-panel-details]" && node.hasAttribute("data-session-panel-details"))
-          found.push(node);
-      });
-      return found;
-    };
-    el.querySelector = (selector) => el.querySelectorAll(selector)[0] ?? null;
-    return el;
-  }
-
-  const card = createElement("div");
-  card.setAttribute("data-session-panel-details", "");
-  const titleEl = createElement("div");
-  titleEl.textContent = title;
-  card.appendChild(titleEl);
-  let lineEl = null;
-  if (line !== null) {
-    lineEl = createElement("div");
-    lineEl.textContent = line;
-    card.appendChild(lineEl);
-  }
-  const statusEl = createElement("div");
-  statusEl.textContent = status;
-  card.appendChild(statusEl);
-  const factsEl = createElement("div");
-  factsEl.textContent = facts;
-  card.appendChild(factsEl);
-
-  const body = createElement("body");
-  body.appendChild(card);
-  const documentElement = createElement("html");
-  const head = createElement("head");
-
-  globalThis.document = {
-    documentElement,
-    body,
-    head,
-    createElement,
-    createTextNode: (value) => text(value),
-    querySelectorAll: (selector) => {
-      if (selector === "[data-session-panel-details]") return [card];
-      if (selector === "[data-ui-mod-hover-model]") return card.querySelectorAll("[data-ui-mod-hover-model]");
-      return [];
-    },
-    querySelector: (selector) => globalThis.document.querySelectorAll(selector)[0] ?? null,
-  };
-  globalThis.MutationObserver = class MutationObserver {
-    constructor(callback) {
-      this.callback = callback;
-      this.disconnected = false;
-      observers.push(this);
-    }
-    observe() {}
-    disconnect() {
-      this.disconnected = true;
-    }
-  };
-  return {
-    card,
-    titleEl,
-    lineEl,
-    statusEl,
-    factsEl,
-    observers,
-    notify: (records = []) => {
-      for (const observer of observers) if (!observer.disconnected) observer.callback(records);
-    },
-  };
 }
 
 /**

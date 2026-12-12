@@ -1,231 +1,105 @@
 /**
- * Read-only model rows inside the official subagent HoverCard.
+ * Read-only model row for the official subagent activity hover card.
  *
- * This is the only DOM enhancement left in the plugin: it does not restructure
- * the card, only appends one marked row. Bash tokenizing and terminal-session
- * rewriting were removed in 0.6.0 because the official renderer already owns
- * that markup and the maintenance cost outweighed the visual gain.
+ * The row is a plain component contributed through the session-keyed
+ * `conversation.session.panel.activity.item.details` slot with key
+ * `subagents`: DSH renders it inside the row's own
+ * `[data-session-panel-details]` body, after the official title, state and
+ * description lines. There is therefore no DOM observation, no second card and
+ * no route bookkeeping — the projection of the hovered child Session is read
+ * by id, and the row disappears by itself when that projection has no route.
+ *
+ * Scope: this module owns rendering and route resolution only. Registration,
+ * the `subagentModel` switch and teardown belong to the Client entry.
  */
-import type { SubagentRoute } from "./types.ts";
+import type {
+  ComponentFn,
+  CreateElement,
+  ModelRoute,
+  ModelSelection,
+  SessionsState,
+  Translate,
+  UseSessions,
+} from "./types.ts";
+import { CLASS } from "./styles.ts";
 
-type Disposer = () => void;
-
-interface HoverModelOptions {
-  getRoutes: () => SubagentRoute[];
-  label: string | (() => string);
-}
-
-type HoverDisposer = Disposer & { refresh: () => void };
-
-// ── Subagent model rows in the official HoverCard ───────────────────────────
-/** The official panel-details card carries this stable semantic attribute. */
-const HOVER_CARD_SELECTOR = "[data-session-panel-details]";
-/** Our injected row; also the attribute the cleanup/dispose path removes. */
-const HOVER_MODEL_SELECTOR = "[data-ui-mod-hover-model]";
-/** Idempotence key recorded on the card, so our own mutation cannot loop. */
-const HOVER_KEY_ATTRIBUTE = "data-ui-mod-hover-model-key";
-
-const isOwnHoverNode = (node: Element): boolean =>
-  Boolean(node.hasAttribute("data-ui-mod-hover-model") || node.classList.contains("ui-mod-hoverModel"));
-
-function removeHoverNode(node: Node | null): void {
-  if (!node) return;
-  node.parentNode?.removeChild(node);
-}
-
-function isInsideHoverCard(node: Node | null): boolean {
-  let cursor: Node | null = node;
-  while (cursor) {
-    if (cursor.nodeType === 1 && (cursor as Element).hasAttribute?.("data-session-panel-details")) {
-      return true;
-    }
-    cursor = cursor.parentNode;
-  }
-  return false;
-}
-
-function nodeMatchesOrContainsHoverCard(node: Node): boolean {
-  if (node.nodeType !== 1) return false;
-  const el = node as Element;
-  if (el.hasAttribute?.("data-session-panel-details")) return true;
-  if (typeof el.querySelector === "function" && el.querySelector(HOVER_CARD_SELECTOR) !== null) return true;
-  return false;
+/** Owner share DSH hands to one `conversation.session.panel.activity.item.details` entry. */
+export interface SubagentModelRowProps {
+  /** Child Session id of the hovered activity item. */
+  itemId?: string;
+  /** Global selector hook over the Session list (see DSH `GlobalStandardProps`). */
+  useSessions?: UseSessions;
+  /** Locale seat; present because the registration declares a `locale` namespace. */
+  t?: Translate;
 }
 
 /**
- * Enrich the official subagent HoverCards with one read-only model row.
+ * Resolve a `modelSelection` projection to the text the hover card shows.
  *
- * The official card is `[data-session-panel-details]` with a title child, an
- * optional "负责人" line, then status/facts. We never replace or reorder those
- * nodes: the row is inserted after the title (or after the owner line) and is
- * marked `data-ui-mod-hover-model`, so it can be updated and removed without
- * touching official markup.
- *
- * If a future DSH release shows the model natively, the card's own text already
- * contains `provider/model`; this function then removes our row and skips,
- * which keeps us from duplicating the official UI after an upgrade.
- *
- * @param {object} options
- * @param {() => Array<object>} options.getRoutes - current subagent route snapshot.
- * @param {string | (() => string)} options.label - localized prefix or getter, e.g. "模型：" or "Model: ".
- * @returns {Function} disposer with a `.refresh()` method for route updates.
+ * Returns `null` until both provider and model are recorded, so a half route
+ * renders nothing instead of a stray separator or a bare provider name.
  */
-export function installSubagentHoverModels({ getRoutes, label }: HoverModelOptions): HoverDisposer {
-  if (
-    typeof document === "undefined" ||
-    typeof MutationObserver === "undefined" ||
-    !document.body ||
-    typeof document.querySelectorAll !== "function"
-  ) {
-    const noop: HoverDisposer = Object.assign(() => {}, { refresh: () => {} });
-    return noop;
-  }
-
-  const cardChildren = (card: HTMLElement): HTMLElement[] =>
-    Array.from(card.children).filter((node): node is HTMLElement => !isOwnHoverNode(node));
-  const ownNodes = (card: HTMLElement): HTMLElement[] =>
-    Array.from(card.querySelectorAll<HTMLElement>(HOVER_MODEL_SELECTOR));
-
-  const stripCard = (card: HTMLElement): void => {
-    for (const node of ownNodes(card)) removeHoverNode(node);
-    card.removeAttribute?.(HOVER_KEY_ATTRIBUTE);
+export function resolveSubagentModelRoute(selection: ModelSelection | null | undefined): ModelRoute | null {
+  const route = selection?.next ?? selection?.lastUsed;
+  if (!route) return null;
+  const provider = typeof route.provider === "string" ? route.provider.trim() : "";
+  const model = typeof route.model === "string" ? route.model.trim() : "";
+  if (provider === "" || model === "") return null;
+  const effort = typeof route.reasoningEffort === "string" ? route.reasoningEffort.trim() : "";
+  return {
+    provider,
+    model,
+    effort,
+    text: effort === "" ? `${provider}/${model}` : `${provider}/${model} · ${effort}`,
   };
+}
 
-  const processCard = (card: HTMLElement): void => {
-    const children = cardChildren(card);
-    const titleEl = children[0] ?? (card.firstElementChild as HTMLElement | null);
-    if (!titleEl) {
-      stripCard(card);
-      return;
-    }
-    const titleText = (titleEl.textContent ?? "").trim();
-    if (titleText === "") {
-      stripCard(card);
-      return;
-    }
-    const secondaryEl = children[1] ?? null;
-    const secondaryText = (secondaryEl?.textContent ?? "").trim();
-
-    const routes = getRoutes();
-    const primaryMatches = (Array.isArray(routes) ? routes : []).filter(
-      (candidate) => candidate && candidate.primaryLabel === titleText,
-    );
-    let route: SubagentRoute | null = null;
-    if (primaryMatches.length === 1) {
-      route = primaryMatches[0] ?? null;
-    } else if (primaryMatches.length > 1) {
-      // Siblings can share a display name; the owner line tells them apart.
-      const secondaryMatches = primaryMatches.filter(
-        (candidate) => candidate.secondaryLabel && secondaryText.includes(candidate.secondaryLabel),
-      );
-      if (secondaryMatches.length === 1) route = secondaryMatches[0] ?? null;
-    }
-
-    if (!route) {
-      stripCard(card);
-      return;
-    }
-
-    // Official upgrade guard: never duplicate a model the card already shows.
-    const nativeText = children.map((node) => node.textContent ?? "").join("\n");
-    if (nativeText.includes(`${route.provider}/${route.model}`)) {
-      stripCard(card);
-      return;
-    }
-
-    const resolvedLabel = typeof label === "function" ? label() : label;
-    const prefix = typeof resolvedLabel === "string" ? resolvedLabel : "";
-
-    const key = [titleText, secondaryText, route.provider, route.model, route.text, prefix].join("\u0000");
-    const existing = ownNodes(card)[0] ?? null;
-    if (existing && card.getAttribute?.(HOVER_KEY_ATTRIBUTE) === key) return;
-
-    stripCard(card);
-
-    const row = document.createElement("div");
-    row.className = "ui-mod-hoverModel";
-    row.setAttribute("data-ui-mod-hover-model", "");
-    const labelNode = document.createElement("span");
-    labelNode.className = "ui-mod-hoverModelLabel";
-    labelNode.textContent = prefix;
-    const valueNode = document.createElement("span");
-    valueNode.className = "ui-mod-hoverModelValue";
-    valueNode.textContent = route.text;
-    row.appendChild(labelNode);
-    row.appendChild(valueNode);
-
-    const ownerMatched = Boolean(route.secondaryLabel && secondaryText.includes(route.secondaryLabel));
-    const anchor = ownerMatched && secondaryEl ? secondaryEl : titleEl;
-    card.insertBefore(row, anchor.nextSibling ?? null);
-    card.setAttribute?.(HOVER_KEY_ATTRIBUTE, key);
-  };
-
-  const processAll = (): void => {
-    if (!document.body || typeof document.querySelectorAll !== "function") return;
-    for (const card of Array.from(document.querySelectorAll(HOVER_CARD_SELECTOR))) processCard(card as HTMLElement);
-  };
-
-  let scheduled = false;
-  let disposed = false;
-
-  const shouldSchedule = (records: MutationRecord[]): boolean => {
-    if (!Array.isArray(records) || records.length === 0) return true;
-    let docHasCard: boolean | null = null;
-    const hasCard = (): boolean => {
-      if (docHasCard === null) {
-        docHasCard =
-          typeof document.querySelector === "function"
-            ? document.querySelector(HOVER_CARD_SELECTOR) !== null
-            : document.querySelectorAll(HOVER_CARD_SELECTOR).length > 0;
-      }
-      return docHasCard;
-    };
-    for (const mutation of records) {
-      if (mutation.type === "characterData") {
-        if (isInsideHoverCard(mutation.target)) return true;
-        continue;
-      }
-      if (mutation.type === "childList") {
-        if (hasCard()) return true;
-        for (const added of Array.from(mutation.addedNodes ?? [])) {
-          if (nodeMatchesOrContainsHoverCard(added)) return true;
-        }
-        continue;
-      }
-      return true;
-    }
-    return false;
-  };
-
-  const scheduleProcess = (): void => {
-    if (disposed || scheduled) return;
-    scheduled = true;
-    queueMicrotask(() => {
-      scheduled = false;
-      if (disposed) return;
-      processAll();
-    });
-  };
-
-  processAll();
-
-  const observer = new MutationObserver((records) => {
-    if (shouldSchedule(records)) scheduleProcess();
-  });
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-
-  const dispose: HoverDisposer = Object.assign(
-    () => {
-      disposed = true;
-      scheduled = false;
-      observer.disconnect();
-      if (typeof document.querySelectorAll !== "function") return;
-      for (const node of Array.from(document.querySelectorAll(HOVER_MODEL_SELECTOR))) removeHoverNode(node);
-      for (const card of Array.from(document.querySelectorAll(HOVER_CARD_SELECTOR))) {
-        card.removeAttribute(HOVER_KEY_ATTRIBUTE);
-      }
-    },
-    { refresh: processAll },
+/**
+ * Select one child Session's `modelSelection` from the Session list.
+ *
+ * The live projection is authoritative; the summary's copy is the fallback for
+ * Sessions whose projection is still loading. Both arrive untrusted, so the
+ * selector returns the stored reference and the route is resolved after the
+ * hook — a fresh object per `getSnapshot` would break the snapshot cache.
+ */
+export function selectSubagentModelSelection(
+  state: SessionsState | null | undefined,
+  itemId: string,
+): ModelSelection | null | undefined {
+  if (state === null || typeof state !== "object") return undefined;
+  return (
+    state.projectionsBySession?.[itemId]?.values?.modelSelection ??
+    state.byId?.[itemId]?.projectionValues?.modelSelection
   );
-  return dispose;
+}
+
+/**
+ * Build the details-slot component for the official element factory.
+ *
+ * The factory is injected rather than imported so the module stays a pure
+ * component unit: it can be rendered by the offline harness without the
+ * generated Client prelude.
+ *
+ * @param h - React `createElement` (or the harness element factory).
+ * @returns the `conversation.session.panel.activity.item.details` component.
+ */
+export function createSubagentModelRow(h: CreateElement): ComponentFn {
+  function SubagentModelRow({ itemId, useSessions, t }: SubagentModelRowProps) {
+    // The hook sits at a fixed position: neither share is optional in DSH, so
+    // the branch below is constant for the life of a mounted row.
+    const selection =
+      typeof useSessions === "function" && typeof itemId === "string" && itemId !== ""
+        ? useSessions((state) => selectSubagentModelSelection(state, itemId))
+        : undefined;
+    const route = resolveSubagentModelRoute(selection);
+    if (route === null) return null;
+    const prefix = typeof t === "function" ? t("subagentModel.hoverLabel") : "";
+    return h(
+      "div",
+      { className: CLASS.hoverModel, "data-ui-mod-hover-model": "" },
+      h("span", { className: CLASS.hoverModelLabel }, prefix),
+      h("span", { className: CLASS.hoverModelValue }, route.text),
+    );
+  }
+  return SubagentModelRow as ComponentFn;
 }

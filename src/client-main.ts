@@ -1,7 +1,7 @@
 /**
  * Client entry: publish the token layer, keep the reasoning-scroll attribute in
- * sync, and register the Settings entries plus the two read-only session
- * contributions.
+ * sync, and register the Settings entries plus the read-only session
+ * contributions (the model label and the subagent activity details row).
  *
  * The build script provides `React`, `storeModule`, `h` and `LOCALE` around this
  * file, and appends `return api;`.
@@ -9,7 +9,6 @@
 import { DEFAULTS, FIELD_OPTIONS, normalizeStringField, readSettings, isDefaultSettings, changedFields } from "./schema.ts";
 import { buildTokenMap } from "./palettes.ts";
 import { ATTR, buildSurfaceCss, buildUiCss } from "./styles.ts";
-import { installSubagentHoverModels } from "./hover-models.ts";
 import { installStepAutoAccordion } from "./step-accordion.ts";
 import { aggregateWorkspaceStatuses, installWorkspaceGroups } from "./workspace-groups.ts";
 import { createWorkspaceHider, installOfficialTooltip, workspaceKeyOf } from "./workspace-hide.ts";
@@ -33,8 +32,6 @@ import type {
   SettingsField,
   SidebarPanelOption,
   StoreState,
-  SubagentInjection,
-  SubagentRoute,
   WorkspaceHideItem,
 } from "./types.ts";
 import type { WorkspaceHider } from "./workspace-hide.ts";
@@ -55,6 +52,10 @@ const HIDE_ICON_KEY = "dsh-ui-mod.workspace-hide";
 const UNHIDE_ICON_KEY = "dsh-ui-mod.workspace-unhide";
 /** Id of the single `shell.overlay` entry that hosts the group directory picker. */
 const GROUP_PICKER_OVERLAY_ID = "dsh-ui-mod.group-directory-picker";
+/** Session-keyed hover-card body of the official subagent activity rows. */
+const SUBAGENT_MODEL_SLOT = "conversation.session.panel.activity.item.details";
+/** Key of the official `subagents` activity; our entry replaces its empty body. */
+const SUBAGENT_ACTIVITY_KEY = "subagents";
 /** Sentinel returned by `renderFactorySlot` when `directory.browser` is absent. */
 const PICKER_UNAVAILABLE = Object.freeze({ __uiModPickerFallback: true });
 
@@ -147,16 +148,13 @@ export function apply(ctx: ClientContext): void {
   const store = createStore();
 
   let current: Settings = readSettings(form.getSnapshot().value);
-  const subagentRoutesBySession = new Map<string, SubagentRoute[]>();
-  const subagentListeners = new Set<() => void>();
-  let lastSubagentEnabled = current.subagentModel === true;
   const showSystemPromptListeners = new Set<() => void>();
   let lastShowSystemPrompt = current.showSystemPrompt === true;
   let pendingWrites = 0;
   let layer: Disposer | null = null;
   let destroyed = false;
   let notice: string | null = null;
-  let hoverDispose: ReturnType<typeof installSubagentHoverModels> | null = null;
+  let subagentModelDispose: Disposer | null = null;
   let stepAccordionDispose: ReturnType<typeof installStepAutoAccordion> | null = null;
   let workspaceGroupsDispose: ReturnType<typeof installWorkspaceGroups> | null = null;
   let workspaceStatuses: ReadonlyMap<string, CollapsedStatus> = new Map();
@@ -310,19 +308,6 @@ export function apply(ctx: ClientContext): void {
     return rendered;
   };
 
-  const notifySubagentModel = (): void => {
-    const enabled = current.subagentModel === true;
-    if (enabled === lastSubagentEnabled) return;
-    lastSubagentEnabled = enabled;
-    for (const listener of Array.from(subagentListeners)) {
-      try {
-        listener();
-      } catch (error) {
-        console.error("dsh-ui-mod: subagent-model listener failed", error);
-      }
-    }
-  };
-
   const notifyShowSystemPrompt = (): void => {
     const enabled = current.showSystemPrompt === true;
     if (enabled === lastShowSystemPrompt) return;
@@ -335,37 +320,6 @@ export function apply(ctx: ClientContext): void {
       }
     }
   };
-
-  const getSubagentRoutes = (): SubagentRoute[] => {
-    const merged: SubagentRoute[] = [];
-    for (const routes of subagentRoutesBySession.values()) merged.push(...routes);
-    return merged;
-  };
-
-  const setSubagentRoutes = (sessionId: string, entries: SubagentRoute[]): void => {
-    const key = typeof sessionId === "string" && sessionId.length > 0 ? sessionId : "__default__";
-    const normalized = Array.isArray(entries)
-      ? entries.filter((entry): entry is SubagentRoute => Boolean(entry) && typeof entry === "object")
-      : [];
-    if (normalized.length === 0) {
-      subagentRoutesBySession.delete(key);
-    } else {
-      subagentRoutesBySession.set(key, normalized);
-    }
-    hoverDispose?.refresh();
-  };
-
-  /** Read-only injection for session-scope slots (never a store handle). */
-  const injectSubagentModel = (): SubagentInjection => ({
-    getEnabled: () => current.subagentModel === true,
-    subscribeEnabled: (listener: () => void) => {
-      subagentListeners.add(listener);
-      return () => {
-        subagentListeners.delete(listener);
-      };
-    },
-    setSubagentRoutes,
-  });
 
   const statusOf = (snapshot: ConfigSnapshot): string => snapshot.status ?? "ready";
   const writableOf = (snapshot: ConfigSnapshot): boolean =>
@@ -382,7 +336,6 @@ export function apply(ctx: ClientContext): void {
 
   const syncStore = (snapshot: ConfigSnapshot): void => {
     if (destroyed) return;
-    notifySubagentModel();
     notifyShowSystemPrompt();
     const next = storeState(snapshot);
     for (const face of faces.values()) {
@@ -394,20 +347,32 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
-  /** The only DOM feature left: read-only model rows in official HoverCards. */
-  const syncHoverModels = (): void => {
+  /**
+   * Read-only model rows in the official subagent activity hover card.
+   *
+   * The row is a session-keyed details entry, so the switch only mounts and
+   * unmounts the registration: no observer, no route cache, and nothing to
+   * clean up by hand when a child Session goes away.
+   */
+  const syncSubagentModels = (): void => {
     if (destroyed) return;
     if (current.subagentModel === true) {
-      if (hoverDispose === null) {
-        hoverDispose = installSubagentHoverModels({
-          getRoutes: getSubagentRoutes,
-          label: () => t("subagentModel.hoverLabel"),
-        });
+      if (subagentModelDispose === null) {
+        subagentModelDispose = injectSlot(SUBAGENT_MODEL_SLOT, () =>
+          ctx.slots.register(
+            {
+              name: SUBAGENT_MODEL_SLOT,
+              key: SUBAGENT_ACTIVITY_KEY,
+              priority: -10,
+              locale: LOCALE_NS,
+            },
+            ui.SubagentModelLine,
+          ),
+        );
       }
-    } else if (hoverDispose !== null) {
-      hoverDispose();
-      hoverDispose = null;
-      subagentRoutesBySession.clear();
+    } else if (subagentModelDispose !== null) {
+      subagentModelDispose();
+      subagentModelDispose = null;
     }
   };
 
@@ -634,7 +599,7 @@ export function apply(ctx: ClientContext): void {
     layer = ctx.theme.overrideTokens(SOURCE, buildTokenMap(current));
     document.documentElement.setAttribute(ATTR.reasoningScroll, current.reasoningScroll);
     document.documentElement.setAttribute(ATTR.composerHeight, current.composerHeight);
-    syncHoverModels();
+    syncSubagentModels();
     syncStepAutoAccordion();
     syncWorkspaceHider();
     syncWorkspaceGroups();
@@ -648,7 +613,6 @@ export function apply(ctx: ClientContext): void {
     if (destroyed) return;
     const snapshot = form.getSnapshot();
     if (force === true || pendingWrites === 0) current = readSettings(snapshot.value);
-    notifySubagentModel();
     notifyShowSystemPrompt();
     syncStore(snapshot);
     if (force === true || pendingWrites === 0) applySurface();
@@ -726,7 +690,6 @@ export function apply(ctx: ClientContext): void {
 
     notice = null;
     current = { ...current, [field]: nextValue } as Settings;
-    notifySubagentModel();
     notifyShowSystemPrompt();
     publish(field, nextValue);
     applySurface();
@@ -746,7 +709,6 @@ export function apply(ctx: ClientContext): void {
       publish(field, DEFAULTS[field]);
     }
     current = next as unknown as Settings;
-    notifySubagentModel();
     notifyShowSystemPrompt();
     applySurface();
 
@@ -800,9 +762,9 @@ export function apply(ctx: ClientContext): void {
         layer();
         layer = null;
       }
-      if (hoverDispose !== null) {
-        hoverDispose();
-        hoverDispose = null;
+      if (subagentModelDispose !== null) {
+        subagentModelDispose();
+        subagentModelDispose = null;
       }
       if (stepAccordionDispose !== null) {
         stepAccordionDispose();
@@ -858,13 +820,11 @@ export function apply(ctx: ClientContext): void {
         panelHiderDispose();
         panelHiderDispose = null;
       }
-      subagentRoutesBySession.clear();
       document.documentElement.removeAttribute(ATTR.reasoningScroll);
       document.documentElement.removeAttribute(ATTR.composerHeight);
       document.documentElement.removeAttribute(ATTR.workspaceGroups);
       document.documentElement.removeAttribute(ATTR.hideNewSession);
       faces.clear();
-      subagentListeners.clear();
       showSystemPromptListeners.clear();
     },
     "dsh-ui-mod: surface teardown",
@@ -909,21 +869,6 @@ export function apply(ctx: ClientContext): void {
         inject: injectFace("settings.general.item"),
       },
       ui.QuickRow,
-    ),
-  );
-
-  // Invisible bridge that publishes routes to the HoverCard observer.
-  ctx.slots.inject("conversation.session.panel.section", () =>
-    ctx.slots.register(
-      {
-        name: "conversation.session.panel.section",
-        id: SOURCE,
-        order: 205,
-        label: () => t("subagentModel.panelTitle"),
-        locale: LOCALE_NS,
-        inject: injectSubagentModel,
-      },
-      ui.SubagentModelBridge,
     ),
   );
 

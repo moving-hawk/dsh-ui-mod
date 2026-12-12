@@ -4,8 +4,8 @@
  *
  * `createComponents(h, hooks)` takes the host's `createElement`; the Client half
  * passes React's and `tools/build-preview.mjs` passes a tiny shim that renders
- * to HTML (no hooks), where session-scope components read the current flag once.
- * That keeps this file importable from Node without React installed.
+ * to HTML (no hooks). That keeps this file importable from Node without React
+ * installed.
  *
  * The rows copy DSH's own preference-row structure: title and description on
  * the left, one control on the right. State arrives through the slot's
@@ -22,26 +22,18 @@ import {
 } from "./schema.ts";
 import { CLASS } from "./styles.ts";
 import { parseHiddenSidebarPanels, toggleHiddenSidebarPanel } from "./sidebar-cleanup.ts";
+import { createSubagentModelRow } from "./hover-models.ts";
 import type {
   ComponentHooks,
   CreateElement,
   ModelLabelOwnerProps,
-  ModelRoute,
-  ModelSelection,
-  SessionProjection,
-  SessionSummary,
   Settings,
   SidebarPanelOption,
   StoreState,
-  SubagentCatalogEntry,
-  SubagentRoute,
   Translate,
   UiComponents,
-  UseSessions,
   UseStore,
 } from "./types.ts";
-
-const asString = (value: unknown): string => (typeof value === "string" ? value : "");
 
 /**
  * Build every component once, bound to one `createElement`.
@@ -54,43 +46,6 @@ const asString = (value: unknown): string => (typeof value === "string" ? value 
 export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): UiComponents {
   const useState = hooks.useState;
   const useEffect = hooks.useEffect;
-
-  /**
-   * Subscribe to the read-only `subagentModel` flag. With React hooks the
-   * component repaints on change; without them the single render reads the
-   * current value, which is exactly what a static fixture needs.
-   */
-  function useSubagentModelEnabled(
-    getEnabled: () => boolean,
-    subscribeEnabled: (listener: () => void) => () => void,
-  ): boolean {
-    if (typeof useState === "function" && typeof useEffect === "function") {
-      const [enabled, setEnabled] = useState(() => getEnabled());
-      useEffect(() => subscribeEnabled(() => setEnabled(getEnabled())), [subscribeEnabled, getEnabled]);
-      return enabled;
-    }
-    return getEnabled() === true;
-  }
-
-  /**
-   * Resolve a `modelSelection` projection to the text both subagent views show.
-   * Returns `null` until both provider and model are recorded, so callers can
-   * render a placeholder or nothing at all instead of a half route.
-   */
-  function resolveModelRoute(selection: ModelSelection | null | undefined): ModelRoute | null {
-    const route = selection?.next ?? selection?.lastUsed;
-    if (!route) return null;
-    const provider = typeof route.provider === "string" ? route.provider.trim() : "";
-    const model = typeof route.model === "string" ? route.model.trim() : "";
-    if (provider === "" || model === "") return null;
-    const effort = typeof route.reasoningEffort === "string" ? route.reasoningEffort.trim() : "";
-    return {
-      provider,
-      model,
-      effort,
-      text: effort === "" ? `${provider}/${model}` : `${provider}/${model} · ${effort}`,
-    };
-  }
 
   /** A titled settings group; the title is a heading for navigation, not decoration. */
   function Group({ t, titleKey, children }: { t: Translate; titleKey: string; children?: unknown }) {
@@ -351,109 +306,6 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     if (notice) return h("div", { className: CLASS.notice, role: "alert" }, `${t("error.write")} ${t("notice.retry")}`);
     if (status === "loading") return h("div", { className: CLASS.notice, role: "status" }, t("status.loading"));
     if (writable === false) return h("div", { className: CLASS.notice, role: "status" }, t("status.readOnly"));
-    return null;
-  }
-
-  /**
-   * Collect the model route of every subagent below one session.
-   *
-   * Labels mirror the official catalog row: `primaryLabel` is the row title,
-   * `secondaryLabel` is the name shown as "负责人" when the title is a
-   * description (or the id when the entry has no description). The collector
-   * walks nested catalogs so a deeper child can still enrich its hover card.
-   */
-  function collectSubagentRoutes({
-    projectionsBySession,
-    summaries,
-    sessionId,
-  }: {
-    projectionsBySession?: Record<string, SessionProjection | undefined>;
-    summaries?: Record<string, SessionSummary | undefined>;
-    sessionId: string;
-  }): SubagentRoute[] {
-    const routes: SubagentRoute[] = [];
-    const visited = new Set<string>();
-    const visit = (currentId: string): void => {
-      if (!currentId || visited.has(currentId)) return;
-      visited.add(currentId);
-      const catalog = projectionsBySession?.[currentId]?.values?.subagentCatalog;
-      if (!Array.isArray(catalog)) return;
-      for (const rawEntry of catalog) {
-        if (!rawEntry || typeof rawEntry !== "object") continue;
-        const entry = rawEntry as SubagentCatalogEntry;
-        const id = asString(entry.id);
-        if (id === "") continue;
-        const summary = summaries?.[id] ?? {};
-        const description = asString(entry.label) || asString(summary.title);
-        const mode = asString(entry.mode);
-        const name = mode === "continuable" || mode === "external" ? asString(entry.name) || id : id;
-        const primaryLabel = description || name;
-        const secondaryLabel = description ? name : undefined;
-        // Live projections are keyed by the child session id; summaries carry a
-        // second copy. Prefer the live one, fall back to the summary.
-        const modelSelection =
-          projectionsBySession?.[id]?.values?.modelSelection ?? summary.projectionValues?.modelSelection;
-        const route = resolveModelRoute(modelSelection);
-        if (route !== null) {
-          routes.push({
-            id,
-            primaryLabel,
-            secondaryLabel,
-            provider: route.provider,
-            model: route.model,
-            text: route.text,
-          });
-        }
-        visit(id);
-      }
-    };
-    visit(sessionId);
-    return routes;
-  }
-
-  /**
-   * Invisible bridge in the right-hand panel.
-   *
-   * It renders `null` (so DSH hides the section), then publishes the model
-   * routes to the Client, which paints them into the official subagent
-   * HoverCards. The panel therefore keeps the official list and gains one
-   * read-only model row instead of a second, duplicate section.
-   */
-  function SubagentModelBridge({
-    getEnabled,
-    subscribeEnabled,
-    setSubagentRoutes,
-    useSessions,
-    sessionId,
-  }: {
-    getEnabled: () => boolean;
-    subscribeEnabled: (listener: () => void) => () => void;
-    setSubagentRoutes: (sessionId: string, entries: SubagentRoute[]) => void;
-    useSessions: UseSessions;
-    sessionId: string;
-  }) {
-    const enabled = useSubagentModelEnabled(getEnabled, subscribeEnabled);
-    const projectionsBySession = useSessions((state) => state.projectionsBySession);
-    const summaries = useSessions((state) => state.byId) ?? {};
-    const routeKey = typeof sessionId === "string" && sessionId.length > 0 ? sessionId : "__default__";
-    const syncRoutes = (): void => {
-      setSubagentRoutes(
-        routeKey,
-        enabled ? collectSubagentRoutes({ projectionsBySession, summaries, sessionId }) : [],
-      );
-    };
-    if (typeof useEffect === "function") {
-      useEffect(() => {
-        syncRoutes();
-        // Leaving the session must not leave its routes in the observer.
-        return () => {
-          setSubagentRoutes(routeKey, []);
-        };
-      }, [setSubagentRoutes, enabled, projectionsBySession, summaries, sessionId, routeKey]);
-    } else {
-      // Static fixture / preview: no hooks, so publish once during the render.
-      syncRoutes();
-    }
     return null;
   }
 
@@ -909,7 +761,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     PanelHideRow,
     Notice,
     LivePreview,
-    SubagentModelBridge,
+    SubagentModelLine: createSubagentModelRow(h),
     MainModelProviderLabel,
     DirectSettingsLauncher,
     HideNewSessionAction,

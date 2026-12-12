@@ -34,11 +34,39 @@ export const ATTR = Object.freeze({
   hiddenWorkspaceCluster: "data-ui-mod-workspace-hide-cluster",
 } as const);
 
-/** Markdown containers this plugin may style: the real transcript and the preview. */
-const SCOPE = ':is([class*="_markdown_"], [data-markdown-variant], .ui-mod-previewBody)';
+/**
+ * Markdown containers this plugin may style: the chat transcript and the preview.
+ *
+ * DSH's slot renderer wraps `conversation.chat.flow` in a
+ * `[data-slot="conversation.chat.flow"]` anchor (`display: contents`) and
+ * documents that anchor as the stable seam for out-of-tree styles; ui-chat's
+ * own scroll code queries the same anchor. Every assistant and reasoning body
+ * hangs below it, while plugin details, plan previews, question cards and the
+ * document preview render Markdown elsewhere — scoping here keeps their shipped
+ * typography untouched instead of restyling every `_markdown` container.
+ *
+ * CSS Modules in DSH's client packages are built with the `[hash]_[local]`
+ * pattern, so the transcript root lands in the DOM as `SywfEa_markdown`, and
+ * the compact variant appends `…_compact` as a second class
+ * (`…_markdown …_compact`): the suffix form matches the body variant and the
+ * mid-class form matches compact. `.ui-mod-previewBody` keeps the offline
+ * preview and the Settings live preview self-styled.
+ */
+const CHAT_FLOW = '[data-slot="conversation.chat.flow"]';
+const SCOPE = `:is(${CHAT_FLOW} [class$="_markdown"], ${CHAT_FLOW} [class*="_markdown "], .ui-mod-previewBody)`;
 
-/** The expanded reasoning body the official UI renders. */
-const REASONING_BODY = '[data-variant="think"][data-expanded] [data-slot="conversation.chat.reasoning.body"]';
+/**
+ * The expanded reasoning scroll box.
+ *
+ * `[data-slot="conversation.chat.reasoning.body"]` is the slot's anchor wrapper
+ * and is deliberately `display: contents`, so it can never be a scroll box:
+ * `max-height`/`overflow` on it are inert. The element that actually clips is
+ * the `div.thinkBody` the official row renders around the anchor — it also owns
+ * the native left indent (`padding-left: 22px + font delta`), which this plugin
+ * must leave untouched.
+ */
+const REASONING_BODY_SLOT = '[data-slot="conversation.chat.reasoning.body"]';
+const REASONING_BODY = `[data-variant="think"][data-expanded] div:has(> ${REASONING_BODY_SLOT})`;
 /** The official container for the whole tool-call step group. */
 const PROCESS_GROUP_BODY = "[data-step-process-body]";
 /** The official composer seat, where `--dsh-composer-text-max-height` lives. */
@@ -243,7 +271,8 @@ export function buildSurfaceCss(): string {
   // it off custom properties. Never declare `scrollbar-width`/`scrollbar-color`
   // here: Chromium drops the whole WebKit skin on that element. The inner
   // reasoning body gets a lighter 4px bar; the outer step group a steadier 6px
-  // one, so the two remain visually distinct.
+  // one, so the two remain visually distinct. Only `padding-right` is touched:
+  // the wrapper's `padding-left` is the official indent and must survive.
   const REASONING_LEVELS = ["compact", "medium", "tall"] as const;
   const REASONING_HEIGHT: Record<string, number> = { compact: 240, medium: 360, tall: 520 };
   blocks.push(
@@ -1344,8 +1373,9 @@ export function buildUiCss(): string {
         "  font-weight: 600;",
       ].join("\n"),
     ),
-    // Model row inside the official subagent HoverCard. Sizes and the token
-    // follow PanelDetails.module.css, so the row reads as one of the card's own
+    // Model row in the details body of the official subagent activity HoverCard.
+    // The card uses `surface="theme"`, so sizes and the label token follow
+    // PanelDetails.module.css (`.line`): the row reads as one of the card's own
     // lines rather than as a widget.
     rule(
       `.${CLASS.hoverModel}`,
@@ -1353,7 +1383,7 @@ export function buildUiCss(): string {
         "  display: flex;",
         "  gap: 4px;",
         "  min-width: 0;",
-        "  color: var(--dsw-alias-hovercard-label-secondary);",
+        "  color: var(--dsw-alias-label-secondary);",
         "  font-size: 12px;",
         "  line-height: 16px;",
         "  overflow-wrap: anywhere;",

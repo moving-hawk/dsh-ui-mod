@@ -101,15 +101,6 @@ export interface ModelRoute {
   text: string;
 }
 
-export interface SubagentRoute {
-  id: string;
-  primaryLabel: string;
-  secondaryLabel?: string;
-  provider: string;
-  model: string;
-  text: string;
-}
-
 /** A route as projected by the Host; its fields arrive untrusted. */
 export interface ModelRouteSource {
   provider?: unknown;
@@ -122,15 +113,8 @@ export interface ModelSelection {
   lastUsed?: ModelRouteSource | null;
 }
 
-export interface SubagentCatalogEntry {
-  id?: unknown;
-  label?: unknown;
-  name?: unknown;
-  mode?: unknown;
-}
-
+/** One entry of the Session list's `byId` map; only the projection copy is read. */
 export interface SessionSummary {
-  title?: unknown;
   projectionValues?: {
     modelSelection?: ModelSelection;
     [key: string]: unknown;
@@ -138,14 +122,15 @@ export interface SessionSummary {
   [key: string]: unknown;
 }
 
+/** One entry of the Session list's `projectionsBySession` map. */
 export interface SessionProjection {
   values?: {
-    subagentCatalog?: unknown;
     modelSelection?: ModelSelection;
     [key: string]: unknown;
   };
 }
 
+/** Structural view of DSH's `useSessions` selector hook. */
 export interface SessionsState {
   projectionsBySession?: Record<string, SessionProjection | undefined>;
   byId?: Record<string, SessionSummary | undefined>;
@@ -584,7 +569,8 @@ export interface UiComponents {
   PanelHideRow: ComponentFn;
   Notice: ComponentFn;
   LivePreview: ComponentFn;
-  SubagentModelBridge: ComponentFn;
+  /** `conversation.session.panel.activity.item.details` entry for key `subagents`. */
+  SubagentModelLine: ComponentFn;
   MainModelProviderLabel: ComponentFn;
   DirectSettingsLauncher: ComponentFn;
   HideNewSessionAction: ComponentFn;
@@ -603,13 +589,6 @@ export interface ComponentHooks {
 export interface SidebarPanels {
   SettingsTabIcon: ComponentFn;
   SidebarSettingsTab: ComponentFn;
-}
-
-/** Read-only subscription handed to session-scope slots instead of a store. */
-export interface SubagentInjection {
-  getEnabled(): boolean;
-  subscribeEnabled(listener: () => void): () => void;
-  setSubagentRoutes(sessionId: string, entries: SubagentRoute[]): void;
 }
 
 // ── Generated globals ───────────────────────────────────────────────────────

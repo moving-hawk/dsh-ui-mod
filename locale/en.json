@@ -107,7 +107,6 @@
     "subagentModel.hoverLabel": "Model: ",
     "subagentModel.off": "Off",
     "subagentModel.on": "On",
-    "subagentModel.panelTitle": "Subagent models",
     "systemPrompt.chars": "{count} chars",
     "systemPrompt.copied": "Copied",
     "systemPrompt.copy": "Copy",
