@@ -1423,8 +1423,8 @@ window.__ModuleLoader__.load({
             blocks.push(rule(`html[${ATTR.composerHeight}="${level}"] ${COMPOSER_SEAT}`, `  --dsh-composer-text-max-height: ${height}px;`));
         }
         // ── Left-sidebar cleanup ──────────────────────────────────────────────────
-        // Instant sidebar toggle: drop the official expand/collapse transitions and
-        // animations on the sidebars, and isolate block-math layout plus paint the
+        // Instant sidebar toggle: drop the official expand/collapse transitions on
+        // the sidebars, and isolate block-math layout plus paint the
         // off-screen transcript rows lazily so math-heavy transcripts do not reflow
         // through the whole conversation on every toggle.
         const instantScope = `html[${ATTR.instantSidebarToggle}="on"]`;
@@ -1436,14 +1436,6 @@ window.__ModuleLoader__.load({
             `${instantScope} [data-sidebar-right-panel] [data-dockkit-empty]`,
             `${instantScope} [data-sidebar-right-panel] [data-dockkit-divider]`,
         ].join(",\n"), "  transition: none !important;"), 
-        // Only while the host marks the sidebar as animating, suppress keyframe
-        // animations in its subtree (wide-in / rail-in / rail-fade-in). Do not
-        // cover the stable `[data-slot="sidebar"]` anchor: that would also stop
-        // running-session spinners and settings-dialog animations at rest.
-        rule([
-            `${instantScope} [data-sidebar-animating]`,
-            `${instantScope} [data-sidebar-animating] *`,
-        ].join(",\n"), "  animation: none !important;"), 
         // Skip off-screen transcript rows (assistant steps, turn processes) so
         // their KaTeX layout is not recalculated on a toggle. Exclusions:
         // `[hidden]` keeps `hidden="until-found"` rows compatible with browser

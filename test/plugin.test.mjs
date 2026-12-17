@@ -215,7 +215,7 @@ test("instantSidebarToggle defaults true, validates and toggles the DOM attribut
   assert.equal(runtime.attributes.has("data-ui-mod-instant-sidebar-toggle"), false);
 });
 
-test("instantSidebarToggle CSS disables sidebar transitions and animations, contains math and defers off-screen rows", () => {
+test("instantSidebarToggle CSS disables sidebar transitions, contains math and defers off-screen rows", () => {
   const css = boot().styles[0].textContent;
   const scope = 'html[data-ui-mod-instant-sidebar-toggle="on"]';
   for (const selector of [
@@ -244,11 +244,8 @@ test("instantSidebarToggle CSS disables sidebar transitions and animations, cont
     "block math is layout-contained under the same scope",
   );
   assert.ok(
-    css.includes(
-      `${scope} [data-sidebar-animating],\n` +
-        `${scope} [data-sidebar-animating] * {\n  animation: none !important;\n}`,
-    ),
-    "only the animating sidebar subtree shares one animation-off block",
+    !css.includes("animation: none !important"),
+    "sidebar keyframe animations are not suppressed",
   );
   assert.ok(
     css.includes(

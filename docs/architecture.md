@@ -120,7 +120,7 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 ### `instantSidebarToggle`
 
 - **属性开关**：`client-main.ts` 的 `syncInstantSidebarToggle()` 随配置在 `<html>` 上写入或移除 `data-ui-mod-instant-sidebar-toggle="on"`，`dispose()` 时一并移除，不依赖 DOM 监听器。
-- **过渡与动画关闭**：`buildSurfaceCss()` 在 `html[data-ui-mod-instant-sidebar-toggle="on"]` 作用域下对 `[data-animating]:has(> [data-rightbar-col])`、其 `> [data-side]`、`[data-sidebar-animating]` 以及 `[data-sidebar-right-panel]` 内的 `[data-dockkit-host="dock"]` / `[data-dockkit-empty]` / `[data-dockkit-divider]` 统一输出 `transition: none !important`。同一作用域仅对 `[data-sidebar-animating]` 及其子树输出 `animation: none !important`，在宿主标记动画期间压掉 `.wide` 的 200ms `wide-in` 与 `.railIn` 的 150ms `rail-in` / `rail-fade-in`；不覆盖常驻的 `[data-slot="sidebar"]` 锚点，避免平时误伤左侧栏运行中会话的 spinner/loader 与设置弹窗动画。
+- **过渡关闭**：`buildSurfaceCss()` 在 `html[data-ui-mod-instant-sidebar-toggle="on"]` 作用域下对 `[data-animating]:has(> [data-rightbar-col])`、其 `> [data-side]`、`[data-sidebar-animating]` 以及 `[data-sidebar-right-panel]` 内的 `[data-dockkit-host="dock"]` / `[data-dockkit-empty]` / `[data-dockkit-divider]` 统一输出 `transition: none !important`。
 - **屏外消息懒渲染**：同一作用域对 `[data-slot="conversation.chat.flow"]` 的直接 `[data-chat-flow-key]` 子行输出 `content-visibility: auto` 与 `contain-intrinsic-size: auto 120px`，让屏外 `assistant-step` / `turn-process` 等消息跳过 KaTeX 公式布局重排，仅保留 120px 估算行高。选择器显式排除 `[hidden]`（不干扰 `hidden="until-found"` 行的浏览器查找与 reveal）、`turn-tail` / `user` / `steering`（这些行内 `MessageIconActions` 的 Tooltip 非 Portal，气泡随行渲染）、`:empty` 行以及含空 `conversation.chat.node` 槽锚点的行（空 Seat 不得按 120px 占位）。
 - **块级公式布局隔离**：同一作用域下对 `[data-slot="conversation.chat.flow"] .katex-display` 输出 `contain: layout style`，避免侧栏切换时公式密集会话反复触发整段重排。
 
