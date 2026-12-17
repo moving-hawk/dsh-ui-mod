@@ -1,5 +1,5 @@
 /**
- * The single source of truth for the plugin's eighteen settings.
+ * The single source of truth for the plugin's seventeen settings.
  *
  * `src/host.ts` builds the Host schema from `createConfig`; `tools/build.mjs`
  * inlines it into `client.js`; the tests compare schema, bundle patch and both
@@ -31,7 +31,7 @@ export const LEADING_IDS: readonly LeadingLevel[] = ["compact", "normal", "loose
 export const REASONING_SCROLL_IDS: readonly ReasoningScrollLevel[] = ["off", "compact", "medium", "tall"];
 export const COMPOSER_HEIGHT_IDS: readonly ComposerHeightLevel[] = ["compact", "medium", "default", "tall"];
 
-/** The single source of truth for the plugin's eighteen settings. */
+/** The single source of truth for the plugin's seventeen settings. */
 export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   light: LIGHT_IDS,
   dark: DARK_IDS,
@@ -50,7 +50,6 @@ export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   hideSidebarNewSession: null,
   hiddenSidebarPanels: "string",
   hideWorkspaces: null,
-  instantSidebarToggle: null,
 });
 
 export const DEFAULTS: Settings = Object.freeze({
@@ -71,7 +70,6 @@ export const DEFAULTS: Settings = Object.freeze({
   hideSidebarNewSession: true,
   hiddenSidebarPanels: "",
   hideWorkspaces: true,
-  instantSidebarToggle: true,
 });
 
 /** Field names in schema order; reset and tests walk this list. */
@@ -217,7 +215,6 @@ export function readSettings(raw: unknown): Settings {
     hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
     hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
     hideWorkspaces: readField(raw, "hideWorkspaces"),
-    instantSidebarToggle: readField(raw, "instantSidebarToggle"),
   };
 }
 

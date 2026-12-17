@@ -107,10 +107,6 @@ window.__ModuleLoader__.load({
           "hideWorkspaces.desc": "允许把单个工作区连同其会话从左侧栏视觉隐藏；官方数据、当前会话与搜索结果不受影响，隐藏状态只存浏览器本地。",
           "hideWorkspaces.off": "关",
           "hideWorkspaces.on": "开",
-          "instantSidebarToggle": "侧边栏瞬切",
-          "instantSidebarToggle.desc": "关闭左右侧栏展开/收起的过渡动画，并对块级数学公式做布局隔离，消除公式密集会话中切换侧栏的卡顿。",
-          "instantSidebarToggle.off": "关",
-          "instantSidebarToggle.on": "开",
           "ink": "正文墨色",
           "ink.deep": "浓黑",
           "ink.desc": "只改正文与次要文字的深浅，标题不受影响。",
@@ -261,10 +257,6 @@ window.__ModuleLoader__.load({
           "hideWorkspaces.desc": "Allow individual workspaces and their sessions to be visually hidden from the left sidebar; official data, open sessions and search results are untouched, and hidden keys live only in browser-local storage.",
           "hideWorkspaces.off": "Off",
           "hideWorkspaces.on": "On",
-          "instantSidebarToggle": "Instant sidebar toggle",
-          "instantSidebarToggle.desc": "Disable the left/right sidebar expand and collapse transitions and isolate block-level math layout to remove jank when toggling sidebars in math-heavy conversations.",
-          "instantSidebarToggle.off": "Off",
-          "instantSidebarToggle.on": "On",
           "ink": "Body ink",
           "ink.deep": "Deep",
           "ink.desc": "Changes body and secondary text only; headings are unaffected.",
@@ -385,7 +377,7 @@ window.__ModuleLoader__.load({
     const LEADING_IDS = ["compact", "normal", "loose"];
     const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
     const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-    /** The single source of truth for the plugin's eighteen settings. */
+    /** The single source of truth for the plugin's seventeen settings. */
     const FIELD_OPTIONS = Object.freeze({
         light: LIGHT_IDS,
         dark: DARK_IDS,
@@ -404,7 +396,6 @@ window.__ModuleLoader__.load({
         hideSidebarNewSession: null,
         hiddenSidebarPanels: "string",
         hideWorkspaces: null,
-        instantSidebarToggle: null,
     });
     const DEFAULTS = Object.freeze({
         light: "mist",
@@ -424,7 +415,6 @@ window.__ModuleLoader__.load({
         hideSidebarNewSession: true,
         hiddenSidebarPanels: "",
         hideWorkspaces: true,
-        instantSidebarToggle: true,
     });
     /** Field names in schema order; reset and tests walk this list. */
     const FIELD_NAMES = Object.freeze(Object.keys(DEFAULTS));
@@ -572,7 +562,6 @@ window.__ModuleLoader__.load({
             hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
             hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
             hideWorkspaces: readField(raw, "hideWorkspaces"),
-            instantSidebarToggle: readField(raw, "instantSidebarToggle"),
         };
     }
     /** True when every field still equals its default. */
@@ -1204,7 +1193,6 @@ window.__ModuleLoader__.load({
         hiddenPanel: "data-ui-mod-hidden-panel",
         hiddenWorkspace: "data-ui-mod-hidden-workspace",
         hiddenWorkspaceCluster: "data-ui-mod-workspace-hide-cluster",
-        instantSidebarToggle: "data-ui-mod-instant-sidebar-toggle",
     });
     /**
      * Markdown containers this plugin may style: the chat transcript and the preview.
@@ -1423,26 +1411,6 @@ window.__ModuleLoader__.load({
             blocks.push(rule(`html[${ATTR.composerHeight}="${level}"] ${COMPOSER_SEAT}`, `  --dsh-composer-text-max-height: ${height}px;`));
         }
         // ── Left-sidebar cleanup ──────────────────────────────────────────────────
-        // Instant sidebar toggle: drop the official expand/collapse transitions on
-        // the sidebars, and isolate block-math layout plus paint the
-        // off-screen transcript rows lazily so math-heavy transcripts do not reflow
-        // through the whole conversation on every toggle.
-        const instantScope = `html[${ATTR.instantSidebarToggle}="on"]`;
-        blocks.push(rule([
-            `${instantScope} [data-animating]:has(> [data-rightbar-col])`,
-            `${instantScope} [data-animating]:has(> [data-rightbar-col]) > [data-side]`,
-            `${instantScope} [data-sidebar-animating]`,
-            `${instantScope} [data-sidebar-right-panel] [data-dockkit-host="dock"]`,
-            `${instantScope} [data-sidebar-right-panel] [data-dockkit-empty]`,
-            `${instantScope} [data-sidebar-right-panel] [data-dockkit-divider]`,
-        ].join(",\n"), "  transition: none !important;"), 
-        // Skip off-screen transcript rows (assistant steps, turn processes) so
-        // their KaTeX layout is not recalculated on a toggle. Exclusions:
-        // `[hidden]` keeps `hidden="until-found"` rows compatible with browser
-        // find; turn-tail / user / steering rows render MessageIconActions with a
-        // non-portal Tooltip inside the row; empty rows and empty
-        // conversation.chat.node seats must not reserve the 120px placeholder.
-        rule(`${instantScope} ${CHAT_FLOW} > [data-chat-flow-key]:not([hidden]):not([data-chat-flow-kind="turn-tail"]):not([data-chat-flow-kind="user"]):not([data-chat-flow-kind="steering"]):not(:empty):not(:has(> [data-slot="conversation.chat.node"]:empty))`, "  content-visibility: auto;\n  contain-intrinsic-size: auto 120px;"), rule(`${instantScope} ${CHAT_FLOW} .katex-display`, "  contain: layout style;"));
         blocks.push(rule(`html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`, "  display: none !important;"), rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"));
         // ── Hidden workspaces (left sidebar) ───────────────────────────────────────
         // Pure visual removal: the official row, its sessions and every observable
@@ -8033,7 +8001,6 @@ window.__ModuleLoader__.load({
             const hideSidebarNewSession = useStore((state) => state.hideSidebarNewSession);
             const hiddenSidebarPanels = useStore((state) => state.hiddenSidebarPanels);
             const hideWorkspaces = useStore((state) => state.hideWorkspaces);
-            const instantSidebarToggle = useStore((state) => state.instantSidebarToggle);
             const status = useStore((state) => state.status);
             const writable = useStore((state) => state.writable);
             const atDefaults = useStore((state) => state.atDefaults);
@@ -8162,12 +8129,6 @@ window.__ModuleLoader__.load({
                 labelKey: "hideWorkspaces",
                 checked: hideWorkspaces,
                 onChange: (v) => choose("hideWorkspaces", v),
-                disabled,
-            }), h(SwitchRow, {
-                t,
-                labelKey: "instantSidebarToggle",
-                checked: instantSidebarToggle,
-                onChange: (v) => choose("instantSidebarToggle", v),
                 disabled,
             })));
         }
@@ -9169,17 +9130,6 @@ window.__ModuleLoader__.load({
                 }
             }
         };
-        /** Pure CSS switch: the `on` attribute gates the instant-toggle rules. */
-        const syncInstantSidebarToggle = () => {
-            if (destroyed)
-                return;
-            if (current.instantSidebarToggle === true) {
-                document.documentElement.setAttribute(ATTR.instantSidebarToggle, "on");
-            }
-            else {
-                document.documentElement.removeAttribute(ATTR.instantSidebarToggle);
-            }
-        };
         const syncModelProviderLabel = () => {
             if (destroyed)
                 return;
@@ -9223,7 +9173,6 @@ window.__ModuleLoader__.load({
             syncWorkspaceGroups();
             syncDirectSettings();
             syncHideNewSession();
-            syncInstantSidebarToggle();
             syncModelProviderLabel();
             syncHiddenSidebarPanels();
         };
@@ -9443,7 +9392,6 @@ window.__ModuleLoader__.load({
             document.documentElement.removeAttribute(ATTR.composerHeight);
             document.documentElement.removeAttribute(ATTR.workspaceGroups);
             document.documentElement.removeAttribute(ATTR.hideNewSession);
-            document.documentElement.removeAttribute(ATTR.instantSidebarToggle);
             faces.clear();
             showSystemPromptListeners.clear();
         }, "dsh-ui-mod: surface teardown");

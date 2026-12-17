@@ -572,7 +572,6 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     const hideSidebarNewSession = useStore((state: StoreState) => state.hideSidebarNewSession);
     const hiddenSidebarPanels = useStore((state: StoreState) => state.hiddenSidebarPanels);
     const hideWorkspaces = useStore((state: StoreState) => state.hideWorkspaces);
-    const instantSidebarToggle = useStore((state: StoreState) => state.instantSidebarToggle);
     const status = useStore((state: StoreState) => state.status);
     const writable = useStore((state: StoreState) => state.writable);
     const atDefaults = useStore((state: StoreState) => state.atDefaults);
@@ -749,13 +748,6 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           labelKey: "hideWorkspaces",
           checked: hideWorkspaces,
           onChange: (v: boolean) => choose("hideWorkspaces", v),
-          disabled,
-        }),
-        h(SwitchRow, {
-          t,
-          labelKey: "instantSidebarToggle",
-          checked: instantSidebarToggle,
-          onChange: (v: boolean) => choose("instantSidebarToggle", v),
           disabled,
         }),
       ),

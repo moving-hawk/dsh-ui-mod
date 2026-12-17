@@ -15,7 +15,7 @@ export type LeadingLevel = "compact" | "normal" | "loose";
 export type ReasoningScrollLevel = "off" | "compact" | "medium" | "tall";
 export type ComposerHeightLevel = "compact" | "medium" | "default" | "tall";
 
-/** The eighteen orthogonal settings persisted by the Host. */
+/** The seventeen orthogonal settings persisted by the Host. */
 export interface Settings {
   light: LightPreset;
   dark: DarkPreset;
@@ -34,7 +34,6 @@ export interface Settings {
   hideSidebarNewSession: boolean;
   hiddenSidebarPanels: string;
   hideWorkspaces: boolean;
-  instantSidebarToggle: boolean;
 }
 
 /** One workspace entry for the visibility manager's floating list. */

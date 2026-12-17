@@ -165,12 +165,12 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has eighteen fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 18);
+test("fine-tune page has seventeen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 17);
   const { html } = renderSlot(boot(), "settings.section");
   // `workspaceGroupsData` is controller-owned state, not a settings row.
   const rendered = FIELD_NAMES.filter((field) => field !== "workspaceGroupsData");
-  assert.equal(rendered.length, 17, "every field except the controller-owned blob has a row");
+  assert.equal(rendered.length, 16, "every field except the controller-owned blob has a row");
   for (const field of rendered) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
   const reading = html.indexOf(">group.reading<");
@@ -188,78 +188,6 @@ test("selected accent chip and surface labels reflect the settings", () => {
   assert.match(accent, /accent\.emerald/);
   assert.match(accent, /ui-mod-segMark/);
   assert.ok(html.includes("light.sage"));
-});
-
-test("instantSidebarToggle defaults true, validates and toggles the DOM attribute", async () => {
-  const settings = readSettings({});
-  assert.equal(settings.instantSidebarToggle, true);
-  assert.equal(readSettings({ instantSidebarToggle: false }).instantSidebarToggle, false);
-  assert.equal(readSettings({ instantSidebarToggle: "yes" }).instantSidebarToggle, true);
-  assert.equal(FIELD_OPTIONS.instantSidebarToggle, null);
-
-  const off = boot({ instantSidebarToggle: false });
-  assert.equal(off.attributes.has("data-ui-mod-instant-sidebar-toggle"), false);
-
-  const runtime = boot();
-  assert.equal(runtime.attributes.get("data-ui-mod-instant-sidebar-toggle"), "on");
-  const { face } = renderSlot(runtime, "settings.section");
-  face.choose("instantSidebarToggle", false);
-  await tick();
-  assert.equal(runtime.settings.instantSidebarToggle, false);
-  assert.equal(runtime.attributes.has("data-ui-mod-instant-sidebar-toggle"), false);
-  face.choose("instantSidebarToggle", true);
-  await tick();
-  assert.equal(runtime.settings.instantSidebarToggle, true);
-  assert.equal(runtime.attributes.get("data-ui-mod-instant-sidebar-toggle"), "on");
-  for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
-  assert.equal(runtime.attributes.has("data-ui-mod-instant-sidebar-toggle"), false);
-});
-
-test("instantSidebarToggle CSS disables sidebar transitions, contains math and defers off-screen rows", () => {
-  const css = boot().styles[0].textContent;
-  const scope = 'html[data-ui-mod-instant-sidebar-toggle="on"]';
-  for (const selector of [
-    "[data-animating]:has(> [data-rightbar-col])",
-    "[data-animating]:has(> [data-rightbar-col]) > [data-side]",
-    "[data-sidebar-animating]",
-    '[data-sidebar-right-panel] [data-dockkit-host="dock"]',
-    "[data-sidebar-right-panel] [data-dockkit-empty]",
-    "[data-sidebar-right-panel] [data-dockkit-divider]",
-  ]) {
-    assert.ok(css.includes(`${scope} ${selector}`), `missing ${scope} ${selector}`);
-  }
-  assert.ok(
-    css.includes(
-      `${scope} [data-animating]:has(> [data-rightbar-col]),\n` +
-        `${scope} [data-animating]:has(> [data-rightbar-col]) > [data-side],\n` +
-        `${scope} [data-sidebar-animating],\n` +
-        `${scope} [data-sidebar-right-panel] [data-dockkit-host="dock"],\n` +
-        `${scope} [data-sidebar-right-panel] [data-dockkit-empty],\n` +
-        `${scope} [data-sidebar-right-panel] [data-dockkit-divider] {\n  transition: none !important;\n}`,
-    ),
-    "all transition rules share one scoped block",
-  );
-  assert.ok(
-    css.includes(`${scope} [data-slot="conversation.chat.flow"] .katex-display {\n  contain: layout style;\n}`),
-    "block math is layout-contained under the same scope",
-  );
-  assert.ok(
-    !css.includes("animation: none !important"),
-    "sidebar keyframe animations are not suppressed",
-  );
-  assert.ok(
-    css.includes(
-      `${scope} [data-slot="conversation.chat.flow"] > [data-chat-flow-key]` +
-        `:not([hidden])` +
-        `:not([data-chat-flow-kind="turn-tail"])` +
-        `:not([data-chat-flow-kind="user"])` +
-        `:not([data-chat-flow-kind="steering"])` +
-        `:not(:empty)` +
-        `:not(:has(> [data-slot="conversation.chat.node"]:empty)) {\n` +
-        `  content-visibility: auto;\n  contain-intrinsic-size: auto 120px;\n}`,
-    ),
-    "off-screen flow rows skip layout while preserving hidden, tooltip and empty-seat rows",
-  );
 });
 
 test("live preview still shows heading, body, bold, link, code, quote and table", () => {
@@ -492,7 +420,7 @@ test("host schema defaults match shared defaults and all fields are volatile", a
   assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("bundle patch lists all eighteen fields with the shared defaults", () => {
+test("bundle patch lists all seventeen fields with the shared defaults", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
   const values = {};
   for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
@@ -2736,7 +2664,7 @@ test("workspaceGroups settings default, validate and normalize through readSetti
   assert.equal(readSettings({ hideWorkspaces: false }).hideWorkspaces, false);
   assert.equal(readSettings({ hideWorkspaces: "yes" }).hideWorkspaces, true);
   assert.equal(FIELD_OPTIONS.hideWorkspaces, null);
-  assert.equal(FIELD_NAMES.length, 18);
+  assert.equal(FIELD_NAMES.length, 17);
 });
 
 test("workspace groups order sections, add colour rails and never touch the official row", () => {
