@@ -561,6 +561,16 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  /** Pure CSS switch: the `on` attribute gates the instant-toggle rules. */
+  const syncInstantSidebarToggle = (): void => {
+    if (destroyed) return;
+    if (current.instantSidebarToggle === true) {
+      document.documentElement.setAttribute(ATTR.instantSidebarToggle, "on");
+    } else {
+      document.documentElement.removeAttribute(ATTR.instantSidebarToggle);
+    }
+  };
+
   const syncModelProviderLabel = (): void => {
     if (destroyed) return;
     if (current.showModelProvider === true) {
@@ -605,6 +615,7 @@ export function apply(ctx: ClientContext): void {
     syncWorkspaceGroups();
     syncDirectSettings();
     syncHideNewSession();
+    syncInstantSidebarToggle();
     syncModelProviderLabel();
     syncHiddenSidebarPanels();
   };
@@ -824,6 +835,7 @@ export function apply(ctx: ClientContext): void {
       document.documentElement.removeAttribute(ATTR.composerHeight);
       document.documentElement.removeAttribute(ATTR.workspaceGroups);
       document.documentElement.removeAttribute(ATTR.hideNewSession);
+      document.documentElement.removeAttribute(ATTR.instantSidebarToggle);
       faces.clear();
       showSystemPromptListeners.clear();
     },

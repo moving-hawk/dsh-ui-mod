@@ -32,6 +32,7 @@ export const ATTR = Object.freeze({
   hiddenPanel: "data-ui-mod-hidden-panel",
   hiddenWorkspace: "data-ui-mod-hidden-workspace",
   hiddenWorkspaceCluster: "data-ui-mod-workspace-hide-cluster",
+  instantSidebarToggle: "data-ui-mod-instant-sidebar-toggle",
 } as const);
 
 /**
@@ -330,6 +331,50 @@ export function buildSurfaceCss(): string {
   }
 
   // ── Left-sidebar cleanup ──────────────────────────────────────────────────
+  // Instant sidebar toggle: drop the official expand/collapse transitions and
+  // animations on the sidebars, and isolate block-math layout plus paint the
+  // off-screen transcript rows lazily so math-heavy transcripts do not reflow
+  // through the whole conversation on every toggle.
+  const instantScope = `html[${ATTR.instantSidebarToggle}="on"]`;
+  blocks.push(
+    rule(
+      [
+        `${instantScope} [data-animating]:has(> [data-rightbar-col])`,
+        `${instantScope} [data-animating]:has(> [data-rightbar-col]) > [data-side]`,
+        `${instantScope} [data-sidebar-animating]`,
+        `${instantScope} [data-sidebar-right-panel] [data-dockkit-host="dock"]`,
+        `${instantScope} [data-sidebar-right-panel] [data-dockkit-empty]`,
+        `${instantScope} [data-sidebar-right-panel] [data-dockkit-divider]`,
+      ].join(",\n"),
+      "  transition: none !important;",
+    ),
+    // Only while the host marks the sidebar as animating, suppress keyframe
+    // animations in its subtree (wide-in / rail-in / rail-fade-in). Do not
+    // cover the stable `[data-slot="sidebar"]` anchor: that would also stop
+    // running-session spinners and settings-dialog animations at rest.
+    rule(
+      [
+        `${instantScope} [data-sidebar-animating]`,
+        `${instantScope} [data-sidebar-animating] *`,
+      ].join(",\n"),
+      "  animation: none !important;",
+    ),
+    // Skip off-screen transcript rows (assistant steps, turn processes) so
+    // their KaTeX layout is not recalculated on a toggle. Exclusions:
+    // `[hidden]` keeps `hidden="until-found"` rows compatible with browser
+    // find; turn-tail / user / steering rows render MessageIconActions with a
+    // non-portal Tooltip inside the row; empty rows and empty
+    // conversation.chat.node seats must not reserve the 120px placeholder.
+    rule(
+      `${instantScope} ${CHAT_FLOW} > [data-chat-flow-key]:not([hidden]):not([data-chat-flow-kind="turn-tail"]):not([data-chat-flow-kind="user"]):not([data-chat-flow-kind="steering"]):not(:empty):not(:has(> [data-slot="conversation.chat.node"]:empty))`,
+      "  content-visibility: auto;\n  contain-intrinsic-size: auto 120px;",
+    ),
+    rule(
+      `${instantScope} ${CHAT_FLOW} .katex-display`,
+      "  contain: layout style;",
+    ),
+  );
+
   blocks.push(
     rule(
       `html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`,

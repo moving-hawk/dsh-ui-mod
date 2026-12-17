@@ -290,6 +290,7 @@ export function createRuntime(overrides = {}, options = {}) {
     hideSidebarNewSession: true,
     hiddenSidebarPanels: "",
     hideWorkspaces: true,
+    instantSidebarToggle: true,
     ...overrides,
   };
   const status = options.status ?? "ready";

@@ -9,7 +9,7 @@
 | 文件 | 职责 |
 | :--- | :--- |
 | [`types.ts`](../src/types.ts) | 全部共享类型：`Settings`、`TokenMap`、槽位与服务接口、`UiConversationService`、`UiComponents`。运行时无值 |
-| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（17 字段全部 `.default().volatile()`） |
+| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（18 字段全部 `.default().volatile()`） |
 | [`palettes.ts`](../src/palettes.ts) | 颜色表与 token：8 表面、6 强调、墨色五级、chrome/结构线、气泡、Shiki 语法色；`buildTokenMap()` 合成 `{light,dark}` 映射 |
 | [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `WG_CLASS` / `WH_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
 | [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
@@ -61,7 +61,7 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 | 槽位 | 作用域 | 注册内容 | 条件 |
 | :--- | :--- | :--- | :--- |
 | `settings.general.item` | root | `QuickRow`（浅/深/强调三组快捷选择），`id: "dsh-ui-mod"`，`order 10.8` | 始终 |
-| `settings.section` | root | `FineTuneSection`（16 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
+| `settings.section` | root | `FineTuneSection`（17 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
 | `settings.launcher` | root | `DirectSettingsLauncher`，`priority -10` | `sidebarDirectSettings` |
 | `sidebar.session.action` | root | `HideNewSessionAction`，`id: "dsh-ui-mod"`，`priority -10` | `hideSidebarNewSession` |
 | `conversation.input.model.label` | session | `MainModelProviderLabel`（模型名前的 Provider） | `showModelProvider` |
@@ -117,6 +117,13 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 - 同一时刻只展开一个进行中的步骤；前一步骤在执行推进、正文开始流式输出或 `[data-shimmer="true"]` 结束时折叠；外层组折叠有 150ms 延迟，避免闪烁。
 - **不抢焦点、不改结构**：只点击既有 disclosure 按钮或改 `aria-expanded` 相关状态，不包裹、不重排 React 拥有的节点。点击前保存 `document.activeElement` 与输入框的选区（`selectionStart/End/Direction`）或 DOM Range，点击时临时把目标按钮的 `focus` 方法遮蔽为空操作，点击后按需恢复焦点与光标，因此正在输入的 composing 内容与选区不会被夺走。
 
+### `instantSidebarToggle`
+
+- **属性开关**：`client-main.ts` 的 `syncInstantSidebarToggle()` 随配置在 `<html>` 上写入或移除 `data-ui-mod-instant-sidebar-toggle="on"`，`dispose()` 时一并移除，不依赖 DOM 监听器。
+- **过渡与动画关闭**：`buildSurfaceCss()` 在 `html[data-ui-mod-instant-sidebar-toggle="on"]` 作用域下对 `[data-animating]:has(> [data-rightbar-col])`、其 `> [data-side]`、`[data-sidebar-animating]` 以及 `[data-sidebar-right-panel]` 内的 `[data-dockkit-host="dock"]` / `[data-dockkit-empty]` / `[data-dockkit-divider]` 统一输出 `transition: none !important`。同一作用域仅对 `[data-sidebar-animating]` 及其子树输出 `animation: none !important`，在宿主标记动画期间压掉 `.wide` 的 200ms `wide-in` 与 `.railIn` 的 150ms `rail-in` / `rail-fade-in`；不覆盖常驻的 `[data-slot="sidebar"]` 锚点，避免平时误伤左侧栏运行中会话的 spinner/loader 与设置弹窗动画。
+- **屏外消息懒渲染**：同一作用域对 `[data-slot="conversation.chat.flow"]` 的直接 `[data-chat-flow-key]` 子行输出 `content-visibility: auto` 与 `contain-intrinsic-size: auto 120px`，让屏外 `assistant-step` / `turn-process` 等消息跳过 KaTeX 公式布局重排，仅保留 120px 估算行高。选择器显式排除 `[hidden]`（不干扰 `hidden="until-found"` 行的浏览器查找与 reveal）、`turn-tail` / `user` / `steering`（这些行内 `MessageIconActions` 的 Tooltip 非 Portal，气泡随行渲染）、`:empty` 行以及含空 `conversation.chat.node` 槽锚点的行（空 Seat 不得按 120px 占位）。
+- **块级公式布局隔离**：同一作用域下对 `[data-slot="conversation.chat.flow"] .katex-display` 输出 `contain: layout style`，避免侧栏切换时公式密集会话反复触发整段重排。
+
 ### `workspace-groups`
 
 - **只认语义结构**：作用对象是「直接子节点里含 `[data-row-key^="workspace:"]` 的 `[role="tree"]`」。平铺列表与搜索树同样是 `role="tree"`，但其直接子节点只有会话行，因此被自动排除；嵌套子工作区位于段内的 `div[role="group"]`，查找顶层工作区行时显式跳过，不会被重排或加按钮。
@@ -158,11 +165,11 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **137** 项、0 失败，覆盖：
+当前测试套件共 **142** 项、0 失败，覆盖：
 
-- 契约：模块形状与默认启用的 7 个槽位（3 个常驻 + 3 个默认开启 + `workspaceGroups` 的 `shell.overlay`）及随工作区隐藏开关注册/注销的 2 个 keyed `contextMenu.icon`、`one handle, one scope`、17 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
+- 契约：模块形状与默认启用的 7 个槽位（3 个常驻 + 3 个默认开启 + `workspaceGroups` 的 `shell.overlay`）及随工作区隐藏开关注册/注销的 2 个 keyed `contextMenu.icon`、`one handle, one scope`、18 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
-- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 按子会话 ID 取模型及缺失降级、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/紧凑卡片表单与右上角删除图标及 `···` 起始对齐/标题行三按钮与隐藏面板/官方 sprite 图标与 dense 行高/拖拽与清理、`shell.overlay` 目录选择器的 `directory.browser` 转发与 `workspaces.create` 归组（迁移/展开/取消隐藏）/缺少 factory 时哨兵占位并同步关闭/取消/错误/reject 复位与热开关注销、工作区隐藏的存储读写与服务全集 prune/段打标/顶部按钮顺序/行内隐藏按钮的插入顺序与清理/浮层定位/官方菜单 icon 槽/分组联动/flat 恢复/嵌套子工作区忽略/全量清理、委托 Tooltip 的延迟显示/卸载触发器的延迟期保护/立即隐藏、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
+- 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 按子会话 ID 取模型及缺失降级、右栏设置页、侧边栏瞬切的 DOM 属性热切换/清理与生成 CSS 选择器、工作区分组的排序/色条/折叠/多选/右键归组/紧凑卡片表单与右上角删除图标及 `···` 起始对齐/标题行三按钮与隐藏面板/官方 sprite 图标与 dense 行高/拖拽与清理、`shell.overlay` 目录选择器的 `directory.browser` 转发与 `workspaces.create` 归组（迁移/展开/取消隐藏）/缺少 factory 时哨兵占位并同步关闭/取消/错误/reject 复位与热开关注销、工作区隐藏的存储读写与服务全集 prune/段打标/顶部按钮顺序/行内隐藏按钮的插入顺序与清理/浮层定位/官方菜单 icon 槽/分组联动/flat 恢复/嵌套子工作区忽略/全量清理、委托 Tooltip 的延迟显示/卸载触发器的延迟期保护/立即隐藏、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。
 
 ### 常见排错

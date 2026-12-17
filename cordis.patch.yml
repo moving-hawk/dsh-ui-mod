@@ -25,3 +25,4 @@
         hideSidebarNewSession: true
         hiddenSidebarPanels: ''
         hideWorkspaces: true
+        instantSidebarToggle: true
