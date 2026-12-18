@@ -1438,6 +1438,14 @@ window.__ModuleLoader__.load({
             "  color: var(--dsw-alias-label-secondary);",
             "  cursor: pointer;",
         ].join("\n")), rule(`.${WH_CLASS.button} > svg`, "  display: block;\n  width: 16px;\n  height: 16px;"), 
+        // The collapsed rail uses the official 36px control box with 18px primary
+        // ink (figma rail spec); expanded keeps the 28px header-action geometry.
+        rule(`[data-sidebar-collapsed] .${WH_CLASS.button}`, [
+            "  width: 36px;",
+            "  height: 36px;",
+            "  border-radius: var(--dsw-radius-md);",
+            "  color: var(--dsw-alias-label-primary);",
+        ].join("\n")), rule(`[data-sidebar-collapsed] .${WH_CLASS.button} > svg`, "  width: 18px;\n  height: 18px;"), 
         // Inline row action, geometrically identical to the official 24px row
         // icon button (negative margin keeps the 16px layout footprint).
         rule(`.${WH_CLASS.rowButton}`, [
@@ -3046,7 +3054,7 @@ window.__ModuleLoader__.load({
                 if (panel !== null)
                     button.setAttribute("aria-controls", PANEL_ID);
                 button.setAttribute("aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");
-                button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 16));
+                button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 18));
                 buttonSlashed.set(button, hidden.size > 0);
                 const cluster = findActionCluster(header);
                 // Official order: search → view options → visibility → add workspace.
@@ -3104,7 +3112,7 @@ window.__ModuleLoader__.load({
             const slashed = hidden.size > 0;
             if (buttonSlashed.get(button) !== slashed) {
                 hideClearChildren(button);
-                button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 16));
+                button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 18));
                 buttonSlashed.set(button, slashed);
             }
             hideSetAttr(button, "aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");

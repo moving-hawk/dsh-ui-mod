@@ -648,7 +648,7 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
       button.setAttribute("aria-haspopup", "menu");
       if (panel !== null) button.setAttribute("aria-controls", PANEL_ID);
       button.setAttribute("aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");
-      button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 16));
+      button.appendChild(createSpriteIcon(hidden.size > 0 ? "eye-off-outline" : "eye-outline", 18));
       buttonSlashed.set(button, hidden.size > 0);
       const cluster = findActionCluster(header);
       // Official order: search → view options → visibility → add workspace.
@@ -704,7 +704,7 @@ export function createWorkspaceHider(options: WorkspaceHideOptions): WorkspaceHi
     const slashed = hidden.size > 0;
     if (buttonSlashed.get(button) !== slashed) {
       hideClearChildren(button);
-      button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 16));
+      button.appendChild(createSpriteIcon(slashed ? "eye-off-outline" : "eye-outline", 18));
       buttonSlashed.set(button, slashed);
     }
     hideSetAttr(button, "aria-expanded", panel !== null && panelAnchor === button ? "true" : "false");

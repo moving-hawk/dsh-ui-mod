@@ -372,6 +372,21 @@ export function buildSurfaceCss(): string {
       ].join("\n"),
     ),
     rule(`.${WH_CLASS.button} > svg`, "  display: block;\n  width: 16px;\n  height: 16px;"),
+    // The collapsed rail uses the official 36px control box with 18px primary
+    // ink (figma rail spec); expanded keeps the 28px header-action geometry.
+    rule(
+      `[data-sidebar-collapsed] .${WH_CLASS.button}`,
+      [
+        "  width: 36px;",
+        "  height: 36px;",
+        "  border-radius: var(--dsw-radius-md);",
+        "  color: var(--dsw-alias-label-primary);",
+      ].join("\n"),
+    ),
+    rule(
+      `[data-sidebar-collapsed] .${WH_CLASS.button} > svg`,
+      "  width: 18px;\n  height: 18px;",
+    ),
     // Inline row action, geometrically identical to the official 24px row
     // icon button (negative margin keeps the 16px layout footprint).
     rule(

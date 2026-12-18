@@ -5105,8 +5105,8 @@ test("the sidebar visibility button and its persistent menu toggle every workspa
   );
   assert.equal(button.getAttribute("data-ui-mod-tooltip"), zhSettings["workspaceHide.menuLabel"]);
   assert.equal(button.hasAttribute("title"), false, "native title is replaced by the shared tooltip");
-  assert.equal(button.children[0].getAttribute("width"), "16");
-  assert.equal(button.children[0].getAttribute("height"), "16");
+  assert.equal(button.children[0].getAttribute("width"), "18");
+  assert.equal(button.children[0].getAttribute("height"), "18");
   assert.equal(button.getAttribute("aria-label"), zhSettings["workspaceHide.menuLabel"]);
   assert.equal(button.getAttribute("aria-haspopup"), "menu");
   assert.equal(button.hasAttribute("aria-controls"), false, "no panel means no dangling aria-controls");
@@ -5687,6 +5687,14 @@ test("hide-workspace CSS and locale expose the documented visual contract", () =
   const css = runtime.styles[0].textContent;
   assert.match(css, /\[data-ui-mod-hidden-workspace="true"\]\s*\{\s*display: none !important;/);
   assert.match(css, /\.ui-mod-workspace-hide-button/);
+  assert.match(
+    css,
+    /\[data-sidebar-collapsed\] \.ui-mod-workspace-hide-button \{[^}]*width: 36px;\s*height: 36px;/,
+  );
+  assert.match(
+    css,
+    /\[data-sidebar-collapsed\] \.ui-mod-workspace-hide-button > svg \{[^}]*width: 18px;\s*height: 18px;/,
+  );
   assert.match(
     css,
     /\[data-ui-mod-workspace-hide-cluster\]:not\(\[class\*="headerActionsHidden"\]\)\s*\{\s*max-width: 96px;/,
