@@ -570,6 +570,7 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
     const workspaceGroups = useStore((state: StoreState) => state.workspaceGroups);
     const sidebarDirectSettings = useStore((state: StoreState) => state.sidebarDirectSettings);
     const hideSidebarNewSession = useStore((state: StoreState) => state.hideSidebarNewSession);
+    const sidebarNavBottom = useStore((state: StoreState) => state.sidebarNavBottom);
     const hiddenSidebarPanels = useStore((state: StoreState) => state.hiddenSidebarPanels);
     const hideWorkspaces = useStore((state: StoreState) => state.hideWorkspaces);
     const status = useStore((state: StoreState) => state.status);
@@ -725,6 +726,13 @@ export function createComponents(h: CreateElement, hooks: ComponentHooks = {}): 
           labelKey: "hideSidebarNewSession",
           checked: hideSidebarNewSession,
           onChange: (v: boolean) => choose("hideSidebarNewSession", v),
+          disabled,
+        }),
+        h(SwitchRow, {
+          t,
+          labelKey: "sidebarNavBottom",
+          checked: sidebarNavBottom,
+          onChange: (v: boolean) => choose("sidebarNavBottom", v),
           disabled,
         }),
         h(PanelHideRow, {

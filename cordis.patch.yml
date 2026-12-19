@@ -23,5 +23,6 @@
         workspaceGroupsData: ''
         sidebarDirectSettings: true
         hideSidebarNewSession: true
+        sidebarNavBottom: true
         hiddenSidebarPanels: ''
         hideWorkspaces: true

@@ -21,7 +21,7 @@ const INK_IDS = ["soft", "medium", "deep"];
 const LEADING_IDS = ["compact", "normal", "loose"];
 const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
 const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-/** The single source of truth for the plugin's seventeen settings. */
+/** The single source of truth for the plugin's eighteen settings. */
 const FIELD_OPTIONS = Object.freeze({
     light: LIGHT_IDS,
     dark: DARK_IDS,
@@ -38,6 +38,7 @@ const FIELD_OPTIONS = Object.freeze({
     workspaceGroupsData: "string",
     sidebarDirectSettings: null,
     hideSidebarNewSession: null,
+    sidebarNavBottom: null,
     hiddenSidebarPanels: "string",
     hideWorkspaces: null,
 });
@@ -57,6 +58,7 @@ const DEFAULTS = Object.freeze({
     workspaceGroupsData: "",
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
+    sidebarNavBottom: true,
     hiddenSidebarPanels: "",
     hideWorkspaces: true,
 });
@@ -204,6 +206,7 @@ function readSettings(raw) {
         workspaceGroupsData: readField(raw, "workspaceGroupsData"),
         sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
         hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
+        sidebarNavBottom: readField(raw, "sidebarNavBottom"),
         hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
         hideWorkspaces: readField(raw, "hideWorkspaces"),
     };

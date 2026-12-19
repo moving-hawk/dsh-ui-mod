@@ -165,12 +165,12 @@ test("quick row keeps the three surface/accent choices with dots", () => {
   for (const accent of ACCENT_IDS) assert.ok(html.includes(`>accent.${accent}<`));
 });
 
-test("fine-tune page has seventeen fields, four groups, reset and preview", () => {
-  assert.equal(FIELD_NAMES.length, 17);
+test("fine-tune page has eighteen fields, four groups, reset and preview", () => {
+  assert.equal(FIELD_NAMES.length, 18);
   const { html } = renderSlot(boot(), "settings.section");
   // `workspaceGroupsData` is controller-owned state, not a settings row.
   const rendered = FIELD_NAMES.filter((field) => field !== "workspaceGroupsData");
-  assert.equal(rendered.length, 16, "every field except the controller-owned blob has a row");
+  assert.equal(rendered.length, 17, "every field except the controller-owned blob has a row");
   for (const field of rendered) assert.ok(html.includes(`>${field}<`), `missing ${field}`);
   const appearance = html.indexOf(">group.appearance<");
   const reading = html.indexOf(">group.reading<");
@@ -212,6 +212,7 @@ test("defaults publish mist/soft, bubbles, input depth and reasoning", () => {
   assert.equal(runtime.attributes.get("data-ui-mod-reasoning-scroll"), "medium");
   assert.equal(runtime.attributes.get("data-ui-mod-composer-height"), "default");
   assert.equal(runtime.attributes.get("data-ui-mod-hide-new-session"), "on");
+  assert.equal(runtime.attributes.get("data-ui-mod-sidebar-nav-bottom"), "on");
 });
 
 test("neutral accent turns structure grey and drops the blue", () => {
@@ -390,11 +391,13 @@ test("teardown removes stylesheet, scroll attributes and listeners", () => {
   const runtime = boot();
   assert.equal(runtime.attributes.get("data-ui-mod-composer-height"), "default");
   assert.equal(runtime.attributes.get("data-ui-mod-hide-new-session"), "on");
+  assert.equal(runtime.attributes.get("data-ui-mod-sidebar-nav-bottom"), "on");
   for (const dispose of runtime.effects) if (typeof dispose === "function") dispose();
   assert.equal(runtime.styles.length, 0);
   assert.ok(!runtime.attributes.has("data-ui-mod-reasoning-scroll"));
   assert.ok(!runtime.attributes.has("data-ui-mod-composer-height"));
   assert.ok(!runtime.attributes.has("data-ui-mod-hide-new-session"));
+  assert.ok(!runtime.attributes.has("data-ui-mod-sidebar-nav-bottom"));
   assert.equal(runtime.slots["settings.launcher"], undefined);
   assert.equal(runtime.slots["sidebar.session.action"], undefined);
   assert.equal(runtime.slots["conversation.input.model.label"], undefined);
@@ -420,7 +423,7 @@ test("host schema defaults match shared defaults and all fields are volatile", a
   assert.throws(() => Config({ accent: "neon" }));
 });
 
-test("bundle patch lists all seventeen fields with the shared defaults", () => {
+test("bundle patch lists all eighteen fields with the shared defaults", () => {
   const patch = fs.readFileSync(path.join(BUNDLE, "cordis.patch.yml"), "utf8");
   const values = {};
   for (const line of patch.slice(patch.indexOf("config:")).split("\n")) {
@@ -1101,6 +1104,40 @@ test("hideSidebarNewSession toggles sidebar.session.action HOC and data-ui-mod-h
   await tick();
   assert.equal(runtime.attributes.get("data-ui-mod-hide-new-session"), "on");
   assert.ok(runtime.slots["sidebar.session.action"]);
+});
+
+test("sidebarNavBottom toggles the root switch and emits the bottom-nav CSS", async () => {
+  assert.equal(DEFAULTS.sidebarNavBottom, true);
+  assert.equal(readSettings({}).sidebarNavBottom, true);
+  assert.equal(readSettings({ sidebarNavBottom: false }).sidebarNavBottom, false);
+  assert.equal(readSettings({ sidebarNavBottom: "yes" }).sidebarNavBottom, true);
+  assert.equal(FIELD_OPTIONS.sidebarNavBottom, null);
+
+  const runtime = boot();
+  assert.equal(runtime.attributes.get("data-ui-mod-sidebar-nav-bottom"), "on");
+  const css = runtime.styles[0].textContent;
+  assert.match(
+    css,
+    /html\[data-ui-mod-sidebar-nav-bottom="on"\] \[data-slot="sidebar"\] \[data-sidebar-scrollport\]:has\(> nav\) \{\s*grid-template-rows: 8px minmax\(0, 1fr\) 2px max-content;/,
+  );
+  assert.match(css, /\[data-sidebar-scrollport\]:has\(> nav\) > nav:not\(\[data-ui-mod-hidden-panel="true"\]\) \{\s*grid-row: 4;/);
+  assert.match(css, /\[data-sidebar-scrollport\]:has\(> nav\) > nav \+ div \{\s*grid-row: 2;/);
+  assert.match(css, /grid-template-rows: 8px minmax\(0, 1fr\);/);
+  assert.match(css, /\[data-sidebar-scrollport\]:has\(> nav:not\(\[data-ui-mod-hidden-panel="true"\]\)\) \+ \[class\*="_scrollFade"\] \{[\s\S]{0,80}display: none;/);
+  assert.match(css, /html\[data-ui-mod-sidebar-nav-bottom="on"\] \[data-sidebar-collapsed\] \[data-slot="sidebar"\] div:has\(> nav:not\(\[data-ui-mod-hidden-panel="true"\]\)\):not\(\[data-sidebar-scrollport\]\) > nav \{\s*order: 2;/);
+  assert.match(css, /html\[data-ui-mod-sidebar-nav-bottom="on"\] \[data-sidebar-collapsed\] \[data-slot="sidebar"\] div:has\(> nav:not\(\[data-ui-mod-hidden-panel="true"\]\)\):not\(\[data-sidebar-scrollport\]\) > nav \+ div \{\s*order: 1;/);
+  assert.ok(!/(^|[;{]\s*)scrollbar-width\s*:/m.test(css), "bare scrollbar-width found");
+  assert.ok(!/(^|[;{]\s*)scrollbar-color\s*:/m.test(css), "bare scrollbar-color found");
+
+  const { face } = renderSlot(runtime, "settings.section");
+  face.choose("sidebarNavBottom", false);
+  await tick();
+  assert.equal(runtime.settings.sidebarNavBottom, false);
+  assert.equal(runtime.attributes.has("data-ui-mod-sidebar-nav-bottom"), false);
+
+  face.choose("sidebarNavBottom", true);
+  await tick();
+  assert.equal(runtime.attributes.get("data-ui-mod-sidebar-nav-bottom"), "on");
 });
 
 test("hiddenSidebarPanels normalizes, toggles, discovers panels and persists choices", async () => {
@@ -2664,7 +2701,8 @@ test("workspaceGroups settings default, validate and normalize through readSetti
   assert.equal(readSettings({ hideWorkspaces: false }).hideWorkspaces, false);
   assert.equal(readSettings({ hideWorkspaces: "yes" }).hideWorkspaces, true);
   assert.equal(FIELD_OPTIONS.hideWorkspaces, null);
-  assert.equal(FIELD_NAMES.length, 17);
+  assert.equal(readSettings({}).sidebarNavBottom, true);
+  assert.equal(FIELD_NAMES.length, 18);
 });
 
 test("workspace groups order sections, add colour rails and never touch the official row", () => {

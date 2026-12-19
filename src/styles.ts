@@ -29,6 +29,7 @@ export const ATTR = Object.freeze({
   composerHeight: "data-ui-mod-composer-height",
   workspaceGroups: "data-ui-mod-workspace-groups",
   hideNewSession: "data-ui-mod-hide-new-session",
+  sidebarNavBottom: "data-ui-mod-sidebar-nav-bottom",
   hiddenPanel: "data-ui-mod-hidden-panel",
   hiddenWorkspace: "data-ui-mod-hidden-workspace",
   hiddenWorkspaceCluster: "data-ui-mod-workspace-hide-cluster",
@@ -336,6 +337,73 @@ export function buildSurfaceCss(): string {
       "  display: none !important;",
     ),
     rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"),
+  );
+
+  // ── Bottom-pinned sidebar navigation ──────────────────────────────────────
+  // Pure CSS rearrangement, no DOM moves: the official expanded sidebar puts
+  // the panel list (`nav`) in grid row 2 and the workspace region in row 4 of
+  // `[data-sidebar-scrollport]`. Move the workspace to row 2 (`1fr`) so it
+  // fills the remaining height and scrolls inside the official list seat, and
+  // pin the nav to row 4 directly above the foot area.
+  const navBottomScope = `html[${ATTR.sidebarNavBottom}="on"]`;
+  const navBottomSidebar = `${navBottomScope} [data-slot="sidebar"]`;
+  const navBottomScrollport = `${navBottomSidebar} [data-sidebar-scrollport]:has(> nav)`;
+  const navHidden = `[${ATTR.hiddenPanel}="true"]`;
+  // `hiddenSidebarPanels` hid every top item: the nav has no box, so drop its
+  // reserved bottom row and gap instead of leaving blank space.
+  blocks.push(
+    rule(
+      navBottomScrollport,
+      "  grid-template-rows: 8px minmax(0, 1fr) 2px max-content;",
+    ),
+    rule(
+      `${navBottomSidebar} [data-sidebar-scrollport]:has(> nav${navHidden})`,
+      "  grid-template-rows: 8px minmax(0, 1fr);",
+    ),
+  );
+
+  // The workspace browser root is capped by the official `max-height: 100cqh`
+  // (relative to the `container-type: size` scroll region) and is `flex: none`.
+  // Its grid row is already the available height here, so let it fill that row
+  // and keep the official list seat as the scroller.
+  blocks.push(
+    rule(
+      `${navBottomScrollport} > nav:not(${navHidden})`,
+      "  grid-row: 4;\n  margin: 8px 0 0;",
+    ),
+    rule(
+      `${navBottomScrollport} > nav + div`,
+      "  grid-row: 2;\n  min-height: 0;",
+    ),
+    rule(
+      `${navBottomScrollport} > nav + div > [data-slot="sidebar.workspaces"] > :has(> [data-sidebar-workspace-header])`,
+      "  flex: 1 1 0%;\n  min-height: 0;\n  height: auto;\n  max-height: none;",
+    ),
+  );
+
+  // The bottom fade (a sibling of the scrollport) is absolutely positioned at
+  // the scroll region's bottom and would paint over the moved nav.
+  blocks.push(
+    rule(
+      `${navBottomSidebar} [data-sidebar-scrollport]:has(> nav:not(${navHidden})) + [class*="_scrollFade"]`,
+      "  display: none;",
+    ),
+  );
+
+  // Collapsed rail: `scrollArea` is a plain vertical flex column without
+  // `data-sidebar-scrollport`. Excluding that attribute keeps the rule off the
+  // expanded layout during the 150ms collapse transition; swapping `order`
+  // puts the nav under the workspace region, still above the foot area.
+  const navBottomCollapsed = `${navBottomScope} [data-sidebar-collapsed] [data-slot="sidebar"] div:has(> nav:not(${navHidden})):not([data-sidebar-scrollport])`;
+  blocks.push(
+    rule(
+      `${navBottomCollapsed} > nav`,
+      "  order: 2;\n  margin: 12px 0 0;",
+    ),
+    rule(
+      `${navBottomCollapsed} > nav + div`,
+      "  order: 1;\n  min-height: 0;",
+    ),
   );
 
   // ── Hidden workspaces (left sidebar) ───────────────────────────────────────

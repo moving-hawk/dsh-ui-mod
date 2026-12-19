@@ -1,6 +1,6 @@
 # 配置参考
 
-`dsh-ui-mod` 的全部配置都由 Host 侧的 Schemastery schema 持久化，共 17 个字段。本页是键名、取值、默认值与效果的唯一参考，默认值以 [`src/schema.ts`](../src/schema.ts) 的 `DEFAULTS` 为准。
+`dsh-ui-mod` 的全部配置都由 Host 侧的 Schemastery schema 持久化，共 18 个字段。本页是键名、取值、默认值与效果的唯一参考，默认值以 [`src/schema.ts`](../src/schema.ts) 的 `DEFAULTS` 为准。
 
 ## 配置命名空间
 
@@ -49,6 +49,7 @@
         workspaceGroupsData: ""
         sidebarDirectSettings: true
         hideSidebarNewSession: true
+        sidebarNavBottom: true
         hiddenSidebarPanels: ""
         hideWorkspaces: true
 ```
@@ -63,9 +64,9 @@
         accent: teal
 ```
 
-## 设置分组与 16 项可见设置
+## 设置分组与 17 项可见设置
 
-设置页按界面顺序分为 **外观 / 阅读 / 增强 / 侧边栏** 四组，共 16 个可交互设置；第 17 个字段 `workspaceGroupsData` 是控制器自动维护的持久化数据，不出现在设置页。
+设置页按界面顺序分为 **外观 / 阅读 / 增强 / 侧边栏** 四组，共 17 个可交互设置；第 18 个字段 `workspaceGroupsData` 是控制器自动维护的持久化数据，不出现在设置页。
 
 ### 外观（3 项）
 
@@ -95,12 +96,13 @@
 | `stepAutoAccordion` | 布尔 | `true` | 渐进式步骤手风琴：自动展开当前步骤、折叠已完成步骤 |
 | `showSystemPrompt` | 布尔 | `true` | 在 Turn 1 之前展示初始完整系统提示词（默认折叠，可展开与复制） |
 
-### 侧边栏（7 项）
+### 侧边栏（8 项）
 
 | 键名 | 类型 / 取值 | 默认 | 效果 |
 | :--- | :--- | :--- | :--- |
 | `sidebarDirectSettings` | 布尔 | `true` | 左侧栏底部「更多」菜单替换为直达设置按钮 |
 | `hideSidebarNewSession` | 布尔 | `true` | 隐藏左侧栏顶部「新会话」大按钮区域，不留空白间距 |
+| `sidebarNavBottom` | 布尔 | `true` | 纯 CSS 将左侧栏顶部功能导航移到侧栏底部、紧邻「设置」上方；展开态工作区占满剩余高度并在官方列表区内滚动，折叠态按 flex `order` 置底；全部顶部项被隐藏时不留额外间距，`.scrollFade` 不再遮挡底部导航 |
 | `hiddenSidebarPanels` | 字符串（逗号分隔面板 ID） | `""` | 隐藏左侧栏顶部功能项；空字符串表示不隐藏任何项 |
 | `workspaceGroups` | 布尔 | `true` | 左侧栏工作区分组：按槽位重排工作区段落、插入可折叠标题行与每组的独立色条；通过多选右键或拖拽归组、拖动整组换位，不在工作区行插入按钮 |
 | `workspaceGroupsData` | 字符串（JSON） | `""` | 分组数据，由左侧栏分组操作自动维护，不提供手动编辑入口；结构见下节 |
@@ -198,6 +200,6 @@ npm run preview
 node tools/build-preview.mjs --accent=neutral --dark=dusk --light=sage --leading=loose
 ```
 
-- 可用参数与 17 个配置键一致，写法为 `--key=value`；布尔字段写 `--stepAutoAccordion=false` 即关闭，`--stepAutoAccordion` 等价于开启。
+- 可用参数与 18 个配置键一致，写法为 `--key=value`；布尔字段写 `--stepAutoAccordion=false` 即关闭，`--stepAutoAccordion` 等价于开启。
 - 默认输出 `preview.html`；用 `PREVIEW_OUT` 指定其它路径。
 - 脚本会自动定位已安装前端的 `index-*.css`；如安装在别处，用 `DSH_MARKDOWN_CSS` 指向该文件。

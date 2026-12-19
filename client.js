@@ -163,6 +163,10 @@ window.__ModuleLoader__.load({
           "sidebarDirectSettings.desc": "将左侧栏底部「更多」菜单替换为直接打开设置的按钮，点击即弹出设置弹窗。",
           "sidebarDirectSettings.off": "关",
           "sidebarDirectSettings.on": "开",
+          "sidebarNavBottom": "导航项置底",
+          "sidebarNavBottom.desc": "把左侧栏顶部的插件、用量等功能导航项移到左侧栏底部「设置」上方；工作区列表占满剩余高度并独立滚动，隐藏全部顶部功能项时不留额外间距。",
+          "sidebarNavBottom.off": "关",
+          "sidebarNavBottom.on": "开",
           "status.loading": "正在读取已保存的设置…",
           "status.readOnly": "当前为只读状态，修改不会写入。",
           "stepAutoAccordion": "步骤逐个展开",
@@ -313,6 +317,10 @@ window.__ModuleLoader__.load({
           "sidebarDirectSettings.desc": "Replace the bottom More menu in the left sidebar with a direct button that opens Settings.",
           "sidebarDirectSettings.off": "Off",
           "sidebarDirectSettings.on": "On",
+          "sidebarNavBottom": "Pin nav items to bottom",
+          "sidebarNavBottom.desc": "Move the plugin, usage and other panel links from the top of the left sidebar to just above Settings at the bottom; the workspace list takes the remaining height and scrolls on its own, and fully hidden top items leave no extra gap.",
+          "sidebarNavBottom.off": "Off",
+          "sidebarNavBottom.on": "On",
           "status.loading": "Loading your saved settings…",
           "status.readOnly": "This namespace is read-only; changes will not be written.",
           "stepAutoAccordion": "Progressive step accordion",
@@ -377,7 +385,7 @@ window.__ModuleLoader__.load({
     const LEADING_IDS = ["compact", "normal", "loose"];
     const REASONING_SCROLL_IDS = ["off", "compact", "medium", "tall"];
     const COMPOSER_HEIGHT_IDS = ["compact", "medium", "default", "tall"];
-    /** The single source of truth for the plugin's seventeen settings. */
+    /** The single source of truth for the plugin's eighteen settings. */
     const FIELD_OPTIONS = Object.freeze({
         light: LIGHT_IDS,
         dark: DARK_IDS,
@@ -394,6 +402,7 @@ window.__ModuleLoader__.load({
         workspaceGroupsData: "string",
         sidebarDirectSettings: null,
         hideSidebarNewSession: null,
+        sidebarNavBottom: null,
         hiddenSidebarPanels: "string",
         hideWorkspaces: null,
     });
@@ -413,6 +422,7 @@ window.__ModuleLoader__.load({
         workspaceGroupsData: "",
         sidebarDirectSettings: true,
         hideSidebarNewSession: true,
+        sidebarNavBottom: true,
         hiddenSidebarPanels: "",
         hideWorkspaces: true,
     });
@@ -560,6 +570,7 @@ window.__ModuleLoader__.load({
             workspaceGroupsData: readField(raw, "workspaceGroupsData"),
             sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
             hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
+            sidebarNavBottom: readField(raw, "sidebarNavBottom"),
             hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
             hideWorkspaces: readField(raw, "hideWorkspaces"),
         };
@@ -1190,6 +1201,7 @@ window.__ModuleLoader__.load({
         composerHeight: "data-ui-mod-composer-height",
         workspaceGroups: "data-ui-mod-workspace-groups",
         hideNewSession: "data-ui-mod-hide-new-session",
+        sidebarNavBottom: "data-ui-mod-sidebar-nav-bottom",
         hiddenPanel: "data-ui-mod-hidden-panel",
         hiddenWorkspace: "data-ui-mod-hidden-workspace",
         hiddenWorkspaceCluster: "data-ui-mod-workspace-hide-cluster",
@@ -1412,6 +1424,33 @@ window.__ModuleLoader__.load({
         }
         // ── Left-sidebar cleanup ──────────────────────────────────────────────────
         blocks.push(rule(`html[${ATTR.hideNewSession}="on"] [data-slot="sidebar"] div:has(> [data-slot="sidebar.session.action"])`, "  display: none !important;"), rule(`[${ATTR.hiddenPanel}="true"]`, "  display: none !important;"));
+        // ── Bottom-pinned sidebar navigation ──────────────────────────────────────
+        // Pure CSS rearrangement, no DOM moves: the official expanded sidebar puts
+        // the panel list (`nav`) in grid row 2 and the workspace region in row 4 of
+        // `[data-sidebar-scrollport]`. Move the workspace to row 2 (`1fr`) so it
+        // fills the remaining height and scrolls inside the official list seat, and
+        // pin the nav to row 4 directly above the foot area.
+        const navBottomScope = `html[${ATTR.sidebarNavBottom}="on"]`;
+        const navBottomSidebar = `${navBottomScope} [data-slot="sidebar"]`;
+        const navBottomScrollport = `${navBottomSidebar} [data-sidebar-scrollport]:has(> nav)`;
+        const navHidden = `[${ATTR.hiddenPanel}="true"]`;
+        // `hiddenSidebarPanels` hid every top item: the nav has no box, so drop its
+        // reserved bottom row and gap instead of leaving blank space.
+        blocks.push(rule(navBottomScrollport, "  grid-template-rows: 8px minmax(0, 1fr) 2px max-content;"), rule(`${navBottomSidebar} [data-sidebar-scrollport]:has(> nav${navHidden})`, "  grid-template-rows: 8px minmax(0, 1fr);"));
+        // The workspace browser root is capped by the official `max-height: 100cqh`
+        // (relative to the `container-type: size` scroll region) and is `flex: none`.
+        // Its grid row is already the available height here, so let it fill that row
+        // and keep the official list seat as the scroller.
+        blocks.push(rule(`${navBottomScrollport} > nav:not(${navHidden})`, "  grid-row: 4;\n  margin: 8px 0 0;"), rule(`${navBottomScrollport} > nav + div`, "  grid-row: 2;\n  min-height: 0;"), rule(`${navBottomScrollport} > nav + div > [data-slot="sidebar.workspaces"] > :has(> [data-sidebar-workspace-header])`, "  flex: 1 1 0%;\n  min-height: 0;\n  height: auto;\n  max-height: none;"));
+        // The bottom fade (a sibling of the scrollport) is absolutely positioned at
+        // the scroll region's bottom and would paint over the moved nav.
+        blocks.push(rule(`${navBottomSidebar} [data-sidebar-scrollport]:has(> nav:not(${navHidden})) + [class*="_scrollFade"]`, "  display: none;"));
+        // Collapsed rail: `scrollArea` is a plain vertical flex column without
+        // `data-sidebar-scrollport`. Excluding that attribute keeps the rule off the
+        // expanded layout during the 150ms collapse transition; swapping `order`
+        // puts the nav under the workspace region, still above the foot area.
+        const navBottomCollapsed = `${navBottomScope} [data-sidebar-collapsed] [data-slot="sidebar"] div:has(> nav:not(${navHidden})):not([data-sidebar-scrollport])`;
+        blocks.push(rule(`${navBottomCollapsed} > nav`, "  order: 2;\n  margin: 12px 0 0;"), rule(`${navBottomCollapsed} > nav + div`, "  order: 1;\n  min-height: 0;"));
         // ── Hidden workspaces (left sidebar) ───────────────────────────────────────
         // Pure visual removal: the official row, its sessions and every observable
         // remain in the React tree. Only the top-level segment is collapsed.
@@ -8007,6 +8046,7 @@ window.__ModuleLoader__.load({
             const workspaceGroups = useStore((state) => state.workspaceGroups);
             const sidebarDirectSettings = useStore((state) => state.sidebarDirectSettings);
             const hideSidebarNewSession = useStore((state) => state.hideSidebarNewSession);
+            const sidebarNavBottom = useStore((state) => state.sidebarNavBottom);
             const hiddenSidebarPanels = useStore((state) => state.hiddenSidebarPanels);
             const hideWorkspaces = useStore((state) => state.hideWorkspaces);
             const status = useStore((state) => state.status);
@@ -8118,6 +8158,12 @@ window.__ModuleLoader__.load({
                 labelKey: "hideSidebarNewSession",
                 checked: hideSidebarNewSession,
                 onChange: (v) => choose("hideSidebarNewSession", v),
+                disabled,
+            }), h(SwitchRow, {
+                t,
+                labelKey: "sidebarNavBottom",
+                checked: sidebarNavBottom,
+                onChange: (v) => choose("sidebarNavBottom", v),
                 disabled,
             }), h(PanelHideRow, {
                 t,
@@ -9169,6 +9215,17 @@ window.__ModuleLoader__.load({
                 panelHiderDispose = null;
             }
         };
+        /** Pure-CSS bottom nav switch: the stylesheet is keyed by this root attribute. */
+        const syncSidebarNavBottom = () => {
+            if (destroyed)
+                return;
+            if (current.sidebarNavBottom === true) {
+                document.documentElement.setAttribute(ATTR.sidebarNavBottom, "on");
+            }
+            else {
+                document.documentElement.removeAttribute(ATTR.sidebarNavBottom);
+            }
+        };
         const applySurface = () => {
             if (destroyed)
                 return;
@@ -9183,6 +9240,7 @@ window.__ModuleLoader__.load({
             syncHideNewSession();
             syncModelProviderLabel();
             syncHiddenSidebarPanels();
+            syncSidebarNavBottom();
         };
         const refresh = (force) => {
             if (destroyed)
@@ -9400,6 +9458,7 @@ window.__ModuleLoader__.load({
             document.documentElement.removeAttribute(ATTR.composerHeight);
             document.documentElement.removeAttribute(ATTR.workspaceGroups);
             document.documentElement.removeAttribute(ATTR.hideNewSession);
+            document.documentElement.removeAttribute(ATTR.sidebarNavBottom);
             faces.clear();
             showSystemPromptListeners.clear();
         }, "dsh-ui-mod: surface teardown");

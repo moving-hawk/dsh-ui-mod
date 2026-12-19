@@ -594,6 +594,16 @@ export function apply(ctx: ClientContext): void {
     }
   };
 
+  /** Pure-CSS bottom nav switch: the stylesheet is keyed by this root attribute. */
+  const syncSidebarNavBottom = (): void => {
+    if (destroyed) return;
+    if (current.sidebarNavBottom === true) {
+      document.documentElement.setAttribute(ATTR.sidebarNavBottom, "on");
+    } else {
+      document.documentElement.removeAttribute(ATTR.sidebarNavBottom);
+    }
+  };
+
   const applySurface = (): void => {
     if (destroyed) return;
     layer = ctx.theme.overrideTokens(SOURCE, buildTokenMap(current));
@@ -607,6 +617,7 @@ export function apply(ctx: ClientContext): void {
     syncHideNewSession();
     syncModelProviderLabel();
     syncHiddenSidebarPanels();
+    syncSidebarNavBottom();
   };
 
   const refresh = (force?: boolean): void => {
@@ -824,6 +835,7 @@ export function apply(ctx: ClientContext): void {
       document.documentElement.removeAttribute(ATTR.composerHeight);
       document.documentElement.removeAttribute(ATTR.workspaceGroups);
       document.documentElement.removeAttribute(ATTR.hideNewSession);
+      document.documentElement.removeAttribute(ATTR.sidebarNavBottom);
       faces.clear();
       showSystemPromptListeners.clear();
     },

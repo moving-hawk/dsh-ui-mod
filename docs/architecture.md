@@ -9,9 +9,9 @@
 | 文件 | 职责 |
 | :--- | :--- |
 | [`types.ts`](../src/types.ts) | 全部共享类型：`Settings`、`TokenMap`、槽位与服务接口、`UiConversationService`、`UiComponents`。运行时无值 |
-| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（17 字段全部 `.default().volatile()`） |
+| [`schema.ts`](../src/schema.ts) | 唯一真相源：`DEFAULTS`、`FIELD_OPTIONS`、`readSettings`、`normalizeHiddenSidebarPanels`、`normalizeWorkspaceGroupsData`、`normalizeStringField`、`createConfig`（18 字段全部 `.default().volatile()`） |
 | [`palettes.ts`](../src/palettes.ts) | 颜色表与 token：8 表面、6 强调、墨色五级、chrome/结构线、气泡、Shiki 语法色；`buildTokenMap()` 合成 `{light,dark}` 映射 |
-| [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `WG_CLASS` / `WH_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`、`buildUiCss()` |
+| [`styles.ts`](../src/styles.ts) | `ATTR` / `CLASS` / `SB_CLASS` / `WG_CLASS` / `WH_CLASS` / `SP_CLASS` 与两张样式表：`buildSurfaceCss()`（含左侧栏导航置底）、`buildUiCss()` |
 | [`ui.ts`](../src/ui.ts) | 全部设置页组件（`React.createElement`，无 JSX）：`FineTuneSection`、`QuickRow`、`ControlRow`、`SwitchRow`、`PanelHideRow`、`LivePreview`、`MainModelProviderLabel`、`DirectSettingsLauncher`、`HideNewSessionAction` |
 | [`sidebar-panels.ts`](../src/sidebar-panels.ts) | 右侧栏 `设置` 标签页：注册 `sidebarRightTabs` 扩展 tab 与 `sidebar.right.pane.tab` 渲染体 |
 | [`sidebar-cleanup.ts`](../src/sidebar-cleanup.ts) | `sidebar.panellist` 条目发现、`hiddenSidebarPanels` 解析与切换、非破坏式 DOM 隐藏 |
@@ -61,7 +61,7 @@ Client 入口声明 `export const inject = ["slots", "locale", "theme", "configF
 | 槽位 | 作用域 | 注册内容 | 条件 |
 | :--- | :--- | :--- | :--- |
 | `settings.general.item` | root | `QuickRow`（浅/深/强调三组快捷选择），`id: "dsh-ui-mod"`，`order 10.8` | 始终 |
-| `settings.section` | root | `FineTuneSection`（16 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
+| `settings.section` | root | `FineTuneSection`（17 项可见设置 + 预览 + 恢复默认），`order 17` | 始终 |
 | `settings.launcher` | root | `DirectSettingsLauncher`，`priority -10` | `sidebarDirectSettings` |
 | `sidebar.session.action` | root | `HideNewSessionAction`，`id: "dsh-ui-mod"`，`priority -10` | `hideSidebarNewSession` |
 | `conversation.input.model.label` | session | `MainModelProviderLabel`（模型名前的 Provider） | `showModelProvider` |
@@ -109,6 +109,12 @@ DSH `SlotCore` 允许同一个 store 句柄挂在**恰好一个**作用域下。
 - **禁止**写原生 `scrollbar-width` / `scrollbar-color`：一旦出现，Chromium 会丢弃官方 `::-webkit-scrollbar` 皮肤，整块样式失效。测试对此有显式断言。
 - 思考链内层正文 4px、外层步骤组 `[data-step-process-body]` 6px。`conversation.chat.reasoning.body` 锚点是 `display: contents`，限高和滚动应作用于直接包裹它的正文容器。输入框滚轴只在 `compact/medium/tall` 输出规则。
 - `reasoningScroll: "off"` 只停用内层单条思考正文的限高（不输出 `max-height` 规则）；外层步骤组的 6px 官方协议滚动条皮肤仍保留，这是有意设计，不是遗漏。
+
+### `sidebarNavBottom`
+
+- **纯 CSS，不搬移官方 DOM**：仍保留 `[data-sidebar-scrollport]` 内「`nav` 在前、工作区 `div` 在后」的 React 子序，只由 `html[data-ui-mod-sidebar-nav-bottom="on"]` 作用域内的样式表改变布局。展开态把官方 grid 行改为 `8px minmax(0, 1fr) 2px max-content`，工作区 `div` 移到第 2 行、`nav` 移到第 4 行（`margin: 8px 0 0`，紧邻 `.footArea` 上方），并让工作区根节点以 `flex: 1 1 0%` / `max-height: none` 填满该行，继续由官方 `[data-sidebar-list-area]` 内部滚动；`scrollRegion` 的官方 `container-type: size` 与工作区官方 `max-height: 100cqh` 配合不再溢出。
+- **可见性与折叠态**：`nav` 被 `sidebar-cleanup` 打上 `data-ui-mod-hidden-panel="true"`（全部顶部项隐藏）时，展开态收掉预留的底部轨道（`8px minmax(0, 1fr)`）且不再移动该 `nav`；`.scrollFade` 在移动后的展开态隐藏，避免渐变盖住底部导航。折叠态在 `[data-sidebar-collapsed]` 且无 `data-sidebar-scrollport` 的纵向 flex 容器里用 `order` 把 `nav` 放到工作区下方，排除该属性也避免折叠过渡 150ms 期间误作用于展开 DOM。桌面窗口 titlebar 的折叠隐藏规则与既有样式不受影响。
+- **开关与清理**：`sidebarNavBottom` 默认 `true`、`.volatile()`，`client-main.ts` 仅在值为 `true` 时写入根属性；关闭或 `dispose()` 时移除。样式表自身不写 `scrollbar-width` / `scrollbar-color`。
 
 ### `step-accordion`
 
@@ -158,9 +164,9 @@ npm test            # node --test test/plugin.test.mjs
 npm run verify      # 以上四步串联：typecheck → lint → check → test
 ```
 
-当前测试套件共 **140** 项、0 失败，覆盖：
+当前测试套件共 **141** 项、0 失败，覆盖：
 
-- 契约：模块形状与默认启用的 7 个槽位（3 个常驻 + 3 个默认开启 + `workspaceGroups` 的 `shell.overlay`）及随工作区隐藏开关注册/注销的 2 个 keyed `contextMenu.icon`、`one handle, one scope`、17 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
+- 契约：模块形状与默认启用的 7 个槽位（3 个常驻 + 3 个默认开启 + `workspaceGroups` 的 `shell.overlay`）及随工作区隐藏开关注册/注销的 2 个 keyed `contextMenu.icon`、`one handle, one scope`、18 项 schema / patch / locale 一致性、版本与 `files` 元数据，以及配置命名空间 / locale 命名空间 / 右侧栏标签类型与包名的一致性。
 - 对比度：`4 浅 × 4 深 × 6 强调 × 3 墨色 = 288` 组在页面底色上的 ink/link、气泡/输入卡浮起层与代码语法/结构线基线上通过校验（正文类 ≥ 4.5:1，结构线 ≥ 3:1），不泛称所有衍生组合均满足 WCAG。
 - 行为：设置写入与回滚、旧键映射、思考链三档 CSS、输入框滚轴覆盖、滚动条协议、HoverCard 按子会话 ID 取模型及缺失降级、右栏设置页、工作区分组的排序/色条/折叠/多选/右键归组/紧凑卡片表单与右上角删除图标及 `···` 起始对齐/标题行三按钮与隐藏面板/官方 sprite 图标与 dense 行高/拖拽与清理、`shell.overlay` 目录选择器的 `directory.browser` 转发与 `workspaces.create` 归组（迁移/展开/取消隐藏）/缺少 factory 时哨兵占位并同步关闭/取消/错误/reject 复位与热开关注销、工作区隐藏的存储读写与服务全集 prune/段打标/顶部按钮顺序/行内隐藏按钮的插入顺序与清理/浮层定位/官方菜单 icon 槽/分组联动/flat 恢复/嵌套子工作区忽略/全量清理、委托 Tooltip 的延迟显示/卸载触发器的延迟期保护/立即隐藏、步骤手风琴的聚焦保护与未知工具兼容、系统提示词提取与热切换、原生运行态 loader 的挂载与降级。
 - 产物：`client.js` / `index.js` 与构建函数逐字一致，内联字典与 `locale/*.json` 相等。

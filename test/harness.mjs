@@ -288,6 +288,7 @@ export function createRuntime(overrides = {}, options = {}) {
     workspaceGroupsData: "",
     sidebarDirectSettings: true,
     hideSidebarNewSession: true,
+    sidebarNavBottom: true,
     hiddenSidebarPanels: "",
     hideWorkspaces: true,
     ...overrides,

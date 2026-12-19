@@ -1,5 +1,5 @@
 /**
- * The single source of truth for the plugin's seventeen settings.
+ * The single source of truth for the plugin's eighteen settings.
  *
  * `src/host.ts` builds the Host schema from `createConfig`; `tools/build.mjs`
  * inlines it into `client.js`; the tests compare schema, bundle patch and both
@@ -31,7 +31,7 @@ export const LEADING_IDS: readonly LeadingLevel[] = ["compact", "normal", "loose
 export const REASONING_SCROLL_IDS: readonly ReasoningScrollLevel[] = ["off", "compact", "medium", "tall"];
 export const COMPOSER_HEIGHT_IDS: readonly ComposerHeightLevel[] = ["compact", "medium", "default", "tall"];
 
-/** The single source of truth for the plugin's seventeen settings. */
+/** The single source of truth for the plugin's eighteen settings. */
 export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   light: LIGHT_IDS,
   dark: DARK_IDS,
@@ -48,6 +48,7 @@ export const FIELD_OPTIONS: FieldOptions = Object.freeze({
   workspaceGroupsData: "string",
   sidebarDirectSettings: null,
   hideSidebarNewSession: null,
+  sidebarNavBottom: null,
   hiddenSidebarPanels: "string",
   hideWorkspaces: null,
 });
@@ -68,6 +69,7 @@ export const DEFAULTS: Settings = Object.freeze({
   workspaceGroupsData: "",
   sidebarDirectSettings: true,
   hideSidebarNewSession: true,
+  sidebarNavBottom: true,
   hiddenSidebarPanels: "",
   hideWorkspaces: true,
 });
@@ -213,6 +215,7 @@ export function readSettings(raw: unknown): Settings {
     workspaceGroupsData: readField(raw, "workspaceGroupsData"),
     sidebarDirectSettings: readField(raw, "sidebarDirectSettings"),
     hideSidebarNewSession: readField(raw, "hideSidebarNewSession"),
+    sidebarNavBottom: readField(raw, "sidebarNavBottom"),
     hiddenSidebarPanels: readField(raw, "hiddenSidebarPanels"),
     hideWorkspaces: readField(raw, "hideWorkspaces"),
   };
